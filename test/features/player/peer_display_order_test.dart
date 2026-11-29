@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:musicflow_client/data/models/peer.dart';
 import 'package:musicflow_client/features/player/peer_display_order.dart';
 
-/// 播放端展示序的**行为锁**（用户定稿 2026-09-24）：
-///   在播优先 → 类别（客户端本机 > 群组 > 独立播放器） → 名称。
+/// 播放端展示序的**行为锁**（用户定稿 2026-09-24；2026-11-29 类别权重改读 meta.order）：
+///   在播优先 → 类别（服务端 meta.order） → 名称。
 ///
 /// 本文件是这条口径唯一的自动化验收点，由**阻塞** workflow
 /// `.github/workflows/peer-order-guard.yml` 执行（`Test Suite` 是
@@ -82,12 +82,13 @@ void main() {
       expect(order([device, g, me]), ['Me', 'Group-A', 'DLNA-A']);
     });
 
-    test('all standalone kinds share the same weight (dlna/sendspin/airplay)', () {
-      // 独立播放器之间只比「在播」和名称，不按传输协议细分。
-      final sendspin = peer('S', kind: 'sendspin', playing: true);
+    test('independent kinds now follow meta.order (dlna < airplay < sendspin)', () {
+      // 独立播放器之间按服务端 meta.order 排序（dlna 20 < airplay 30 < sendspin 40），
+      // 与 Web 切换器同一口径；在播仍然优先。
+      final sendspin = peer('S', kind: 'sendspin');
       final airplay = peer('P', kind: 'airplay');
-      final dlna = peer('D', kind: 'dlna', playing: true);
-      expect(order([airplay, sendspin, dlna]), ['D', 'S', 'P']);
+      final dlna = peer('D', kind: 'dlna');
+      expect(order([sendspin, airplay, dlna]), ['D', 'P', 'S']);
     });
   });
 
@@ -113,14 +114,14 @@ void main() {
     });
   });
 
-  group('peerKindRank 权重', () {
-    test('local=0, group=1, everything else=2', () {
+  group('peerKindRank 权重 = 服务端 meta.order', () {
+    test('local=0, group=10, dlna=20, airplay=30, sendspin=40', () {
       expect(peerKindRank(local('Me')), 0);
       expect(peerKindRank(peer('Other', kind: 'local')), 0); // 同账号别的本机端
-      expect(peerKindRank(groupPeer('G')), 1);
-      expect(peerKindRank(peer('D')), 2);
-      expect(peerKindRank(peer('S', kind: 'sendspin')), 2);
-      expect(peerKindRank(peer('P', kind: 'airplay')), 2);
+      expect(peerKindRank(groupPeer('G')), 10);
+      expect(peerKindRank(peer('D')), 20);
+      expect(peerKindRank(peer('S', kind: 'sendspin')), 40);
+      expect(peerKindRank(peer('P', kind: 'airplay')), 30);
     });
   });
 }

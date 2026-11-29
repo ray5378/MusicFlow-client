@@ -66,10 +66,7 @@ class PeerCastRow extends ConsumerWidget {
         child: Row(
           children: <Widget>[
             Icon(
-              switch (peer.kind) {
-                'group' => AppIcons.people,
-                _ => AppIcons.signalTower,
-              },
+              peer.targetMeta.icon == 'Box' ? AppIcons.people : AppIcons.signalTower,
               size: 22,
               color: selected ? colors.accent : colors.ink,
             ),

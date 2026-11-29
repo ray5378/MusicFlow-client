@@ -1,10 +1,10 @@
 /// 播放端展示序 —— 三端统一口径的**唯一实现**（客户端 / HA 卡片同序）。
 ///
-/// 排序键依次为（用户定稿 2026-09-24）：
+/// 排序键依次为（用户定稿 2026-09-24，2026-11-29 改读 meta.order）：
 ///   ① **正在播的排前面** —— 取服务端 `queue.isActive`（→ `PeerInfo.queueActive`），
 ///      不额外发请求；多台设备一起响时，在播的先看得到；
-///   ② 同为在播或同为闲置时按**类别**：客户端本机 > 群组 > 独立播放器
-///      （群组是更上层的控制目标，排在独立播放器之前）；
+///   ② 同为在播或同为闲置时按**类别**：服务端 `meta.order` 升序
+///      （本机 0 < 群组 10 < 设备协议）—— 与 Web 切换器同一口径；
 ///   ③ 再相同按名称，保证顺序稳定。
 ///
 /// ⚠️ **口径历史**：曾出现过「类别优先」（群组恒压过在播）的中间态，用户已明确否掉 ——
@@ -19,12 +19,9 @@ library;
 
 import 'package:musicflow_client/data/models/peer.dart';
 
-/// 类别权重：客户端本机（含同账号其它端）0 < 群组 1 < 独立播放器 2。
-int peerKindRank(PeerInfo p) {
-  if (p.isLocal) return 0;
-  if (p.kind == 'group') return 1;
-  return 2;
-}
+/// 类别权重 = 服务端 `meta.order`（本机 0 < 群组 10 < 设备协议 20/30/40 …）。
+/// 不再按 `kind` 枚举协议；旧服务端无 meta 时由 peer_target_meta 的唯一 fallback 表给出同序权重。
+int peerKindRank(PeerInfo p) => p.targetMeta.order;
 
 /// 播放端展示序比较器：**在播优先 → 类别 → 名称**。
 ///

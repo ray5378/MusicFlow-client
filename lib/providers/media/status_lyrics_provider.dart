@@ -487,7 +487,7 @@ class StatusLyricsController {
       remotePeers: <({
         String name,
         String subtitle,
-        String kind,
+        String icon,
         bool current,
         String badge,
         bool canPull,
@@ -507,7 +507,7 @@ class StatusLyricsController {
                         ? loc.player_peer_not_playing
                         : now.trackLabel);
             }(),
-            kind: p.kind,
+            icon: p.targetMeta.icon,
             current: cast.activePeer?.peerId == p.peerId,
             badge: p.kindLabel,
             // 该设备有可接回的现场:队列非空 + 正在播放

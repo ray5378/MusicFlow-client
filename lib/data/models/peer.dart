@@ -2,6 +2,7 @@
 library;
 
 import 'package:musicflow_client/data/models/song.dart';
+import 'package:musicflow_client/data/models/peer_target_meta.dart';
 import 'package:musicflow_client/core/l10n/localizations.dart';
 
 class PeerInfo {
@@ -12,6 +13,7 @@ class PeerInfo {
     required this.available,
     this.self = false,
     this.platform,
+    this.meta,
     this.queueTotal = 0,
     this.queueActive = false,
   });
@@ -27,6 +29,9 @@ class PeerInfo {
         platform: (j['platform'] as String?)?.trim().isEmpty == true
             ? null
             : j['platform'] as String?,
+        // 播放目标元数据是唯一协议差异来源(§20.6.1);旧服务端无 meta 时
+        // 在 peer_target_meta.dart 内联的唯一 fallback 表接管。
+        meta: resolvePeerTargetMeta(j),
         // 注意:`GET /rest/api/v1/peers`(列表)返回的 queue **没有 total 字段**,
         // 只有 items 数组(实测 2026-09-10:主卧 3246 首,queue.total 为 undefined);
         // 而 `GET /rest/api/v1/peers/:id/queue`(单设备)**有 total**。
@@ -55,8 +60,19 @@ class PeerInfo {
   /// 设备名片里的平台(本机 peer 才有):web / windows / android / ios / macos …
   /// 本机实例统一标为「客户端」;服务端与请求方实例键对齐,不再单列「Web 播放器」。
   final String? platform;
+
+  /// 服务端下发的播放目标元数据;缺失时由 [targetMeta] 走 fallback 表。
+  final PlayerTargetMeta? meta;
+
   final int queueTotal;
   final bool queueActive;
+
+  /// 元数据(只读视图):标签/图标/排序/可遥控/可组队全部读它。
+  PlayerTargetMeta get targetMeta =>
+      meta ?? PlayerTargetMeta.fallbackFor(kind);
+
+  /// 是否可加入组队 / 成员勾选(由服务端 meta.canGroup 决定,不写协议分支)。
+  bool get canJoinGroup => targetMeta.canGroup;
 
   bool get isLocal => kind == 'local';
 
@@ -73,12 +89,11 @@ class PeerInfo {
       if (self) return loc.peer_self;
       return loc.peer_client;
     }
-    return switch (kind) {
-      'airplay' => 'AirPlay',
-      'group' => loc.peer_group,
-      'sendspin' => 'Sendspin',
-      _ => 'DLNA',
-    };
+    final meta = targetMeta;
+    // 群组是结构性容器,沿用本地化「群组」;其余类别一律读 meta 的品牌名,
+    // 不再按 kind 枚举(新协议由服务端下发 labelKey/protocol,自动显示)。
+    if (meta.labelKey == 'playerTarget.group') return loc.peer_group;
+    return meta.brandLabel;
   }
 
   /// 队列摘要:`21 首 · 播放中`;空队列返回空串。

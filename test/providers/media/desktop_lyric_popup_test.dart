@@ -91,9 +91,9 @@ void main() {
         stopCastTitle: '停止投屏',
         stopCastSubtitle: '停止向 主卧 投屏',
         remotePeers: const [
-          (name: '主卧', subtitle: '', kind: 'dlna', current: true, badge: 'DLNA', canPull: true,
+          (name: '主卧', subtitle: '', icon: 'Monitor', current: true, badge: 'DLNA', canPull: true,
               canPush: false),
-          (name: '书房', subtitle: '', kind: 'dlna', current: false, badge: 'DLNA', canPull: false,
+          (name: '书房', subtitle: '', icon: 'Monitor', current: false, badge: 'DLNA', canPull: false,
               canPush: true),
         ],
       );
@@ -115,7 +115,7 @@ void main() {
         // 即使调用方传了停止投屏文案,本机为当前目标时也不该出现该行。
         stopCastTitle: '停止投屏',
         remotePeers: const [
-          (name: '主卧', subtitle: '', kind: 'dlna', current: false, badge: 'DLNA', canPull: false,
+          (name: '主卧', subtitle: '', icon: 'Monitor', current: false, badge: 'DLNA', canPull: false,
               canPush: false),
         ],
       );
@@ -151,7 +151,7 @@ void main() {
         stopCastTitle: '停止投屏',
         remotePeers: const [
           // 两支箭头都不可用:仍必须画出来(置灰),不能整块消失。
-          (name: '主卧', subtitle: '', kind: 'dlna', current: true, badge: 'DLNA', canPull: false,
+          (name: '主卧', subtitle: '', icon: 'Monitor', current: true, badge: 'DLNA', canPull: false,
               canPush: false),
         ],
       );
@@ -168,7 +168,7 @@ void main() {
         localSubtitle: '本机',
         localIsCurrent: true,
         remotePeers: const [
-          (name: '主卧', subtitle: '', kind: 'dlna', current: false, badge: 'DLNA', canPull: true,
+          (name: '主卧', subtitle: '', icon: 'Monitor', current: false, badge: 'DLNA', canPull: true,
               canPush: false),
         ],
       );

@@ -90,13 +90,13 @@ if (!existsSync(IMPL)) {
     iQueue >= 0 && iKind > iQueue && iName > iKind,
   );
 
-  const rank = bodyOf(impl, "int peerKindRank(");
+  // peerKindRank 是表达式体(`=> p.targetMeta.order`),没有花括号可配,直接取签名后片段。
+  const rankAt = impl.indexOf("int peerKindRank(");
+  const rank = rankAt < 0 ? "" : impl.slice(rankAt, rankAt + 240);
   record(
-    "R3 类别权重:本机 0 < 群组 1 < 独立播放器 2",
-    "权重写错 ⇒ 群组/本机位置不对，且与 HA 卡片不同序",
-    /isLocal\s*\)\s*return\s+0\s*;/.test(rank) &&
-      /kind\s*==\s*'group'\s*\)\s*return\s+1\s*;/.test(rank) &&
-      /return\s+2\s*;/.test(rank),
+    "R3 类别权重:服务端 meta.order",
+    "权重必须读 PeerTargetMeta.order（本机 0 < 群组 10 < 设备协议），不得再按 kind 枚举协议",
+    /targetMeta\.order/.test(rank) && !/kind\s*==\s*'/.test(rank),
   );
 }
 

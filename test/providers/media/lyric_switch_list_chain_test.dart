@@ -100,7 +100,7 @@ void main() {
       remotePeers: <({
         String name,
         String subtitle,
-        String kind,
+        String icon,
         bool current,
         String badge,
         bool canPull,
@@ -110,7 +110,7 @@ void main() {
           (
             name: p.name,
             subtitle: p.queueLabel,
-            kind: p.kind,
+            icon: p.targetMeta.icon,
             current: false,
             badge: p.kindLabel,
             canPull: p.queueActive && p.queueTotal > 0,
@@ -154,7 +154,7 @@ void main() {
       remotePeers: const <({
         String name,
         String subtitle,
-        String kind,
+        String icon,
         bool current,
         String badge,
         bool canPull,
@@ -175,7 +175,7 @@ void main() {
       remotePeers: const <({
         String name,
         String subtitle,
-        String kind,
+        String icon,
         bool current,
         String badge,
         bool canPull,
@@ -184,7 +184,7 @@ void main() {
         (
           name: '主卧',
           subtitle: '',
-          kind: 'dlna',
+          icon: 'Monitor',
           current: true,
           badge: 'DLNA',
           canPull: true,

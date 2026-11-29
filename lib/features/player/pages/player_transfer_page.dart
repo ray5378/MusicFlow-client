@@ -778,13 +778,11 @@ class _PlayerTransferPageState extends ConsumerState<PlayerTransferPage> {
 
 /// 单个播放端圆：**单击 = 切换遥控目标**；既是拖拽源（按住它拖走 = 把它的
 /// 队列给别人），也是落点（别的圆拖进来 = 把别人的队列给它）。
-/// 该设备能否加入群组:只有 **airplay / sendspin** 有群组出流通路
-/// (sendspin 原生 pump;airplay 经桥接 sink 挂同一条 pump)。DLNA 是各设备
-/// 自拉流的扇出模型、没有共享时间线,服务端 `splitMemberId()` 直接拒收
-/// (`400 ... 是 DLNA 设备`),所以不给勾选圈 —— 给了也只会换来一次报错。
+/// 该设备能否加入群组:由服务端 `meta.canGroup` 决定(新协议插件自动纳入),
+/// 不再枚举 airplay / sendspin。DLNA 自拉流扇出没有共享时间线,服务端下发 canGroup=false。
 ///
 /// 放在顶层(而不是页 State 的方法):勾选圈是在 `_RingNode.build` 里渲染的。
-bool _canJoinGroup(PeerInfo p) => p.kind == 'airplay' || p.kind == 'sendspin';
+bool _canJoinGroup(PeerInfo p) => p.targetMeta.canGroup;
 
 class _RingNode extends ConsumerWidget {
   const _RingNode({
@@ -1360,16 +1358,21 @@ class _DeviceIcon extends StatelessWidget {
   }
 
   IconData _iconFor(PeerInfo p) {
-    if (p.kind == 'group') return Icons.speaker_group_outlined;
-    if (p.kind == 'airplay') return Icons.airplay;
-    if (p.kind == 'sendspin') return Icons.graphic_eq;
-    if (p.kind == 'local') {
-      return switch ((p.platform ?? '').toLowerCase()) {
-        'android' || 'ios' => Icons.smartphone,
-        'windows' || 'macos' || 'linux' => Icons.desktop_windows_outlined,
-        _ => Icons.devices_other,
-      };
+    // 图标只读 meta.icon(服务端 MfIcon 名),不再按协议分支。
+    final icon = p.targetMeta.icon;
+    if (icon == 'Box') return Icons.speaker_group_outlined;
+    if (icon == 'Airplay') return Icons.airplay;
+    if (icon == 'Monitor') return Icons.speaker_outlined;
+    if (icon == 'Speaker') {
+      if (p.isLocal) {
+        return switch ((p.platform ?? '').toLowerCase()) {
+          'android' || 'ios' => Icons.smartphone,
+          'windows' || 'macos' || 'linux' => Icons.desktop_windows_outlined,
+          _ => Icons.devices_other,
+        };
+      }
+      return Icons.graphic_eq;
     }
-    return Icons.speaker_outlined; // dlna 及其它渲染器
+    return Icons.speaker_outlined; // 未知协议:通用音箱图标
   }
 }

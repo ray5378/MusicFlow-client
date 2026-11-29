@@ -126,7 +126,7 @@ List<DesktopLyricSwitchRow> composeDesktopLyricSwitchList({
     ({
       String name,
       String subtitle,
-      String kind,
+      String icon,
       bool current,
       String badge,
       bool canPull,
@@ -164,8 +164,8 @@ List<DesktopLyricSwitchRow> composeDesktopLyricSwitchList({
         canPush: peer.canPush,
         // 远端设备行恒有两支接续箭头(不可用时置灰,与 MINI 弹窗一致)。
         handoff: true,
-        // 设备行图标与 MINI 的 PeerCastRow 同款:群组=人群,其余=基站。
-        icon: peer.kind == 'group' ? 3 : 2,
+        // 设备行图标只读 meta.icon(群组=人群,其余=基站),不再按协议分支。
+        icon: peer.icon == 'Box' ? 3 : 2,
       ),
     );
   }
