@@ -62,6 +62,7 @@ class _FakeHost implements PlaybackSessionPersisterHost {
     Song song, {
     List<Song>? queue,
     int? index,
+    bool suppressRemotePause = false,
     bool autoPlay = true,
     Duration? initialPosition,
   }) async {

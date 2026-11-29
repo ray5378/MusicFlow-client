@@ -74,6 +74,7 @@ class _FakeHost implements PlaybackSessionPersisterHost {
     List<Song>? queue,
     int? index,
     bool autoPlay = true,
+    bool suppressRemotePause = false,
     Duration? initialPosition,
   }) async {
     playCalls.add(song.id);

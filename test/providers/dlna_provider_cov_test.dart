@@ -296,6 +296,7 @@ class _RecPlayer extends TestPlayerNotifier {
     bool recordShuffleHistory = false,
     bool clearShuffleForwardHistory = false,
     bool autoPlay = true,
+    bool suppressRemotePause = false,
     Duration? initialPosition,
   }) async {
     playSongIds.add(song.id);

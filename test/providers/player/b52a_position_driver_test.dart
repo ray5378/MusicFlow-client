@@ -263,6 +263,7 @@ class _FakeHost extends _FakeHostBase
     Song song, {
     List<Song>? queue,
     int? index,
+    bool suppressRemotePause = false,
     Duration? initialPosition,
   }) async {
     playSongCalls += 1;
