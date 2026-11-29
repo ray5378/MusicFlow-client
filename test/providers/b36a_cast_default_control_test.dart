@@ -29,7 +29,7 @@ class _RecPlayer extends TestPlayerNotifier {
   final List<String> calls = <String>[];
 
   @override
-  Future<void> pause() async {
+  Future<void> pause({bool localOnly = false}) async {
     calls.add('pause');
     await super.pause();
   }
@@ -178,6 +178,38 @@ void main() {
     await LocalStorage.setDefaultControlCurrentClient(true);
     expect(await LocalStorage.getDefaultControlCurrentClient(), isTrue);
 
+    await ctrl.loadPeers();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    expect(ctrl.state.activePeer, isNull);
+    expect(statusCalls(), isEmpty);
+  });
+
+  test('「打开时自动播放」开启 → 启动只续播本机，不接管远端/群组', () async {
+    // 该开关是**本机开关**：不得借启动自动选中去接管任何远端，更不能把
+    // 本机的暂停/结束事件路由给正在播放的群组（用户 2026-11-29 实测）。
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'auto_play_on_launch': true,
+    });
+    expect(await LocalStorage.getAutoPlayOnLaunch(), isTrue);
+
+    await ctrl.loadPeers();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    expect(ctrl.state.activePeer, isNull,
+        reason: '自动播放只作用于本机，不得选中远端/群组');
+    expect(statusCalls(), isEmpty, reason: '不应发起远端在播探测');
+    expect(player.calls, isNot(contains('pause')), reason: '不应暂停本机或远端');
+  });
+
+  test('「打开时自动播放」开启 + 本机在播 → 连续 loadPeers 仍保持本机', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'auto_play_on_launch': true,
+    });
+    player.emit(PlayerState(isPlaying: true));
+
+    await ctrl.loadPeers();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
     await ctrl.loadPeers();
     await Future<void>.delayed(const Duration(milliseconds: 200));
 

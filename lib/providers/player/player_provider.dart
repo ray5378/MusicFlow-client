@@ -245,6 +245,11 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
   /// 的阶段也能累计,覆盖源加载挂起这一最常被漏掉的场景。
   bool _expectingAutoplay = false;
 
+  /// 恢复发起的本机起播在源就绪后仍可能要补一次 pause（autoPlay:false）。
+  /// 恢复是 fire-and-forget，源就绪时恢复租约可能已结束；用这个标记把
+  /// 「本次起播收尾不许下发远端」延续到用户真正操作播放/暂停为止。
+  bool _restoreSuppressRemotePause = false;
+
   /// 在途网络流加载标记（batch44 抗断网配套，2026-10-08）。
   ///
   /// 背景：服务端对取流失败的新歌会**挂起请求自动重试**（前 1 分钟每 10s
@@ -1135,6 +1140,7 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
     // _replaceLoadedSource 在"最新加载被废弃"时负责（防意图烂掉导致
     // 看门狗复活从未起播的会话）。
     _expectingAutoplay = autoPlay;
+    _restoreSuppressRemotePause = suppressRemotePause;
 
     if (song.isPreview) {
       await _playPreviewSongInternal(
@@ -1873,7 +1879,19 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
   }
 
   /// 通知栏播放键：确保「当前选中的设备」在播（不是 toggle）。
-  Future<void> _remoteResume() => resumeEffectivePlaybackWith(ref.read);
+  Future<void> _remoteResume() {
+    // 恢复期系统/通知栏的 play 也不能下发远端：控制目标可能刚被自动选中，
+    // 一条 play/pause 就会改变别人的播放状态。
+    if (sessionPersister.isRestoringPlaybackSession ||
+        _restoreSuppressRemotePause) {
+      Logger.debugWithTag(
+        _playerLogTag,
+        'remote resume suppressed during playback session restore',
+      );
+      return Future<void>.value();
+    }
+    return resumeEffectivePlaybackWith(ref.read);
+  }
 
   /// 通知栏暂停键：两条链路都幂等。
   Future<void> _remotePause() {
@@ -1881,7 +1899,8 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
     // onRemotePause；若此时已自动选中远端(M6)，会把「本机恢复暂停」误下发成
     // 远端暂停（关着「打开时自动播放」冷启动必现）。恢复租约内只暂停本机，
     // 绝不下发远端；本地 _audioPlayer 已由 playSong 暂停。
-    if (sessionPersister.isRestoringPlaybackSession) {
+    if (sessionPersister.isRestoringPlaybackSession ||
+        _restoreSuppressRemotePause) {
       Logger.debugWithTag(
         _playerLogTag,
         'remote pause suppressed during playback session restore',
@@ -1998,10 +2017,13 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
 
     _cancelFade();
     await _audioPlayer?.pause();
-    await _audioHandler?.pause();
+    // 恢复期（含恢复 fire-and-forget 之后的源就绪回调）只暂停本机；
+    // audioHandler.pause 会经 onRemotePause 打到已选中的远端/群组。
+    if (!_restoreSuppressRemotePause) await _audioHandler?.pause();
     if (mounted && state.isPlaying) {
       state = state.copyWith(isPlaying: false);
     }
+    _restoreSuppressRemotePause = false;
   }
 
   // ---------------------------------------------------------------------------
@@ -2385,7 +2407,11 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
   }
 
   /// 暂停（带淡出）
-  Future<void> pause() async {
+  ///
+  /// [localOnly] = true 时**只暂停本机播放器**，不把 pause 转发给
+  /// audioHandler（否则会经 onRemotePause 打到当前选中的远端/群组）。
+  /// 切换控制目标等本机动作必须走 localOnly。
+  Future<void> pause({bool localOnly = false}) async {
     final playbackSession = _playDebugSession;
     // 入口留痕(同 play):暂停/播放互顶时先看调用序列。
     _seekDbg(
@@ -2404,16 +2430,20 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
     // 用户主动暂停：清除「期望自动播放」意图，避免 0 秒卡死看门狗
     // 把停在起点的暂停歌曲误判为卡死而去重载/自动播放。
     _expectingAutoplay = false;
+    // 用户/控制目标切换触发的暂停：恢复期的远端抑制到此为止。
+    _restoreSuppressRemotePause = false;
     await _audioPlayer?.pause();
     if (_playDebugSession != playbackSession ||
         _transportRequestGeneration != transportRequest) {
       return;
     }
-    await _audioHandler?.pause();
+    if (!localOnly) await _audioHandler?.pause();
   }
 
   /// 播放（从暂停恢复，不使用淡入——淡入淡出仅用于切歌）
   Future<void> play() {
+    // 用户主动恢复播放：恢复期的远端抑制到此为止。
+    _restoreSuppressRemotePause = false;
     // 空会话守卫：没有当前曲就没有「可恢复的播放」。just_audio 的已加载源在
     // stop() 之后仍然存在，不拦的话一次 play() 就能把已清空的会话复活 ——
     // 表现为「迷你条写着未在播放，却在放刚才那首歌」。迷你条播放键常驻渲染，

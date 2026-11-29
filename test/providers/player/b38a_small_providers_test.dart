@@ -72,7 +72,7 @@ class _FakeCastPeer extends CastPeerController {
   @override
   Future<void> setSleepTimer(Duration? duration) async => setSleepTimerCalls++;
   @override
-  Future<void> pause() async => pauseCalls++;
+  Future<void> pause({bool localOnly = false}) async => pauseCalls++;
 }
 
 void main() {

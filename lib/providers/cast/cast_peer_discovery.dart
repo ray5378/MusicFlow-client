@@ -51,6 +51,17 @@ mixin CastPeerDiscovery on CastPeerControllerBase {
   /// 首次拿到非空列表即置位,之后不再自动切。
   Future<void> _maybeAutoSelectPlayingTarget(List<PeerInfo> peers) async {
     if (_autoTargetDone) return;
+    // 「打开时自动播放」是**本机开关**：只让当前客户端自己续播，不能借启动
+    // 自动选中去接管远端/群组。否则本机刚恢复就被切走，后续本机的暂停、
+    // 播放结束等事件还会被路由给正在播放的群组，把别人的播放停掉。
+    if (await LocalStorage.getAutoPlayOnLaunch()) {
+      _autoTargetDone = true; // 只影响启动这一次，之后不再评估
+      Logger.debugWithTag(
+        'CAST-PEER',
+        'auto-select: auto-play-on-launch on, keep local',
+      );
+      return;
+    }
     // 「默认控制当前客户端」（设置项，默认关闭）：开启时**不做**启动自动切目标，
     // 保持控制本机；关闭时沿用历史行为（自动接管正在播放中的播放器）。
     // 读取失败按 false 处理 —— 设置读取异常不应改变用户的既有默认语义。
@@ -102,6 +113,10 @@ mixin CastPeerDiscovery on CastPeerControllerBase {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     if (!_mounted || state.activePeer != null) return;
+    // 恢复落定后本机可能已经在播（「打开时自动播放」开启）：本机在播是最高
+    // 优先级，不能再切走 —— 切走会暂停刚恢复的本地播放，并把后续暂停/结束
+    // 事件误发给远端。
+    if (ref.read(playerProvider).isPlaying) return;
     // 等待期间目标可能已停播,复验一次;不再在播则整轮放弃(保守)。
     if (!await _readPeerRealtimePlaying(candidates[idx].peerId)) return;
     await switchTo(candidates[idx]);

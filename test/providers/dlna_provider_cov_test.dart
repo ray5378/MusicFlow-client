@@ -191,7 +191,7 @@ class _FakeManager extends DlnaManager {
   }
 
   @override
-  Future<void> pause() async => calls.add('pause');
+  Future<void> pause({bool localOnly = false}) async => calls.add('pause');
 
   @override
   Future<void> resume() async => calls.add('resume');

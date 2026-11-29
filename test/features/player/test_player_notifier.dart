@@ -69,7 +69,7 @@ class TestPlayerNotifier extends Notifier<PlayerState> implements PlayerNotifier
   int _skipKnownUnplayable(int startIndex) => startIndex;
 
   @override
-  Future<void> pause() async {
+  Future<void> pause({bool localOnly = false}) async {
     state = state.copyWith(isPlaying: false);
   }
 

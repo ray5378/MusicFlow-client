@@ -71,7 +71,7 @@ class _FakeCastNotifier extends DlnaCastNotifier {
   }
 
   @override
-  Future<void> pause() async {
+  Future<void> pause({bool localOnly = false}) async {
     state = state.copyWith(status: state.status.copyWith(state: 'PAUSED'));
   }
 

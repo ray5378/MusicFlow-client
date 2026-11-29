@@ -128,7 +128,7 @@ class _FakeCastPeerController extends CastPeerController {
   bool clearedSleepTimer = false;
 
   @override
-  Future<void> pause() async {
+  Future<void> pause({bool localOnly = false}) async {
     pauseCalled = true;
   }
 

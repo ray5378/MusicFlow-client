@@ -740,7 +740,7 @@ class _RecPlayerNotifier extends TestPlayerNotifier {
   }
 
   @override
-  Future<void> pause() async {
+  Future<void> pause({bool localOnly = false}) async {
     calls.add('pause');
     await super.pause();
   }

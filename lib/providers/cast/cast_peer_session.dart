@@ -174,7 +174,9 @@ mixin CastPeerSession on CastPeerControllerBase {
       // 流转发起瞬间即作废「下一首内存预取」:本机马上被暂停，在途预取只会白占
       // 带宽/内存；且不等搬移请求返回（慢网/重试时可能空窗数秒）。
       ref.read(playerProvider.notifier).cancelNextTrackPrefetch();
-      await ref.read(playerProvider.notifier).pause();
+      // 切走控制目标只是本机动作：绝不允许这条 pause 经 audioHandler 下发
+      // 给「刚选中的远端/群组」，否则一启动就把别人的播放停掉。
+      await ref.read(playerProvider.notifier).pause(localOnly: true);
     }
     state = state.copyWith(
       activePeer: peer,
@@ -356,7 +358,7 @@ mixin CastPeerSession on CastPeerControllerBase {
   /// 暂停（定时停止等场景显式暂停；投屏时下发远端 pause，本机走本地暂停）。
   Future<void> pause() async {
     if (state.activePeer == null) {
-      await ref.read(playerProvider.notifier).pause();
+      await ref.read(playerProvider.notifier).pause(localOnly: true);
       return;
     }
     if (!state.status.playing) return;

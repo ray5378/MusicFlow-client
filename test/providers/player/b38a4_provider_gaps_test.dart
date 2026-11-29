@@ -208,7 +208,7 @@ class _FakeCastPeer extends CastPeerController {
   }
 
   @override
-  Future<void> pause() async => pauseCalls++;
+  Future<void> pause({bool localOnly = false}) async => pauseCalls++;
 }
 
 /// DlnaManager 替身：只记录调用，不碰网络/设备。
@@ -216,7 +216,7 @@ class _FakeDlnaManager extends DlnaManager {
   int pauseCalls = 0;
 
   @override
-  Future<void> pause() async => pauseCalls++;
+  Future<void> pause({bool localOnly = false}) async => pauseCalls++;
 }
 
 class _FakeMusicRepository extends MusicRepository {

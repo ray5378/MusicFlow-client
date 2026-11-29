@@ -41,7 +41,7 @@ class _RecPlayer extends TestPlayerNotifier {
   bool throwOnPlaySong = false;
 
   @override
-  Future<void> pause() async {
+  Future<void> pause({bool localOnly = false}) async {
     calls.add('pause');
     await super.pause();
   }

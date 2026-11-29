@@ -296,7 +296,7 @@ class _RecordingCastPeerController extends CastPeerController {
   }
 
   @override
-  Future<void> pause() async {
+  Future<void> pause({bool localOnly = false}) async {
     calls.add('pause');
   }
 
@@ -389,7 +389,7 @@ class _RecordingDlnaCastNotifier extends DlnaCastNotifier {
   }
 
   @override
-  Future<void> pause() async {
+  Future<void> pause({bool localOnly = false}) async {
     calls.add('pause');
   }
 
