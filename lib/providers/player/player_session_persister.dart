@@ -78,6 +78,7 @@ abstract class PlaybackSessionPersisterHost {
     List<Song>? queue,
     int? index,
     bool autoPlay = true,
+    bool suppressRemotePause = false,
     Duration? initialPosition,
   });
 
@@ -504,6 +505,8 @@ class PlaybackSessionPersister {
           index: restoredIndex,
           autoPlay: autoResume,
           initialPosition: fromServer ? null : restoredPosition,
+          // 恢复期间的暂停只作用于本机，绝不下发远端（M6）。
+          suppressRemotePause: true,
         ).catchError((Object e) {
           Logger.warnWithTag(_logTag, 'post-restore load failed', e);
         }),

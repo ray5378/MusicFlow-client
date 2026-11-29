@@ -1111,6 +1111,9 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
     bool recordShuffleHistory = false,
     bool clearShuffleForwardHistory = false,
     bool autoPlay = true,
+    /// 本机会话恢复专用:!autoPlay 时只暂停本地播放器，不把 pause 转发给
+    /// audioHandler（否则会经 onRemotePause 误暂停已选中的远端 M6）。
+    bool suppressRemotePause = false,
     /// 会话恢复用:起播前应处于的进度。非空时写入 state.position(界面立即
     /// 显示恢复进度)并挂 pendingSeek,音源就绪后由既有 pendingSeek 管线
     /// 自动 seek 到位 —— 恢复路径不再 await 加载,见
@@ -1169,7 +1172,9 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
       if (!autoPlay) {
         _cancelFade();
         await _audioPlayer?.pause();
-        await _audioHandler?.pause();
+        // 恢复路径只暂停本机；转给 audioHandler.pause() 会走 onRemotePause，
+        // 在已自动选中 M6 时把本机恢复暂停误下发成远端暂停。
+        if (!suppressRemotePause) await _audioHandler?.pause();
         if (_playDebugSession != debugSession) return;
       }
 
@@ -1871,7 +1876,20 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
   Future<void> _remoteResume() => resumeEffectivePlaybackWith(ref.read);
 
   /// 通知栏暂停键：两条链路都幂等。
-  Future<void> _remotePause() => pauseEffectivePlaybackWith(ref.read);
+  Future<void> _remotePause() {
+    // 启动恢复用 playSong(autoPlay:false) 会走 audioHandler.pause() →
+    // onRemotePause；若此时已自动选中远端(M6)，会把「本机恢复暂停」误下发成
+    // 远端暂停（关着「打开时自动播放」冷启动必现）。恢复租约内只暂停本机，
+    // 绝不下发远端；本地 _audioPlayer 已由 playSong 暂停。
+    if (sessionPersister.isRestoringPlaybackSession) {
+      Logger.debugWithTag(
+        _playerLogTag,
+        'remote pause suppressed during playback session restore',
+      );
+      return Future<void>.value();
+    }
+    return pauseEffectivePlaybackWith(ref.read);
+  }
 
   /// 通知栏下一首：命令当前选中的设备换歌（绝不在本机开播）。
   Future<void> _remoteNext() async {
