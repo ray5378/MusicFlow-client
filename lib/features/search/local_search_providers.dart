@@ -12,14 +12,37 @@ import 'package:musicflow_client/providers/library/library_provider.dart';
 import 'package:musicflow_client/providers/api/music_provider.dart';
 import 'package:musicflow_client/providers/library/playlist_provider.dart';
 
-/// 本地搜索每类最多展示的条数(与聚合搜索「本地结果」块的 limit 一致)。
-const int kLocalSearchPageSize = 12;
+/// 本地搜索每类最多展示的条数。
+/// 2026-12-02: 旧值是 12，只取首屏 —— 搜「泪海」命中 53 条时 App 只显示 12 条，
+/// 而旧排序还把真正的原唱排在第 15 位，结果一条都看不到。现在改为分页取满，
+/// 上限只防超大结果集（整库十几万首时单字搜索会命中过多）。
+const int kLocalSearchMaxItems = 500;
+/// 本地搜索单次请求条数（服务端 /v1/songs 等上限 2000，取 200 减少往返）。
+const int _kLocalSearchFetchPageSize = 200;
 
 /// 一页本地搜索结果(本页条目 + 服务端总数)。
 typedef LocalSearchPage<T> = ({List<T> items, int total});
 
 /// 空页:未连接音乐库/关键词为空时统一返回,避免发出无效请求。
 LocalSearchPage<T> _emptyPage<T>() => (items: <T>[], total: 0);
+
+/// 分页取满本地搜索结果（最多 [kLocalSearchMaxItems] 条）。
+/// 逐页请求直到取满 total 或达到上限；空页立即停止，避免服务端分页漂移时死循环。
+Future<LocalSearchPage<T>> _fetchLocalPage<T>(
+  Future<({List<T> items, int total})> Function(int page, int pageSize) fetch,
+) async {
+  final all = <T>[];
+  var total = 0;
+  var page = 1;
+  while (all.length < kLocalSearchMaxItems) {
+    final result = await fetch(page, _kLocalSearchFetchPageSize);
+    total = result.total;
+    all.addAll(result.items);
+    if (result.items.isEmpty || all.length >= total) break;
+    page += 1;
+  }
+  return (items: all, total: total);
+}
 
 /// 本地歌曲搜索。
 final localSongSearchProvider = FutureProvider.autoDispose
@@ -32,7 +55,9 @@ final localSongSearchProvider = FutureProvider.autoDispose
   }
   try {
     await ref.read(ensureActiveAddressProvider.future);
-    return await repository.getSongsPage(0, kLocalSearchPageSize, query: q);
+    return await _fetchLocalPage<Song>(
+      (page, size) => repository.getSongsPage(page, size, query: q),
+    );
   } catch (e) {
     Logger.warnWithTag('SEARCH', 'local song search failed: $q', e);
     rethrow;
@@ -50,7 +75,9 @@ final localAlbumSearchProvider = FutureProvider.autoDispose
   }
   try {
     await ref.read(ensureActiveAddressProvider.future);
-    return await repository.getAlbumsPage(0, kLocalSearchPageSize, query: q);
+    return await _fetchLocalPage<Album>(
+      (page, size) => repository.getAlbumsPage(page, size, query: q),
+    );
   } catch (e) {
     Logger.warnWithTag('SEARCH', 'local album search failed: $q', e);
     rethrow;
@@ -68,7 +95,9 @@ final localArtistSearchProvider = FutureProvider.autoDispose
   }
   try {
     await ref.read(ensureActiveAddressProvider.future);
-    return await repository.getArtistsPage(0, kLocalSearchPageSize, query: q);
+    return await _fetchLocalPage<Artist>(
+      (page, size) => repository.getArtistsPage(page, size, query: q),
+    );
   } catch (e) {
     Logger.warnWithTag('SEARCH', 'local artist search failed: $q', e);
     rethrow;
@@ -86,7 +115,9 @@ final localPlaylistSearchProvider = FutureProvider.autoDispose
   }
   try {
     await ref.read(ensureActiveAddressProvider.future);
-    return await repository.getPlaylistsPage(0, kLocalSearchPageSize, query: q);
+    return await _fetchLocalPage<Playlist>(
+      (page, size) => repository.getPlaylistsPage(page, size, query: q),
+    );
   } catch (e) {
     Logger.warnWithTag('SEARCH', 'local playlist search failed: $q', e);
     rethrow;

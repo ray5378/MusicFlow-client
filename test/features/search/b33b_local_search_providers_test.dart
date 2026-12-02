@@ -141,10 +141,11 @@ void main() {
     test('成功: 返回仓库分页结果', () async {
       final repo = _FakeMusicRepository();
       when(() => repo.getSongsPage(any(), any(), query: any(named: 'query')))
-          .thenAnswer((_) async => (
-                items: <Song>[_song('1', 'x', 'y')],
-                total: 42,
-              ));
+          .thenAnswer((inv) async {
+            final pageNo = inv.positionalArguments[0] as int;
+            if (pageNo > 1) return (items: const <Song>[], total: 42);
+            return (items: <Song>[_song('1', 'x', 'y')], total: 42);
+          });
       final container = ProviderContainer(
         overrides: <Override>[
           activeLibraryProvider.overrideWithValue(_lib()),
@@ -157,6 +158,40 @@ void main() {
           await container.read(localSongSearchProvider('hello').future);
       expect(page.items.single.id, '1');
       expect(page.total, 42);
+    });
+
+    test('多页取满: 完整显示全部本地结果', () async {
+      final repo = _FakeMusicRepository();
+      when(() => repo.getSongsPage(any(), any(), query: any(named: 'query')))
+          .thenAnswer((inv) async {
+            final pageNo = inv.positionalArguments[0] as int;
+            if (pageNo == 1) {
+              return (
+                items: List<Song>.generate(
+                  200,
+                  (i) => _song('p1-$i', 't$i', 'x'),
+                ),
+                total: 201,
+              );
+            }
+            if (pageNo == 2) {
+              return (items: <Song>[_song('p2-0', 'last', 'x')], total: 201);
+            }
+            return (items: const <Song>[], total: 201);
+          });
+      final container = ProviderContainer(
+        overrides: <Override>[
+          activeLibraryProvider.overrideWithValue(_lib()),
+          activeAddressProvider.overrideWith((ref) => _addr()),
+          musicRepositoryProvider.overrideWith((ref) => repo),
+        ],
+      );
+      addTearDown(container.dispose);
+      final page =
+          await container.read(localSongSearchProvider('hello').future);
+      expect(page.items.length, 201);
+      expect(page.total, 201);
+      expect(page.items.last.id, 'p2-0');
     });
 
     test('仓库抛错 → 向上 rethrow', () async {
@@ -182,10 +217,11 @@ void main() {
     test('成功: 返回专辑分页', () async {
       final repo = _FakeMusicRepository();
       when(() => repo.getAlbumsPage(any(), any(), query: any(named: 'query')))
-          .thenAnswer((_) async => (
-                items: <Album>[_album('al1')],
-                total: 7,
-              ));
+          .thenAnswer((inv) async {
+            final pageNo = inv.positionalArguments[0] as int;
+            if (pageNo > 1) return (items: const <Album>[], total: 7);
+            return (items: <Album>[_album('al1')], total: 7);
+          });
       final container = ProviderContainer(
         overrides: <Override>[
           activeLibraryProvider.overrideWithValue(_lib()),
@@ -205,10 +241,11 @@ void main() {
     test('成功: 返回艺术家分页', () async {
       final repo = _FakeMusicRepository();
       when(() => repo.getArtistsPage(any(), any(), query: any(named: 'query')))
-          .thenAnswer((_) async => (
-                items: <Artist>[_artist('ar1')],
-                total: 3,
-              ));
+          .thenAnswer((inv) async {
+            final pageNo = inv.positionalArguments[0] as int;
+            if (pageNo > 1) return (items: const <Artist>[], total: 3);
+            return (items: <Artist>[_artist('ar1')], total: 3);
+          });
       final container = ProviderContainer(
         overrides: <Override>[
           activeLibraryProvider.overrideWithValue(_lib()),
@@ -228,12 +265,16 @@ void main() {
     test('成功: 返回歌单分页', () async {
       final repo = _FakePlaylistRepository();
       when(() => repo.getPlaylistsPage(any(), any(), query: any(named: 'query')))
-          .thenAnswer((_) async => (
-                items: <Playlist>[
-                  Playlist(id: 'pl1', name: 'pl', songCount: 0, duration: 0),
-                ],
-                total: 5,
-              ));
+          .thenAnswer((inv) async {
+            final pageNo = inv.positionalArguments[0] as int;
+            if (pageNo > 1) return (items: const <Playlist>[], total: 5);
+            return (
+              items: <Playlist>[
+                Playlist(id: 'pl1', name: 'pl', songCount: 0, duration: 0),
+              ],
+              total: 5,
+            );
+          });
       final container = ProviderContainer(
         overrides: <Override>[
           activeLibraryProvider.overrideWithValue(_lib()),
