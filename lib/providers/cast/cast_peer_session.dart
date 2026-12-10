@@ -565,7 +565,7 @@ mixin CastPeerSession on CastPeerControllerBase {
       Logger.warnWithTag(
         'CAST-PEER',
         '[setMuted] peer=${state.activePeer?.peerId} muted=$muted '
-            'partially applied $applied/$total (成员未确认)',
+            'partially applied $applied/$total (member ACK pending)',
       );
     }
     final nextStatus = state.status.copyWith(muted: muted);
