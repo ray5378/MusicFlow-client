@@ -35,6 +35,46 @@ double resolveEffectiveVolume({
   return localVolume.clamp(0.0, 1.0).toDouble();
 }
 
+/// 纯函数:有效静音态。
+///
+/// 投屏(链路 A)/ 直投(链路 B)用服务端回报的 `muted` —— 它是与音量**独立**的
+/// 设备级开关(服务端注释:`静音不动 Volume,取消静音后设备自己恢复原音量`)。
+/// 本机播放没有 muted 概念,恒 false;UI 仍按 `muted || volume <= 0` 显示,
+/// 保留「本机音量 0 = 静音」的既有观感。
+bool resolveEffectiveMuted({
+  required bool dlnaCasting,
+  required bool dlnaMuted,
+  required bool peerActive,
+  required bool peerMuted,
+}) {
+  if (dlnaCasting) return dlnaMuted;
+  if (peerActive) return peerMuted;
+  return false;
+}
+
+/// 当前有效静音态(投屏/直投取服务端真实值,本机恒 false)。
+///
+/// 2026-12-10:此前 UI 只看「音量是否为 0」判断静音 —— 服务端组静音本来就不回显
+/// (恒 false),即使回显了也会被「音量仍在 23」判成未静音,静音键永远点不动回原状。
+final effectiveMutedProvider = Provider<bool>((ref) {
+  final dlna = ref.watch(
+    dlnaCastProvider.select(
+      (s) => (casting: s.isCasting, muted: s.status.muted),
+    ),
+  );
+  final cast = ref.watch(
+    castPeerControllerProvider.select(
+      (s) => (active: s.activePeer != null, muted: s.status.muted),
+    ),
+  );
+  return resolveEffectiveMuted(
+    dlnaCasting: dlna.casting,
+    dlnaMuted: dlna.muted,
+    peerActive: cast.active,
+    peerMuted: cast.muted,
+  );
+});
+
 /// 当前有效音量(0..1):投屏取设备/peer 回报值,未回报回退本机。
 /// select 窄化为元组,投屏状态其余字段变化不触发本 provider 重建。
 final effectiveVolumeProvider = Provider<double>((ref) {

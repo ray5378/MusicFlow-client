@@ -19,6 +19,48 @@ import 'package:musicflow_client/features/player/peer_display_order.dart'
 /// 既覆盖最坏延迟,又不会在命令真的没生效时长时间掩盖真实状态(超时后自动恢复采纳)。
 const int kCommandShadowWindowMs = 8000;
 
+/// 「静音回读确认窗口」:本端下发静音命令后,窗口内**只采纳与本地目标一致**的回读。
+///
+/// 与 [kCommandShadowWindowMs] 解决的不是同一件事。上面那个窗口靠「采样时刻早于命令」
+/// 判断陈旧,前提是采样时刻可信;而**静音的目标(群组/MA 设备)采样时刻是服务端处理
+/// 时刻(恒 ≈ now)**,判不出陈旧。同时静音翻转本身要等设备 ACK:
+///   - 组静音按在线成员派生(MA syncgroup 自身 `volume_muted` 恒 null),
+///     实测 esp32 成员 ACK >600ms,MA 命令返回到回读确认最长 ~1.25s;
+///   - 轮询 2s 一轮,最坏情况命令后 ~2s 内还会读到未翻转的旧值。
+/// 3s = 回读确认上界 + 一个轮询间隔余量,足够覆盖;超时后自动恢复采纳(命令真失败
+/// 时旧值落回来 = 失败外显,不假装成功)。
+const int kMuteEchoWindowMs = 3000;
+
+/// 静音回读确认守卫（纯函数）。
+///
+/// 窗口内若回读与本地目标**相反**,沿用本地值;一致则原样放行(视为已确认)。
+/// 语义上等价于「乐观置位 + 回读确认」,但不需要额外状态:窗口本身由调用方的
+/// `muteCommandAtMs` 表达,过期即失效。
+PeerStatus applyMutedEchoGuard({
+  required PeerStatus incoming,
+  required PeerStatus current,
+  required int muteCommandAtMs,
+  required int nowMs,
+  int windowMs = kMuteEchoWindowMs,
+}) {
+  if (muteCommandAtMs <= 0) return incoming;
+  // 回读已与本地目标一致 → 确认完成,照常采纳(而且此后窗口自然失效)。
+  if (incoming.muted == current.muted) return incoming;
+  if (nowMs - muteCommandAtMs > windowMs) return incoming;
+  return PeerStatus(
+    state: incoming.state,
+    positionSeconds: incoming.positionSeconds,
+    durationSeconds: incoming.durationSeconds,
+    volume: incoming.volume,
+    // 只守 muted:音量有它自己的影子(见 applyVolumeShadow),两者互不干扰。
+    muted: current.muted,
+    active: incoming.active,
+    reportedAtMs: incoming.reportedAtMs,
+    updatedAtMs: incoming.updatedAtMs,
+    speed: incoming.speed,
+  );
+}
+
 /// 把远端**客户端实例**上报的 position 采样外推到「此刻」（纯函数）。
 ///
 /// 客户端实例的 position 是**周期性上报**的采样(实测约 4s 一次),不是实时值;
@@ -93,7 +135,12 @@ bool isStaleSample({
   required int nowMs,
   int windowMs = kCommandShadowWindowMs,
 }) {
-  final at = status.reportedAtMs;
+  // 设备型 peer(DLNA/AirPlay/Sendspin/群组)没有 `reportedAt`(它不是周期上报),
+  // 但 `updatedAt` 就是服务端处理这次 /status 的时刻 = 采样时刻 ⇒ 可以当基准。
+  // 不退到 updatedAt 的话,设备型 peer 的影子窗口恒失效:点静音后 2s 内的在途采样
+  // 会把乐观态顶回旧值,用户看到「开关自己弹回去、不回显」。
+  // 注意 local 必须优先 reportedAtMs:它的 updatedAt 是队列行写入时刻(实测差几十秒)。
+  final at = status.reportedAtMs ?? status.updatedAtMs;
   if (at == null || commandAtMs <= 0) return false;
   if (nowMs - commandAtMs > windowMs) return false;
   return at < commandAtMs;

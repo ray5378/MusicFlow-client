@@ -260,7 +260,7 @@ void main() {
   });
 
   group('isStaleSample：采样早于命令且在保护窗口内', () {
-    test('无 reportedAt → 恒 false（设备型链路不受影响）', () {
+    test('无 reportedAt 且无 updatedAt → 恒 false（无基准可用）', () {
       expect(
         isStaleSample(
           status: _status(position: 1),
@@ -268,6 +268,44 @@ void main() {
           nowMs: 5500,
         ),
         isFalse,
+      );
+    });
+
+    test('无 reportedAt 但有 updatedAt（设备型 peer）→ 用 updatedAt 当采样时刻', () {
+      // 设备型 peer(DLNA/AirPlay/Sendspin/群组)不做周期上报,但有 updatedAt
+      // = 服务端处理这次 /status 的时刻。不退到 updatedAt 的话影子窗口恒失效:
+      // 点静音后 2s 内在途采样会把乐观态顶回旧值 -> 开关自己弹回、不回显。
+      expect(
+        isStaleSample(
+          status: _status(position: 1, updatedAtMs: 4000),
+          commandAtMs: 5000,
+          nowMs: 5500,
+        ),
+        isTrue,
+        reason: 'updatedAt 早于命令 -> 该采样不含本次命令结果',
+      );
+      expect(
+        isStaleSample(
+          status: _status(position: 1, updatedAtMs: 5600),
+          commandAtMs: 5000,
+          nowMs: 5700,
+        ),
+        isFalse,
+        reason: 'updatedAt 追上命令 -> 正常采纳',
+      );
+    });
+
+    test('reportedAt 优先于 updatedAt（local 实例的 updatedAt 是队列行写入时刻）', () {
+      // local 的 updatedAt 实测与真实采样差几十秒,拿它当基准会误判陈旧;
+      // 有 reportedAt 时必须只用 reportedAt。
+      expect(
+        isStaleSample(
+          status: _status(position: 1, reportedAtMs: 6000, updatedAtMs: 1000),
+          commandAtMs: 5000,
+          nowMs: 6500,
+        ),
+        isFalse,
+        reason: 'reportedAt 已追上命令,不受陈旧 updatedAt 影响',
       );
     });
 
@@ -573,6 +611,84 @@ void main() {
 
     test('selectAutoSelectCandidates：空输入 → 空列表', () {
       expect(selectAutoSelectCandidates(<PeerInfo>[]), isEmpty);
+    });
+  });
+
+  group('applyMutedEchoGuard：静音命令的回读确认窗口', () {
+    test('未下发过静音命令 → 原样返回', () {
+      final incoming = _status(muted: true, volume: 23);
+      final out = applyMutedEchoGuard(
+        incoming: incoming,
+        current: _status(muted: false, volume: 23),
+        muteCommandAtMs: 0,
+        nowMs: 10000,
+      );
+      expect(identical(out, incoming), isTrue);
+      expect(out.muted, isTrue);
+    });
+
+    test('窗口内回读与目标相反 → 沿用本地（否则开关自己弹回）', () {
+      // 组静音按在线成员派生,要等设备 ACK 才在 /status 翻转;窗口内旧值必须挡住。
+      final out = applyMutedEchoGuard(
+        incoming: _status(muted: false, volume: 23),
+        current: _status(muted: true, volume: 23),
+        muteCommandAtMs: 10000,
+        nowMs: 10200,
+      );
+      expect(out.muted, isTrue, reason: '本地目标优先');
+      expect(out.volume, 23, reason: '只守 muted,音量取上报值');
+      expect(out.updatedAtMs, isNull);
+    });
+
+    test('回读与目标一致 → 采纳并视为确认', () {
+      final out = applyMutedEchoGuard(
+        incoming: _status(muted: true, volume: 23),
+        current: _status(muted: true, volume: 23),
+        muteCommandAtMs: 10000,
+        nowMs: 10200,
+      );
+      expect(out.muted, isTrue);
+    });
+
+    test('窗口过期 → 放行（命令失败时旧值落回来 = 失败外显）', () {
+      final out = applyMutedEchoGuard(
+        incoming: _status(muted: false, volume: 23),
+        current: _status(muted: true, volume: 23),
+        muteCommandAtMs: 10000,
+        nowMs: 10000 + kMuteEchoWindowMs + 1,
+      );
+      expect(out.muted, isFalse, reason: '超时不再掩盖真实状态');
+    });
+
+    test('窗口边界（now - command == window）→ 仍守本地', () {
+      final out = applyMutedEchoGuard(
+        incoming: _status(muted: false),
+        current: _status(muted: true),
+        muteCommandAtMs: 10000,
+        nowMs: 13000,
+        windowMs: 3000,
+      );
+      expect(out.muted, isTrue);
+    });
+
+    test('重建状态时保留 reportedAt/updatedAt/speed（外推基准不能丢）', () {
+      final out = applyMutedEchoGuard(
+        incoming: _status(
+          muted: false,
+          volume: 40,
+          reportedAtMs: 9000,
+          updatedAtMs: 9500,
+          speed: 1.5,
+        ),
+        current: _status(muted: true),
+        muteCommandAtMs: 10000,
+        nowMs: 10100,
+      );
+      expect(out.muted, isTrue);
+      expect(out.reportedAtMs, 9000);
+      expect(out.updatedAtMs, 9500);
+      expect(out.speed, 1.5);
+      expect(out.volume, 40);
     });
   });
 }

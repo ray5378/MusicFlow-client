@@ -533,20 +533,40 @@ mixin CastPeerSession on CastPeerControllerBase {
   }
 
   /// 静音开关(投屏设备;群组/端到端由后端分发)。
+  ///
+  /// 链路 A 的**唯一**静音入口:目标可以是单设备(DLNA/AirPlay/Sendspin)也可以是
+  /// 群组(`group:<id>`,服务端逐在线成员下发并回读确认)。静音是与音量**独立**的
+  /// 设备级开关 —— 静音期间 `volume` 仍是原值(实测 23 不变),所以 UI 判据必须是
+  /// `status.muted` 而不是「音量是否为 0」。
   Future<void> setMuted(bool muted) async {
     if (state.activePeer == null) return;
     // 与 setVolume 同理:静音态同样来自远端周期上报。
     _volumeCommandAtMs = DateTime.now().millisecondsSinceEpoch;
+    // 静音另有确认窗口:回读翻转要等设备 ACK(组静音还要逐成员),期间只认目标值。
+    _muteCommandAtMs = _volumeCommandAtMs;
     // [D-016 失败外显(2026-10-07)] 同 setVolume。
     final res = await _post('mute', data: <String, dynamic>{'muted': muted});
     if (res == null) {
       _volumeCommandAtMs = 0;
+      _muteCommandAtMs = 0;
       Logger.warnWithTag(
         'CAST-PEER',
         '[setMuted] peer=${state.activePeer?.peerId} muted=$muted '
             'send failed (post returned null), optimistic writeback skipped',
       );
       return;
+    }
+    // 群组是「逐在线成员下发」:服务端回 {applied, total},applied < total 说明有成员
+    // 没确认(离线/不支持静音控制/回读慢)。不当作失败(命令已送达即已尽力),
+    // 但要打日志,否则「部分成员没静音」只能靠用户听出来。
+    final applied = res is Map ? res['applied'] : null;
+    final total = res is Map ? res['total'] : null;
+    if (applied is num && total is num && applied < total) {
+      Logger.warnWithTag(
+        'CAST-PEER',
+        '[setMuted] peer=${state.activePeer?.peerId} muted=$muted '
+            'partially applied $applied/$total (成员未确认)',
+      );
     }
     final nextStatus = state.status.copyWith(muted: muted);
     state = state.copyWith(status: nextStatus);

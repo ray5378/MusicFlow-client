@@ -104,4 +104,85 @@ void main() {
       );
     });
   });
+
+  group('resolveEffectiveMuted', () {
+    test('直投优先于投屏：只看设备回报的 muted', () {
+      expect(
+        resolveEffectiveMuted(
+          dlnaCasting: true,
+          dlnaMuted: true,
+          peerActive: true,
+          peerMuted: false,
+        ),
+        isTrue,
+      );
+      expect(
+        resolveEffectiveMuted(
+          dlnaCasting: true,
+          dlnaMuted: false,
+          peerActive: true,
+          peerMuted: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('投屏 peer（含群组）：取服务端派生 muted', () {
+      expect(
+        resolveEffectiveMuted(
+          dlnaCasting: false,
+          dlnaMuted: false,
+          peerActive: true,
+          peerMuted: true,
+        ),
+        isTrue,
+      );
+      expect(
+        resolveEffectiveMuted(
+          dlnaCasting: false,
+          dlnaMuted: true,
+          peerActive: true,
+          peerMuted: false,
+        ),
+        isFalse,
+        reason: '直投未激活时不采纳 dlna 的值',
+      );
+    });
+
+    test('本机播放恒 false（静音观感由 UI 的 volume<=0 兜底）', () {
+      expect(
+        resolveEffectiveMuted(
+          dlnaCasting: false,
+          dlnaMuted: true,
+          peerActive: false,
+          peerMuted: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('静音与音量正交：muted=true 时音量可以非 0', () {
+      // 语义锁:静音不置 0 音量,两者互不推导 —— 所以 effectiveMuted 必须
+      // 独立于 effectiveVolume,不能用「音量==0」反推。
+      expect(
+        resolveEffectiveMuted(
+          dlnaCasting: true,
+          dlnaMuted: true,
+          peerActive: false,
+          peerMuted: false,
+        ),
+        isTrue,
+      );
+      expect(
+        resolveEffectiveVolume(
+          dlnaCasting: true,
+          dlnaVolume: 23,
+          peerActive: false,
+          peerVolume: null,
+          localVolume: 0.8,
+        ),
+        closeTo(0.23, 1e-9),
+      );
+    });
+  });
 }

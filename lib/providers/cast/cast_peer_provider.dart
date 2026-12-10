@@ -273,6 +273,12 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
   /// 上报回来的可能还是上一拍的 50,会把手上的 30 顶掉。
   int _volumeCommandAtMs = 0;
 
+  /// 最近一次本端下发**静音命令**的时刻(ms)。
+  /// 与 [_volumeCommandAtMs] 分开:静音要等设备 ACK 才在 /status 翻转,而组静音
+  /// 目标的 `updatedAt` 是服务端处理时刻(恒 ≈ now),采样判据失效 ⇒ 需要按
+  /// 「回读是否与目标一致」做确认窗口(见 [applyMutedEchoGuard])。
+  int _muteCommandAtMs = 0;
+
   /// 最近一次本端下发**传输类命令**(play / pause)的时刻(ms)。
   /// 远端上报滞后会让刚点的暂停被顶回「播放中」(详见 _applyTransportShadow)。
   int _transportCommandAtMs = 0;
@@ -876,12 +882,23 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
         nowMs: DateTime.now().millisecondsSinceEpoch,
       );
 
-  PeerStatus _applyVolumeShadow(PeerStatus s) => applyVolumeShadow(
-        incoming: s,
-        current: state.status,
-        commandAtMs: _volumeCommandAtMs,
-        nowMs: DateTime.now().millisecondsSinceEpoch,
-      );
+  PeerStatus _applyVolumeShadow(PeerStatus s) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final shadowed = applyVolumeShadow(
+      incoming: s,
+      current: state.status,
+      commandAtMs: _volumeCommandAtMs,
+      nowMs: nowMs,
+    );
+    // 静音再叠一层「回读确认」:音量影子靠采样时刻判陈旧,对**组/MA 目标**失效
+    // (它们的采样时刻是服务端处理时刻,恒 ≈ now),必须按回读一致性兜住。
+    return applyMutedEchoGuard(
+      incoming: shadowed,
+      current: state.status,
+      muteCommandAtMs: _muteCommandAtMs,
+      nowMs: nowMs,
+    );
+  }
 
   /// 播放/暂停(传输类)命令的影子,与音量同因。
   ///

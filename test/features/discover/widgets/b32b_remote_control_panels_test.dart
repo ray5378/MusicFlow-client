@@ -59,8 +59,9 @@ class RecordingVolPlayer extends TestPlayerNotifier {
 class StubDlnaCast extends DlnaCastNotifier {
   final bool casting;
   final int volume;
+  final bool muted;
 
-  StubDlnaCast({this.casting= false, this.volume= 0});
+  StubDlnaCast({this.casting= false, this.volume= 0, this.muted= false});
 
   @override
   DlnaCastState build() {
@@ -69,7 +70,12 @@ class StubDlnaCast extends DlnaCastNotifier {
     if (casting) {
       return DlnaCastState(
         isCasting: true,
-        status: DlnaDeviceStatus(state: 'PLAYING', volume: volume),
+        // muted 是设备级独立开关:静音期间 volume 仍可非 0(实测服务端 23)。
+        status: DlnaDeviceStatus(
+          state: 'PLAYING',
+          volume: volume,
+          muted: muted,
+        ),
       );
     }
     return s;
@@ -87,15 +93,20 @@ class StubDlnaCast extends DlnaCastNotifier {
 /// 链路 A 投屏桩：可配置 activePeer + 记录 setMuted。
 class StubCastPeer extends CastPeerController {
   final PeerInfo? peer;
+  final bool muted;
 
-  StubCastPeer({this.peer});
+  StubCastPeer({this.peer, this.muted = false});
 
   @override
   CastPeerState build() {
     final s = super.build();
 
     if (peer != null) {
-      return s.copyWith(activePeer: peer);
+      return s.copyWith(
+        activePeer: peer,
+        // 设备型 peer 的 muted 由服务端 /status 回报(组静音按成员派生)。
+        status: s.status.copyWith(muted: muted),
+      );
     }
     return s;
   }
@@ -114,13 +125,17 @@ class _PanelHarness {
     double localVolume = 0.5,
     this.dlnaCasting = false,
     this.dlnaVolume = 0,
+    this.dlnaMuted = false,
     this.activePeer,
+    this.peerMuted = false,
     double? playerVolume,
   }) : player = RecordingVolPlayer(volume: playerVolume ?? localVolume);
 
   final bool dlnaCasting;
   final int dlnaVolume;
+  final bool dlnaMuted;
   final PeerInfo? activePeer;
+  final bool peerMuted;
   final RecordingVolPlayer player;
 
   // 在 provider override 闭包里惰性构造（基类构造需要 Ref）。
@@ -139,9 +154,11 @@ class _PanelHarness {
         dlnaCastProvider.overrideWith(() => _dlna = StubDlnaCast(
             casting: dlnaCasting,
             volume: dlnaVolume,
+            muted: dlnaMuted,
           ),
         ),
-        castPeerControllerProvider.overrideWith(() => _cast = StubCastPeer( peer: activePeer),
+        castPeerControllerProvider.overrideWith(
+          () => _cast = StubCastPeer(peer: activePeer, muted: peerMuted),
         ),
       ],
     );
@@ -189,6 +206,8 @@ class _PanelHarness {
   }
 
   double get effectiveVolume => container!.read(effectiveVolumeProvider);
+
+  bool get effectiveMuted => container!.read(effectiveMutedProvider);
 }
 
 Finder muteButton() => find.byType(MusicFlowIconButton);
@@ -296,7 +315,33 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('DLNA 直投：有效音量为 0 -> 点静音走 setMuted(false)', (
+    testWidgets('DLNA 直投：设备回报 muted=true -> 点静音走 setMuted(false)', (
+      WidgetTester tester,
+    ) async {
+      // 回归(2026-12-10):静音是设备级**独立**开关,静音期间服务端 volume 仍是
+      // 23(不置 0)。旧实现按「音量是否为 0」判静音 -> 点一下变成 setMuted(true)
+      // 再次静音,静音键永远解不开。判据必须是服务端回报的 muted。
+      final h = _PanelHarness(
+        localVolume: 0.8,
+        dlnaCasting: true,
+        dlnaVolume: 23,
+        dlnaMuted: true,
+      );
+      await h.pump(tester);
+
+      expect(h.effectiveMuted, isTrue, reason: '回显设备真实静音态');
+      final button = tester.widget<MusicFlowIconButton>(muteButton());
+      expect(button.selected, isTrue, reason: 'muted=true 即便音量 23 也是静音态');
+
+      await tester.tap(muteButton());
+      await settle(tester);
+
+      expect(h.dlna.setMutedCalls, <bool>[false], reason: 'muted -> !muted');
+      expect(h.player.setVolumeCalls, isEmpty, reason: '不写本机音量');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('DLNA 直投：muted=false 且音量 0 -> 点静音走 setMuted(true)', (
       WidgetTester tester,
     ) async {
       final h = _PanelHarness(
@@ -309,7 +354,7 @@ void main() {
       await tester.tap(muteButton());
       await settle(tester);
 
-      expect(h.dlna.setMutedCalls, <bool>[false]);
+      expect(h.dlna.setMutedCalls, <bool>[true], reason: '!muted -> true');
       expect(tester.takeException(), isNull);
     });
 
@@ -333,6 +378,36 @@ void main() {
       expect(h.cast.setMutedCalls, <bool>[true]);
       expect(h.dlna.setMutedCalls, isEmpty, reason: '直投未激活不走链路 B');
       expect(h.player.setVolumeCalls, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('投屏 peer（群组）：服务端回报 muted=true -> 点静音走 setMuted(false)', (
+      WidgetTester tester,
+    ) async {
+      // 群组静音:服务端按在线成员派生 muted(组自身 volume_level/muted 恒 null)。
+      // 客户端只看这个派生值,不自己拼成员状态。
+      final h = _PanelHarness(
+        localVolume: 0.6,
+        activePeer: const PeerInfo(
+          peerId: 'group1',
+          name: '全屋',
+          kind: 'group',
+          available: true,
+        ),
+        peerMuted: true,
+      );
+      await h.pump(tester);
+
+      expect(h.effectiveMuted, isTrue, reason: '组静音态回显');
+      final button = tester.widget<MusicFlowIconButton>(muteButton());
+      expect(button.selected, isTrue);
+
+      await tester.tap(muteButton());
+      await settle(tester);
+
+      expect(h.cast.setMutedCalls, <bool>[false], reason: 'muted -> !muted');
+      expect(h.dlna.setMutedCalls, isEmpty);
+      expect(h.player.setVolumeCalls, isEmpty, reason: '不写本机音量');
       expect(tester.takeException(), isNull);
     });
   });

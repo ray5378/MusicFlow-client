@@ -58,18 +58,22 @@ class _RemoteControlVolumePanelState
   }
 
   Future<void> _toggleMute() async {
-    final current = ref.read(effectiveVolumeProvider);
+    // 判据必须是**服务端回报的静音态**,不是「音量是否为 0」:
+    // 静音是独立于音量的设备级开关(静音期间 volume 仍是 23),按音量判会把
+    // 「取消静音」误判成「再次静音」—— 静音键永远解不开,也不会回显。
+    final muted = ref.read(effectiveMutedProvider);
     // 直投(链路 B)→ 真静音。
     if (ref.read(dlnaCastProvider).isCasting) {
-      await ref.read(dlnaCastProvider.notifier).setMuted(current > 0);
+      await ref.read(dlnaCastProvider.notifier).setMuted(!muted);
       return;
     }
-    // 投屏(链路 A)→ 真静音(设备侧记住自己的音量,恢复交给 setMuted(false))。
+    // 投屏(链路 A,含群组)→ 真静音(设备侧记住自己的音量,恢复交给 setMuted(false))。
     if (ref.read(castPeerControllerProvider).activePeer != null) {
-      await ref.read(castPeerControllerProvider.notifier).setMuted(current > 0);
+      await ref.read(castPeerControllerProvider.notifier).setMuted(!muted);
       return;
     }
     // 本机:playerProvider 没有 setMuted(G-1 缺口),降级 = 音量置 0 + 记住原值。
+    final current = ref.read(effectiveVolumeProvider);
     // TODO(链路补强,不在本次范围): 真正的统一静音需要 playerProvider 补
     // `muted` 字段 + `setEffectiveMuted` 门面(架构 §1.3 G-1),补齐后本分支
     // 应整体换成真静音。
@@ -86,6 +90,7 @@ class _RemoteControlVolumePanelState
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final volume = ref.watch(effectiveVolumeProvider);
+    final muted = ref.watch(effectiveMutedProvider);
     final percent = (volume * 100).round();
     final typography = context.musicFlowTypography;
 
@@ -112,12 +117,13 @@ class _RemoteControlVolumePanelState
                 child: Row(
                   children: <Widget>[
                     MusicFlowIconButton(
-                      icon: volume <= 0
+                      // 静音键回显服务端真实 muted(本机恒 false,回落「音量为 0」)。
+                      icon: muted || volume <= 0
                           ? AppIcons.volumeMute
                           : AppIcons.volumeHigh,
                       label: loc.home_remote_volume,
                       iconSize: widget.metrics.controlIconSize,
-                      selected: volume <= 0,
+                      selected: muted || volume <= 0,
                       backgroundColor: Colors.transparent,
                       onPressed: _toggleMute,
                     ),
