@@ -33,9 +33,14 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
+        // CI 上 Flutter 引擎 AAR 优先走官方源：CN 镜像 storage.flutter-io.cn 的源站
+        // 会整体返回 522（2026-12-10 实测 GitHub runner 连续 4 次 Android release 构建
+        // 全败在同一个 flutter_embedding_release.pom 上；同一时刻本机 curl 该镜像 200，
+        // 属镜像源站/地域问题，不是本仓代码问题）。本地构建（无 CI 变量）仍 CN 镜像优先。
         if (System.getenv("CI") != null) {
             google()
             mavenCentral()
+            maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
         }
         maven { url = uri("https://maven.aliyun.com/repository/google") }
         maven { url = uri("https://maven.aliyun.com/repository/central") }
