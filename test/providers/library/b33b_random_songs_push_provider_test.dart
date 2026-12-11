@@ -206,6 +206,31 @@ void main() {
     expect(peer!.handled.first['action'], 'pause');
   });
 
+  test('peer_volume_changed → 转交 peerRemoteControlProvider 处理'
+      '(音量回显:其它端/HA/WEB 改音量,客户端即时跟随)', () async {
+    startClient();
+    // 强制实例化 peer 桩并清空上一用例残留（惰性工厂可能被前一个用例先实例化）。
+    container!.read(peerRemoteControlProvider.notifier);
+    peer!.handled.clear();
+    await waitUntil(() => server.upgrades.isNotEmpty);
+
+    server.send(<String, dynamic>{
+      'type': 'peer_volume_changed',
+      'peer_id': 'sendspin:abc',
+      'volume': 42,
+      'muted': false,
+    });
+    await waitUntil(
+      () => (peer?.handled.any((m) => m['type'] == 'peer_volume_changed') ?? false),
+      reason: 'peer_volume_changed should be forwarded to remote control');
+    final got = peer!.handled.lastWhere(
+      (m) => m['type'] == 'peer_volume_changed');
+    expect(got['type'], 'peer_volume_changed');
+    expect(got['peer_id'], 'sendspin:abc');
+    expect(got['volume'], 42);
+    expect(got['muted'], isFalse);
+  });
+
   test('未知类型/非 JSON/非 Map 消息被忽略,不崩溃', () async {
     startClient();
     // 强制实例化本测试的 peer 桩(否则惰性工厂不执行,peer 仍是上一用例的实例)。

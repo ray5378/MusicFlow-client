@@ -91,6 +91,9 @@ class PeerRemoteControlNotifier extends Notifier<PeerRemoteControlState> {
   /// 推送节流：服务端每次采样都会广播，避免把 2s 轮询变成高频轮询。
   int _lastDeviceStateAtMs = 0;
 
+  /// 音量/静音回显的独立节流：与设备状态推送分开，避免两类推送互相吞掉。
+  int _lastPeerVolumeAtMs = 0;
+
   /// 记录当前遥控目标（切换目标 / 回本机时由 cast 控制器调用）。
   void noteActiveDeviceId(String? peerId) {
     final bare = _bareDeviceId(peerId);
@@ -123,6 +126,8 @@ class PeerRemoteControlNotifier extends Notifier<PeerRemoteControlState> {
         await _handleQueueChanged(msg);
       case 'player_state_changed':
         await _handleDeviceState(msg);
+      case 'peer_volume_changed':
+        await _handlePeerVolumeChanged(msg);
       default:
         return;
     }
@@ -143,6 +148,29 @@ class PeerRemoteControlNotifier extends Notifier<PeerRemoteControlState> {
     final now = DateTime.now().millisecondsSinceEpoch;
     if (_lastDeviceStateAtMs != 0 && now - _lastDeviceStateAtMs < 300) return;
     _lastDeviceStateAtMs = now;
+    await poller();
+  }
+
+  /// 音量/静音回显：HA 卡片 / WEB / 其它端 / MA 外部改了当前遥控目标的音量后，
+  /// 服务端写后广播 peer_volume_changed（四协议统一 + MA 外部变更回灌）。命中当前
+  /// 目标就立刻刷一次，不必等下一轮 2s 的 /status 轮询。
+  ///
+  /// 不直接写 state.status：音量有 _volumeCommandAtMs 乐观窗口、静音有回读一致性
+  /// 兜底（见 cast_peer_session 的 setVolume/setMuted），自己下发的广播若直接落
+  /// status 会与拖拽下发窗口打架。触发 pollOnce 走同一条 _applyVolumeShadow /
+  /// 静音回读保护：既拿到外部权威值，又不把本地乐观值顶回旧值。
+  Future<void> _handlePeerVolumeChanged(Map<String, dynamic> msg) async {
+    final peerId = (msg['peer_id'] as String?) ?? '';
+    final active = _activeDeviceId;
+    if (peerId.isEmpty || active == null || active.isEmpty) return;
+    // 服务端 peer_id 已打码；设备 peer(sendspin:/airplay:/dlna:/group:)原样透传，
+    // 与 noteActiveDeviceId 存的裸 id 同口径 —— 沿用 _bareDeviceId 归一。
+    if (_bareDeviceId(peerId) != active) return;
+    final poller = _deviceStatePoller;
+    if (poller == null) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (_lastPeerVolumeAtMs != 0 && now - _lastPeerVolumeAtMs < 300) return;
+    _lastPeerVolumeAtMs = now;
     await poller();
   }
 

@@ -2,6 +2,17 @@
 
 本文件记录各版本的主要变更。版本号遵循语义化版本，仅在打 `vX.Y.Z` tag 时由 CI 构建并发布（产物：Android APK / Windows 安装包）。
 
+## [5.17.27]
+
+### Fix
+
+- 修复其它端改音量后客户端音量条不跟随：服务端四协议写后广播 + MA 外部变更回灌的
+  `peer_volume_changed` 事件此前客户端没有订阅，音量条只能靠 2 秒 `/status` 轮询更新。
+  现在 WS 收到该事件并命中当前遥控目标时立刻触发一次刷新，走既有的
+  `_applyVolumeShadow` / 静音回读保护，既拿到外部权威值，又不与本地拖拽下发窗口打架。
+- WS 转发入口放行 `peer_volume_changed`（`peer_command` / `peer_queue_changed` 之外）。
+- 音量回显独立 300ms 节流，避免连发广播把 2s 轮询变成高频轮询。
+
 ## [5.17.26]
 
 ### Fix

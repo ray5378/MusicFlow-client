@@ -297,7 +297,9 @@ class RandomSongsPushClient {
       // 服务端按 clientId **定向**投递到本条连接,故复用这同一条 WS ——
       // 若本端另开一条同 clientId 的连接,同一条指令会被投递两次、执行两次。
       final type = decoded['type'];
-      if (type == 'peer_command' || type == 'peer_queue_changed') {
+      if (type == 'peer_command' ||
+          type == 'peer_queue_changed' ||
+          type == 'peer_volume_changed') {
         unawaited(
           _ref.read(peerRemoteControlProvider.notifier).handleServerMessage(decoded),
         );
