@@ -7,6 +7,10 @@ import 'package:musicflow_client/core/design/music_flow_design.dart';
 
 typedef MusicFlowScrubberSemanticFormatter = String Function(double value);
 
+/// 进度圆点命中半径(dp)：对齐 HA 卡片语义——只有按住圆点附近才进入拖动，
+/// 点轨道任意位置不跳转、不 seek。静止圆点直径 6dp，14dp 半径留足触摸容差。
+const double _kThumbHitRadius = 14.0;
+
 /// A playback-specific scrubber that stays visually quiet until interaction.
 ///
 /// The track and thumb grow only while the user is seeking. The full surface
@@ -52,13 +56,15 @@ class MusicFlowPlayerScrubber extends StatefulWidget {
   final Color? thumbColor;
 
   @override
-  State<MusicFlowPlayerScrubber> createState() => _MusicFlowPlayerScrubberState();
+  State<MusicFlowPlayerScrubber> createState() =>
+      _MusicFlowPlayerScrubberState();
 }
 
 class _MusicFlowPlayerScrubberState extends State<MusicFlowPlayerScrubber> {
   bool _interacting = false;
   bool _horizontalDragActive = false;
   double? _interactionValue;
+  double? _sessionStartValue;
   int _sessionId = 0;
 
   bool get _enabled => widget.onChanged != null;
@@ -77,17 +83,38 @@ class _MusicFlowPlayerScrubberState extends State<MusicFlowPlayerScrubber> {
     return widget.min + (widget.max - widget.min) * progress;
   }
 
+  /// 圆点中心的 leading 侧坐标（与 build 里 clamp 后的视觉位置一致）。
+  double _thumbCenterFromLeading(double width, double progress) {
+    const thumbSize = 6.0;
+    final start = (width * progress - thumbSize / 2)
+        .clamp(0.0, (width - thumbSize).clamp(0.0, width))
+        .toDouble();
+    return start + thumbSize / 2;
+  }
+
+  /// 只有按在圆点 ±14dp 内才起拖拽会话；点轨道任意位置一律不生效。
+  bool _hitsThumb(double dx, double width) {
+    if (width <= 0) return false;
+    final direction = Directionality.of(context);
+    final local = direction == TextDirection.rtl ? width - dx : dx;
+    final center = _thumbCenterFromLeading(width, _progress(widget.value));
+    return (local - center).abs() <= _kThumbHitRadius;
+  }
+
   void _start(double dx, double width) {
     if (!_enabled || _interacting) return;
+    // 对齐 HA 卡片：按住圆点才起会话，点轨道不跳转、不 seek。
+    if (!_hitsThumb(dx, width)) return;
     HapticFeedback.selectionClick();
     widget.onChangeStart?.call(widget.value);
     setState(() {
       _sessionId += 1;
       _interacting = true;
       _horizontalDragActive = false;
-      _interactionValue = _valueFromDx(dx, width);
+      // 按下瞬间不改值：拖动才更新（对齐 HA pointerdown 语义）。
+      _sessionStartValue = widget.value;
+      _interactionValue = widget.value;
     });
-    widget.onChanged!(_interactionValue!);
   }
 
   void _update(double dx, double width) {
@@ -100,11 +127,16 @@ class _MusicFlowPlayerScrubberState extends State<MusicFlowPlayerScrubber> {
   void _finish() {
     if (!_interacting) return;
     final value = _interactionValue ?? widget.value;
+    final startValue = _sessionStartValue ?? value;
+    final moved = (value - startValue).abs() > 0.5;
     setState(() {
       _interacting = false;
       _horizontalDragActive = false;
       _interactionValue = null;
+      _sessionStartValue = null;
     });
+    // 对齐 HA 卡片：只按了一下圆点、没有移动，不下发 seek。
+    if (!moved) return;
     widget.onChangeEnd?.call(value);
   }
 
@@ -115,6 +147,7 @@ class _MusicFlowPlayerScrubberState extends State<MusicFlowPlayerScrubber> {
       _interacting = false;
       _horizontalDragActive = false;
       _interactionValue = null;
+      _sessionStartValue = null;
     });
     widget.onChangeCancel?.call(value);
   }
@@ -138,13 +171,13 @@ class _MusicFlowPlayerScrubberState extends State<MusicFlowPlayerScrubber> {
   }
 
   void _recognizeHorizontalDrag(double dx, double width) {
-    if (_interacting) {
-      _horizontalDragActive = true;
-      _update(dx, width);
-      return;
+    if (!_interacting) {
+      if (!_hitsThumb(dx, width)) return;
+      _start(dx, width);
     }
-    _start(dx, width);
+    // drag start 事件的位置已是移动后的首个点，作为首次预览更新。
     _horizontalDragActive = true;
+    _update(dx, width);
   }
 
   void _adjust(double direction) {
@@ -209,7 +242,14 @@ class _MusicFlowPlayerScrubberState extends State<MusicFlowPlayerScrubber> {
               onTapDown: _enabled
                   ? (details) => _start(details.localPosition.dx, width)
                   : null,
-              onTapUp: _enabled ? (_) => _finish() : null,
+              onTapUp: _enabled
+                  ? (details) {
+                      // 小移动(不足 touchSlop)走 tap 而非 drag：用松手位置补一次
+                      // 预览，再按「是否真的移动」决定是否下发 seek（对齐 pointerup）。
+                      _update(details.localPosition.dx, width);
+                      _finish();
+                    }
+                  : null,
               onTapCancel: _enabled ? _scheduleTapCancel : null,
               onHorizontalDragStart: _enabled
                   ? (details) => _recognizeHorizontalDrag(

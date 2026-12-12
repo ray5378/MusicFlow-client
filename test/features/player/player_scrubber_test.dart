@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('keeps a 48dp target and expands only while seeking', (
+  testWidgets('keeps a 48dp target and expands only while dragging thumb', (
     tester,
   ) async {
     double value = 25;
@@ -44,23 +44,32 @@ void main() {
       ),
     );
 
-    final scrubber = find.byKey(const ValueKey<String>('musicflow-player-scrubber'));
+    final scrubber = find.byKey(
+      const ValueKey<String>('musicflow-player-scrubber'),
+    );
     expect(tester.getSize(scrubber).height, 48);
     expect(
       tester
           .getSize(
-            find.byKey(const ValueKey<String>('musicflow-player-scrubber-thumb')),
+            find.byKey(
+              const ValueKey<String>('musicflow-player-scrubber-thumb'),
+            ),
           )
           .width,
       6,
     );
 
-    final gesture = await tester.startGesture(tester.getCenter(scrubber));
+    // 圆点在 25% 处（宽 240 → x=60）。必须从圆点起拖，点轨道不生效。
+    final gesture = await tester.startGesture(
+      Offset(tester.getRect(scrubber).left + 60, tester.getCenter(scrubber).dy),
+    );
     await tester.pumpAndSettle();
     expect(
       tester
           .getSize(
-            find.byKey(const ValueKey<String>('musicflow-player-scrubber-thumb')),
+            find.byKey(
+              const ValueKey<String>('musicflow-player-scrubber-thumb'),
+            ),
           )
           .width,
       14,
@@ -75,14 +84,68 @@ void main() {
     expect(
       tester
           .getSize(
-            find.byKey(const ValueKey<String>('musicflow-player-scrubber-thumb')),
+            find.byKey(
+              const ValueKey<String>('musicflow-player-scrubber-thumb'),
+            ),
           )
           .width,
       6,
     );
   });
 
-  testWidgets('tap and canceled gestures close exactly one seek session', (
+  testWidgets(
+    'tapping track does nothing; pressing thumb without moving issues no seek',
+    (tester) async {
+      double value = 20;
+      var startCount = 0;
+      var endCount = 0;
+      var cancelCount = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              return Center(
+                child: SizedBox(
+                  width: 240,
+                  child: MusicFlowPlayerScrubber(
+                    value: value,
+                    min: 0,
+                    max: 100,
+                    semanticLabel: '播放进度',
+                    onChangeStart: (_) => startCount += 1,
+                    onChangeEnd: (_) => endCount += 1,
+                    onChangeCancel: (_) => cancelCount += 1,
+                    onChanged: (next) => setState(() => value = next),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      final scrubber = find.byKey(
+        const ValueKey<String>('musicflow-player-scrubber'),
+      );
+
+      // 点轨道中间（50%）离圆点（20%）很远：不生效、不改值、不下发 seek。
+      await tester.tapAt(tester.getCenter(scrubber));
+      await tester.pump();
+      expect((startCount, endCount, cancelCount), (0, 0, 0));
+      expect(value, 20);
+
+      // 按住圆点但没移动：算一次交互，但不下发 seek（对齐 HA pointerup 语义）。
+      final thumbX = tester.getRect(scrubber).left + 48;
+      await tester.tapAt(Offset(thumbX, tester.getCenter(scrubber).dy));
+      await tester.pump();
+      expect((startCount, endCount, cancelCount), (1, 0, 0));
+      expect(value, 20);
+    },
+  );
+
+  testWidgets('canceled gesture on thumb closes exactly one seek session', (
     tester,
   ) async {
     double value = 20;
@@ -115,33 +178,29 @@ void main() {
       ),
     );
 
-    final scrubber = find.byKey(const ValueKey<String>('musicflow-player-scrubber'));
-    await tester.tapAt(tester.getCenter(scrubber));
-    await tester.pump();
-    expect((startCount, endCount, cancelCount), (1, 1, 0));
-
-    final canceledGesture = await tester.startGesture(
-      tester.getCenter(scrubber),
+    final scrubber = find.byKey(
+      const ValueKey<String>('musicflow-player-scrubber'),
+    );
+    final gesture = await tester.startGesture(
+      Offset(tester.getRect(scrubber).left + 48, tester.getCenter(scrubber).dy),
     );
     await tester.pumpAndSettle();
-    await canceledGesture.cancel();
+    await gesture.cancel();
     await tester.pump();
 
-    expect((startCount, endCount, cancelCount), (2, 1, 1));
+    expect((startCount, endCount, cancelCount), (1, 0, 1));
   });
 
-  testWidgets('mouse press-and-hold still completes as a seek (regression)', (
+  testWidgets('mouse press-and-hold on thumb without movement issues no seek', (
     tester,
-    ) async {
-    // 回归:按住 >= kPressTimeout(100ms) 时,drag 识别器在竞技场中败给 tap,
-    // Flutter 会回调 onHorizontalDragCancel。旧实现把它无条件接到 _cancel,
-    // 杀死进行中的 tap 会话 → onChangeEnd 不触发 → 点击进度条无法跳转
-    // (Windows 鼠标长按必现)。修复后必须以 onChangeEnd 收尾。
+  ) async {
+    // 回归：按住 >= kPressTimeout(100ms) 时 drag 识别器在竞技场中败给 tap，
+    // Flutter 会回调 onHorizontalDragCancel。旧实现无条件接 _cancel，点击 seek 会失效；
+    // 新语义下这里「按住圆点没移动」本就不该 seek，但也不能误Cancel 掉会话状态。
     double value = 20;
     var startCount = 0;
     var endCount = 0;
     var cancelCount = 0;
-    double? endedValue;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -157,10 +216,7 @@ void main() {
                   max: 100,
                   semanticLabel: '播放进度',
                   onChangeStart: (_) => startCount += 1,
-                  onChangeEnd: (next) {
-                    endCount += 1;
-                    endedValue = next;
-                  },
+                  onChangeEnd: (_) => endCount += 1,
                   onChangeCancel: (_) => cancelCount += 1,
                   onChanged: (next) => setState(() => value = next),
                 ),
@@ -174,9 +230,9 @@ void main() {
     final scrubber = find.byKey(
       const ValueKey<String>('musicflow-player-scrubber'),
     );
-    // 按住 700ms 不动再松开(真实鼠标长按节奏,90% 处)。
+    // 圆点在 20%（宽 400 → x=80）。鼠标按住 700ms 不动再松开。
     final gesture = await tester.startGesture(
-      tester.getCenter(scrubber) + const Offset(160, 0),
+      Offset(tester.getRect(scrubber).left + 80, tester.getCenter(scrubber).dy),
       kind: PointerDeviceKind.mouse,
     );
     await tester.pump();
@@ -184,8 +240,63 @@ void main() {
     await gesture.up();
     await tester.pump();
 
-    expect((startCount, endCount, cancelCount), (1, 1, 0));
-    expect(endedValue, closeTo(90, 6));
+    expect((startCount, endCount, cancelCount), (1, 0, 0));
+    expect(value, 20);
+  });
+
+  testWidgets('drag previews locally and only issues one seek on release', (
+    tester,
+  ) async {
+    double value = 30;
+    final changed = <double>[];
+    final ends = <double>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            return Center(
+              child: SizedBox(
+                width: 300,
+                child: MusicFlowPlayerScrubber(
+                  value: value,
+                  min: 0,
+                  max: 100,
+                  semanticLabel: '播放进度',
+                  onChangeStart: (_) {},
+                  onChangeEnd: ends.add,
+                  onChanged: (next) {
+                    changed.add(next);
+                    setState(() => value = next);
+                  },
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    final scrubber = find.byKey(
+      const ValueKey<String>('musicflow-player-scrubber'),
+    );
+    // 圆点在 30%（宽 300 → x=90）。
+    final gesture = await tester.startGesture(
+      Offset(tester.getRect(scrubber).left + 90, tester.getCenter(scrubber).dy),
+    );
+    await tester.pumpAndSettle();
+    expect(ends, isEmpty);
+
+    await gesture.moveBy(const Offset(60, 0));
+    await tester.pump();
+    expect(changed, isNotEmpty);
+    expect(ends, isEmpty, reason: '拖动中只做本地预览，不下发 seek');
+
+    await gesture.up();
+    await tester.pump();
+    expect(ends.length, 1, reason: '松手才下发一次 seek');
+    expect(ends.single, greaterThan(40));
   });
 
   testWidgets('exposes adjustable slider semantics', (tester) async {

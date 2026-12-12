@@ -1,4 +1,3 @@
-
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/theme/app_theme.dart';
 import 'package:musicflow_client/data/models/audio_quality.dart';
@@ -118,8 +117,6 @@ void main() {
     );
   }
 
-
-
   void expectControlHierarchy(WidgetTester tester) {
     final transport = find.byKey(
       const ValueKey<String>('full_player_transport_controls'),
@@ -143,9 +140,11 @@ void main() {
     expect(
       find.descendant(
         of: transport,
-        matching: find.byWidgetPredicate((w) =>
-            w is Icon &&
-            (w.icon == AppIcons.play || w.icon == AppIcons.pause)),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Icon &&
+              (w.icon == AppIcons.play || w.icon == AppIcons.pause),
+        ),
       ),
       findsOneWidget,
     );
@@ -157,11 +156,13 @@ void main() {
     expect(
       find.descendant(
         of: transport,
-        matching: find.byWidgetPredicate((w) =>
-            w is Icon &&
-            (w.icon == AppIcons.shuffle ||
-                w.icon == AppIcons.repeat ||
-                w.icon == AppIcons.repeatOne)),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Icon &&
+              (w.icon == AppIcons.shuffle ||
+                  w.icon == AppIcons.repeat ||
+                  w.icon == AppIcons.repeatOne),
+        ),
       ),
       findsOneWidget,
     );
@@ -172,17 +173,20 @@ void main() {
     // 工具栏精简为 4 项:DLNA 直投(最左) / 红心 / 音量 / 流转播放(最右)。
     expect(
       find.descendant(
-          of: utility, matching: find.byIcon(AppIcons.heartOutline)),
+        of: utility,
+        matching: find.byIcon(AppIcons.heartOutline),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: utility, matching: find.byIcon(AppIcons.dlnaLocal)),
       findsOneWidget,
     );
     expect(
       find.descendant(
-          of: utility, matching: find.byIcon(AppIcons.dlnaLocal)),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-          of: utility, matching: find.byIcon(AppIcons.transferInfinity)),
+        of: utility,
+        matching: find.byIcon(AppIcons.transferInfinity),
+      ),
       findsOneWidget,
     );
     expect(
@@ -238,7 +242,10 @@ void main() {
       of: find.byIcon(AppIcons.chevronDown),
       matching: find.byType(MusicFlowPressable),
     );
-    expect(tester.getSize(closePressable.first).height, greaterThanOrEqualTo(48));
+    expect(
+      tester.getSize(closePressable.first).height,
+      greaterThanOrEqualTo(48),
+    );
     expectControlHierarchy(tester);
     expect(tester.takeException(), isNull);
   });
@@ -376,37 +383,36 @@ void main() {
     },
   );
 
-  testWidgets(
-    'windows wide layout keeps controls clear of window controls',
-    (tester) async {
-      tester.view.physicalSize = const Size(1440, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      // Windows 同样是非触屏平台，会走大屏分栏布局。
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+  testWidgets('windows wide layout keeps controls clear of window controls', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    // Windows 同样是非触屏平台，会走大屏分栏布局。
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
 
-      // 暂停态:黑胶旋转为无限动画,会让 pumpAndSettle 无法收敛。
-      final notifier = TestPlayerNotifier(
-        initialState().copyWith(isPlaying: false),
-      );
-      await tester.pumpWidget(
-        providerApp(
-          notifier: notifier,
-          disableAnimations: false,
-          home: const FullPlayerPage(),
-        ),
-      );
-      await tester.pumpAndSettle();
+    // 暂停态:黑胶旋转为无限动画,会让 pumpAndSettle 无法收敛。
+    final notifier = TestPlayerNotifier(
+      initialState().copyWith(isPlaying: false),
+    );
+    await tester.pumpWidget(
+      providerApp(
+        notifier: notifier,
+        disableAnimations: false,
+        home: const FullPlayerPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const ValueKey<String>('full_player_wide_layout')),
-        findsOneWidget,
-      );
-      expectNoWindowsWindowControlOverlap(tester, viewportWidth: 1440);
-      debugDefaultTargetPlatformOverride = null;
-    },
-  );
+    expect(
+      find.byKey(const ValueKey<String>('full_player_wide_layout')),
+      findsOneWidget,
+    );
+    expectNoWindowsWindowControlOverlap(tester, viewportWidth: 1440);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('expanded portrait width also uses the player split layout', (
     tester,
@@ -564,42 +570,45 @@ void main() {
     },
   );
 
-  testWidgets('playback mode cycles in the four-state order (order/all/one/shuffle)', (
-    tester,
-  ) async {
-    final notifier = TestPlayerNotifier(initialState());
-    await tester.pumpWidget(
-      providerApp(notifier: notifier, home: const FullPlayerPage()),
-    );
-    await tester.pump();
+  testWidgets(
+    'playback mode cycles in the four-state order (order/all/one/shuffle)',
+    (tester) async {
+      final notifier = TestPlayerNotifier(initialState());
+      await tester.pumpWidget(
+        providerApp(notifier: notifier, home: const FullPlayerPage()),
+      );
+      await tester.pump();
 
-    // 默认 all(repeat 图标) → 单曲 → 随机 → 顺序(新增) → 列表循环,走遍四态。
-    await tester.tap(find.byIcon(AppIcons.repeat));
-    await tester.pump();
-    expect(find.byIcon(AppIcons.repeatOne), findsOneWidget);
+      // 默认 all(repeat 图标) → 单曲 → 随机 → 顺序(新增) → 列表循环,走遍四态。
+      await tester.tap(find.byIcon(AppIcons.repeat));
+      await tester.pump();
+      expect(find.byIcon(AppIcons.repeatOne), findsOneWidget);
 
-    await tester.tap(find.byIcon(AppIcons.repeatOne));
-    await tester.pump();
-    expect(find.byIcon(AppIcons.shuffle), findsOneWidget);
+      await tester.tap(find.byIcon(AppIcons.repeatOne));
+      await tester.pump();
+      expect(find.byIcon(AppIcons.shuffle), findsOneWidget);
 
-    await tester.tap(find.byIcon(AppIcons.shuffle));
-    await tester.pump();
-    // shuffle → order(orderPlayback 图标):order 补齐后成为正式可选态。
-    expect(find.byIcon(AppIcons.orderPlayback), findsOneWidget);
+      await tester.tap(find.byIcon(AppIcons.shuffle));
+      await tester.pump();
+      // shuffle → order(orderPlayback 图标):order 补齐后成为正式可选态。
+      expect(find.byIcon(AppIcons.orderPlayback), findsOneWidget);
 
-    await tester.tap(find.byIcon(AppIcons.orderPlayback));
-    await tester.pump();
-    expect(find.byIcon(AppIcons.repeat), findsOneWidget);
+      await tester.tap(find.byIcon(AppIcons.orderPlayback));
+      await tester.pump();
+      expect(find.byIcon(AppIcons.repeat), findsOneWidget);
 
-    MusicFlowPressable? unstarredPressable =
-        _heartPressable(tester, AppIcons.heartOutline);
-    expect(unstarredPressable?.selected ?? false, isFalse);
-    await tester.tap(find.byIcon(AppIcons.heartOutline));
-    await tester.pump();
-    expect(find.byIcon(AppIcons.heart), findsOneWidget);
-    final starredPressable = _heartPressable(tester, AppIcons.heart);
-    expect(starredPressable?.selected ?? false, isTrue);
-  });
+      MusicFlowPressable? unstarredPressable = _heartPressable(
+        tester,
+        AppIcons.heartOutline,
+      );
+      expect(unstarredPressable?.selected ?? false, isFalse);
+      await tester.tap(find.byIcon(AppIcons.heartOutline));
+      await tester.pump();
+      expect(find.byIcon(AppIcons.heart), findsOneWidget);
+      final starredPressable = _heartPressable(tester, AppIcons.heart);
+      expect(starredPressable?.selected ?? false, isTrue);
+    },
+  );
 
   testWidgets('progress remains seekable with buffered state', (tester) async {
     final notifier = TestPlayerNotifier(initialState());
@@ -611,10 +620,22 @@ void main() {
     final progressSlider = find.byType(MusicFlowPlayerScrubber);
     expect(progressSlider, findsOneWidget);
 
-    await tester.drag(progressSlider, const Offset(120, 0));
+    // 新语义：只有按住圆点起拖才生效。用 widget 实际 value 算圆点，
+    // 不依赖 initialState（effective*Provider 可能改写进度）。
+    final scrubber = tester.widget<MusicFlowPlayerScrubber>(progressSlider);
+    final rect = tester.getRect(progressSlider);
+    final progress =
+        (scrubber.value - scrubber.min) / (scrubber.max - scrubber.min);
+    final gesture = await tester.startGesture(
+      Offset(rect.left + rect.width * progress, rect.center.dy),
+    );
+    await tester.pumpAndSettle();
+    await gesture.moveBy(const Offset(120, 0));
+    await tester.pump();
+    await gesture.up();
     await tester.pump();
 
-    // 拖动即发起 seek(语义树在测试环境不生成,改为行为断言)。
+    // 松手才发起 seek(语义树在测试环境不生成,改为行为断言)。
     expect(notifier.seekTargets, isNotEmpty);
   });
 
@@ -625,8 +646,20 @@ void main() {
     );
     await tester.pump();
 
-    final scrubber = find.byType(MusicFlowPlayerScrubber);
-    final gesture = await tester.startGesture(tester.getCenter(scrubber));
+    final scrubberFinder = find.byType(MusicFlowPlayerScrubber);
+    final scrubberWidget = tester.widget<MusicFlowPlayerScrubber>(
+      scrubberFinder,
+    );
+    final scrubberRect = tester.getRect(scrubberFinder);
+    final progress =
+        (scrubberWidget.value - scrubberWidget.min) /
+        (scrubberWidget.max - scrubberWidget.min);
+    final gesture = await tester.startGesture(
+      Offset(
+        scrubberRect.left + scrubberRect.width * progress,
+        scrubberRect.center.dy,
+      ),
+    );
     await tester.pumpAndSettle();
     await gesture.moveBy(const Offset(80, 0));
     await tester.pump();
@@ -659,7 +692,9 @@ void main() {
   testWidgets('bright artwork installs dark player ink and system chrome', (
     tester,
   ) async {
-    final visuals = MusicFlowMediaVisuals.fallback(seed: const Color(0xFFFFE36B));
+    final visuals = MusicFlowMediaVisuals.fallback(
+      seed: const Color(0xFFFFE36B),
+    );
     expect(visuals.foreground.computeLuminance(), lessThan(0.1));
 
     await tester.pumpWidget(
@@ -707,7 +742,9 @@ void main() {
   testWidgets('full-player song actions use the album-derived panel palette', (
     tester,
   ) async {
-    final visuals = MusicFlowMediaVisuals.fallback(seed: const Color(0xFFBFD7EA));
+    final visuals = MusicFlowMediaVisuals.fallback(
+      seed: const Color(0xFFBFD7EA),
+    );
 
     await tester.pumpWidget(
       providerApp(

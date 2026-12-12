@@ -166,7 +166,7 @@ class _ProgressBarState extends ConsumerState<ProgressBar>
                 min: 0,
                 max: maxMilliseconds,
                 secondaryValue: bufferedValue,
-                semanticStep: 10000,
+                semanticStep: 5000,
                 semanticLabel: loc.player_progress,
                 semanticValue: progressLabel,
                 semanticValueFormatter: (value) {
