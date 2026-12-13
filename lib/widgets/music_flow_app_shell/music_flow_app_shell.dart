@@ -46,7 +46,8 @@ class MusicFlowAppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final windowClass = context.musicFlowBreakpoints.classify(width);
+    // 用 navigationClass（含安卓强制抽屉）而非纯宽度分类，保证安卓平板也走抽屉。
+    final windowClass = context.musicFlowBreakpoints.navigationClass(width);
     final colors = context.musicFlowColors;
     final networkStatusBar = MusicFlowNetworkStatusBar(
       status: networkStatus,

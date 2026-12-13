@@ -91,10 +91,20 @@ class App extends ConsumerWidget {
     final languageSettings = ref.watch(appLanguageProvider);
     // 同步当前语言偏好到无 BuildContext 的 l10n 通道（拦截器/通知器/解析器用）。
     updateCurrentAppLanguage(languageSettings.preference);
+    // 安卓端（手机 + 平板）统一抽拉式抽屉导航：与手机一致，平板不再用常驻侧栏。
+    // 桌面(Windows)与其它平台维持按宽度的常驻侧栏（对齐箭头音乐桌面布局）。
+    final bool forceDrawer =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     return MaterialApp.router(
-      theme: AppTheme.light(seedColor: themeSettings.seedColor),
-      darkTheme: AppTheme.dark(seedColor: themeSettings.seedColor),
+      theme: AppTheme.light(
+        seedColor: themeSettings.seedColor,
+        forceDrawer: forceDrawer,
+      ),
+      darkTheme: AppTheme.dark(
+        seedColor: themeSettings.seedColor,
+        forceDrawer: forceDrawer,
+      ),
       themeMode: themeSettings.mode,
       locale: languageSettings.effectiveLocale(),
       supportedLocales: const <Locale>[Locale('zh'), Locale('en')],

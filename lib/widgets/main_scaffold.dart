@@ -63,7 +63,8 @@ void openMusicFlowAppDrawer() {
 /// duplicate control and a confusing accessibility traversal order.
 bool shouldShowPageDrawerTrigger(BuildContext context) {
   final width = MediaQuery.sizeOf(context).width;
-  return context.musicFlowBreakpoints.classify(width) == MusicFlowWindowClass.compact;
+  return context.musicFlowBreakpoints.navigationClass(width) ==
+      MusicFlowWindowClass.compact;
 }
 
 void _restoreMusicFlowAppDrawerFocus() {

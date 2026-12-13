@@ -12,6 +12,7 @@ class MusicFlowBreakpoints extends ThemeExtension<MusicFlowBreakpoints> {
     required this.medium,
     required this.expanded,
     required this.maxContentWidth,
+    this.forceDrawer = false,
   });
 
   static const MusicFlowBreakpoints standard = MusicFlowBreakpoints(
@@ -23,6 +24,17 @@ class MusicFlowBreakpoints extends ThemeExtension<MusicFlowBreakpoints> {
   final double medium;
   final double expanded;
   final double maxContentWidth;
+
+  /// 安卓端（手机 + 平板）一律使用抽拉式抽屉导航，与手机端保持一致。
+  /// 由 AppTheme 依据运行平台注入；桌面/测试默认 false，沿用按宽度的分派。
+  final bool forceDrawer;
+
+  /// 把「按宽度分类」折算成真正用于导航结构的窗口类。
+  /// forceDrawer 时任意宽度都视作 compact（抽屉），其余平台维持原分类。
+  MusicFlowWindowClass navigationClass(double width) {
+    if (forceDrawer) return MusicFlowWindowClass.compact;
+    return classify(width);
+  }
 
   MusicFlowWindowClass classify(double width) {
     if (width < medium) {
@@ -39,11 +51,13 @@ class MusicFlowBreakpoints extends ThemeExtension<MusicFlowBreakpoints> {
     double? medium,
     double? expanded,
     double? maxContentWidth,
+    bool? forceDrawer,
   }) {
     return MusicFlowBreakpoints(
       medium: medium ?? this.medium,
       expanded: expanded ?? this.expanded,
       maxContentWidth: maxContentWidth ?? this.maxContentWidth,
+      forceDrawer: forceDrawer ?? this.forceDrawer,
     );
   }
 
@@ -56,6 +70,8 @@ class MusicFlowBreakpoints extends ThemeExtension<MusicFlowBreakpoints> {
       medium: lerpDouble(medium, other.medium, t)!,
       expanded: lerpDouble(expanded, other.expanded, t)!,
       maxContentWidth: lerpDouble(maxContentWidth, other.maxContentWidth, t)!,
+      // forceDrawer 是离散平台开关，不做插值；动画期间沿用起点值。
+      forceDrawer: forceDrawer || other.forceDrawer,
     );
   }
 }

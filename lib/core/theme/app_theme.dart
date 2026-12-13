@@ -11,15 +11,16 @@ import 'package:flutter/material.dart';
 ///
 /// Visible component silhouettes belong to MusicFlow components, not this class.
 abstract final class AppTheme {
-  static ThemeData light({Color? seedColor}) {
-    return _build(Brightness.light, seedColor);
+  static ThemeData light({Color? seedColor, bool forceDrawer = false}) {
+    return _build(Brightness.light, seedColor, forceDrawer: forceDrawer);
   }
 
-  static ThemeData dark({Color? seedColor}) {
-    return _build(Brightness.dark, seedColor);
+  static ThemeData dark({Color? seedColor, bool forceDrawer = false}) {
+    return _build(Brightness.dark, seedColor, forceDrawer: forceDrawer);
   }
 
-  static ThemeData _build(Brightness brightness, Color? seedColor) {
+  static ThemeData _build(Brightness brightness, Color? seedColor,
+      {required bool forceDrawer}) {
     final colors = AppColorScheme.colorsFor(brightness, seedColor);
     final typography = MusicFlowTypography.standard(colors);
     final colorScheme = AppColorScheme.materialBridge(colors, brightness);
@@ -72,7 +73,7 @@ abstract final class AppTheme {
         MusicFlowRadii.standard,
         MusicFlowMotion.standard,
         MusicFlowInteraction.standard,
-        MusicFlowBreakpoints.standard,
+        MusicFlowBreakpoints.standard.copyWith(forceDrawer: forceDrawer),
       ],
     );
   }
