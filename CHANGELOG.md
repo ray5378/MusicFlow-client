@@ -2,6 +2,16 @@
 
 本文件记录各版本的主要变更。版本号遵循语义化版本，仅在打 `vX.Y.Z` tag 时由 CI 构建并发布（产物：Android APK / Windows 安装包）。
 
+## [5.17.29]
+
+### Change
+
+- 安卓端平板导航改为抽拉式抽屉，与手机端保持一致：不再按宽度切换成常驻侧栏。
+  安卓手机和平板统一通过主题中的 forceDrawer 开关驱动页面抽屉触发器与外壳导航结构；
+  Windows 桌面及其它平台仍按窗口宽度选择 compact / medium / expanded 布局。
+- 新增 MusicFlowBreakpoints.navigationClass(width)，把抽屉判定收敛到一处；
+  补回归测试覆盖平板宽度、forceDrawer 透传与普通宽度分类不变。
+
 ## [5.17.28]
 
 ### Change
