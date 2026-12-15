@@ -37,6 +37,8 @@ class AndroidPlatformInfo {
 
   static int _sdkInt = 0;
 
+  static String? _deviceName;
+
   /// 当前 API level；0 = 未知（桌面 / 非 Android / 尚未加载完成）。
   static int get sdkInt => _sdkInt;
 
@@ -71,7 +73,31 @@ class AndroidPlatformInfo {
     }
   }
 
+  /// 读取 Android 设备名（系统设置里的「设备名称」，取不到回退机型名）。
+  ///
+  /// 非 Android / 读取失败返回 null，调用方退回空名（服务端用账号名兜底）。
+  /// 成功结果缓存，后续重复注册不再打通道。
+  static Future<String?> deviceName() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
+    if (_deviceName != null) return _deviceName;
+    try {
+      final value = await _channel.invokeMethod<String>('deviceName');
+      final trimmed = value?.trim() ?? '';
+      if (trimmed.isNotEmpty) {
+        _deviceName = trimmed;
+        return trimmed;
+      }
+    } catch (e) {
+      Logger.warn('AndroidPlatformInfo: read deviceName failed', e);
+    }
+    return null;
+  }
+
   /// 单测注入，生产代码不要调用。
   @visibleForTesting
   static void debugSetSdkInt(int value) => _sdkInt = value;
+
+  /// 单测注入，生产代码不要调用。
+  @visibleForTesting
+  static void debugSetDeviceName(String? value) => _deviceName = value;
 }

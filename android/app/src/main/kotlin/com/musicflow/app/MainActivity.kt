@@ -121,9 +121,32 @@ class MainActivity : AudioServiceFragmentActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "androidSdkInt" -> result.success(Build.VERSION.SDK_INT)
+                "deviceName" -> result.success(_androidDeviceName())
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /// 设备名称：优先系统设置里的「设备名称」（Android 7.1+），读不到回退机型名。
+    /// 只读系统属性/设置，不申请任何权限；个别 ROM 读取受限时靠异常兜底。
+    private fun _androidDeviceName(): String? {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+                val custom = Settings.Global.getString(contentResolver, "device_name")
+                if (!custom.isNullOrBlank()) return custom.trim()
+            }
+        } catch (_: Exception) {
+            // 忽略：退回 Build.MODEL
+        }
+        val model = Build.MODEL?.trim().orEmpty()
+        val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+        if (model.isEmpty()) return manufacturer.takeIf { it.isNotEmpty() }
+        if (manufacturer.isNotEmpty() &&
+            !model.startsWith(manufacturer, ignoreCase = true)
+        ) {
+            return "$manufacturer $model"
+        }
+        return model
     }
 
     // ─────────────────────────── apk_install 通道 ───────────────────────────

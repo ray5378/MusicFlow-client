@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:musicflow_client/core/network/address_pool.dart';
+import 'package:musicflow_client/core/services/android_platform_info.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/data/models/peer.dart';
 export 'package:musicflow_client/providers/cast/cast_peer_state.dart';
@@ -328,13 +329,18 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     }
     final client = ref.read(subsonicApiClientProvider);
     try {
+      // Android 默认用系统设备名作为客户端名称（取不到则回退空名，由服务端用账号名兜底）。
+      // 后端仍可对该实例改名；改名只在展示层覆盖，不会改掉这里上报的设备名。
+      final deviceName = await AndroidPlatformInfo.deviceName();
+      final deviceCard = <String, String>{..._deviceCard()};
+      if (deviceName != null) deviceCard['model'] = deviceName;
       final resp = await client.postRaw(
         '/rest/api/v1/peers/register',
         data: <String, dynamic>{
-          'name': '',
+          'name': deviceName ?? '',
           // 设备名片:服务端据此把本实例分进侧边栏「播放器」页的「客户端」模块、
           // 并在切换器里显示机型名/电脑名(而不是笼统的「本机」或账号名)。
-          ..._deviceCard(),
+          ...deviceCard,
         },
       );
       if (resp is Map<String, dynamic> && resp['peer'] is Map<String, dynamic>) {
@@ -427,9 +433,9 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     return false;
   }
 
-  /// 本端设备名片:platform(平台)+ model(电脑名)。
-  /// 桌面端取 `Platform.localHostname`(Windows 计算机名);移动端机型名需要额外
-  /// 插件,暂只报 platform,名字由服务端退回上报名。
+  /// 本端设备名片:platform(平台)+ model(设备名)。
+  /// 桌面端取 `Platform.localHostname`(Windows 计算机名);Android 的系统设备名由
+  /// [_registerSelf] 读取后同时写入默认名称与这里的 model。
   Map<String, String> _deviceCard() {
     try {
       final platform = Platform.isWindows
