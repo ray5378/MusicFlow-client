@@ -25,12 +25,11 @@ class DiscoverSongTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    // 行高与封面等高(56)：信息区 3 行（歌名/歌手/刮削标签）正好填满。
+    // MF 歌曲行规格：封面 44 + 行高 64；首页随机歌曲精简到只保留「更多」按钮。
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
+      constraints: const BoxConstraints(minHeight: 64),
       child: MusicFlowSongRow(
         song: song,
-        coverSize: 56,
         contentPadding: EdgeInsets.zero,
         onPressed: onPressed,
         onLongPress: onLongPress ?? onOpenActions,
@@ -38,6 +37,8 @@ class DiscoverSongTile extends StatelessWidget {
         moreSemanticLabel: loc.discover_song_actions_semantics(song.title),
         // 歌名只占一行,过长截断,保证随机歌曲行高与参考稿一致。
         titleMaxLines: 1,
+        // 信息区 3 行固定单行（歌名 / 歌手 / 刮削标签），大字号下也不撑破列高。
+        metadataMaxLines: 1,
         // 信息区 3 行：歌名 / 歌手 / 刮削标签（音质·码率·格式·大小·时长）。
         richMetadata: true,
         isCurrent: isCurrent,
@@ -102,4 +103,3 @@ class DiscoverSongLoading extends StatelessWidget {
     );
   }
 }
-

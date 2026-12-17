@@ -59,15 +59,16 @@ Future<void> openRecommendPlaylist(
 
   ref.read(recommendImportingProvider.notifier).state = pl.id;
   try {
-    final playlistId = await repo.importRecommendPlaylist(providerId, <String, dynamic>{
-      'source': pl.source,
-      'id': pl.id,
-      'name': pl.name,
-      'cover': pl.cover ?? '',
-      'creator': pl.creator,
-      'trackCount': pl.trackCount,
-      'link': pl.link,
-    });
+    final playlistId = await repo
+        .importRecommendPlaylist(providerId, <String, dynamic>{
+          'source': pl.source,
+          'id': pl.id,
+          'name': pl.name,
+          'cover': pl.cover ?? '',
+          'creator': pl.creator,
+          'trackCount': pl.trackCount,
+          'link': pl.link,
+        });
     if (!context.mounted) return;
     Navigator.of(context).push<void>(
       MusicFlowPageRoute<void>(
@@ -77,7 +78,9 @@ Future<void> openRecommendPlaylist(
     );
   } catch (e) {
     if (context.mounted) {
-      final msg = e is Exception ? e.toString().replaceFirst('Exception: ', '') : '$e';
+      final msg = e is Exception
+          ? e.toString().replaceFirst('Exception: ', '')
+          : '$e';
       showMusicFlowToast(context, loc.discover_import_playlist_failed(msg));
     }
   } finally {
@@ -113,23 +116,25 @@ Future<void> playRecommendPlaylist(
         // 反查失败则回退到导入流程（幂等，无副作用）。
       }
     }
-    localId ??= await repo.importRecommendPlaylist(providerId, <String, dynamic>{
-      'source': pl.source,
-      'id': pl.id,
-      'name': pl.name,
-      'cover': pl.cover ?? '',
-      'creator': pl.creator,
-      'trackCount': pl.trackCount,
-      'link': pl.link,
-    });
+    localId ??= await repo
+        .importRecommendPlaylist(providerId, <String, dynamic>{
+          'source': pl.source,
+          'id': pl.id,
+          'name': pl.name,
+          'cover': pl.cover ?? '',
+          'creator': pl.creator,
+          'trackCount': pl.trackCount,
+          'link': pl.link,
+        });
     if (localId.isEmpty) {
       NetworkErrorNotifier.show(loc.discover_import_no_valid_id);
       return;
     }
     await playLocalPlaylistById(ref, localId);
   } catch (e) {
-    final msg =
-        e is Exception ? e.toString().replaceFirst('Exception: ', '') : '$e';
+    final msg = e is Exception
+        ? e.toString().replaceFirst('Exception: ', '')
+        : '$e';
     NetworkErrorNotifier.show(loc.discover_play_playlist_failed(msg));
   }
 }
@@ -152,17 +157,14 @@ class PlatformRecommendSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        MusicFlowSectionHeader.compact(
-          title: loc.discover_platform_recommend,
-        ),
+        MusicFlowSectionHeader.compact(title: loc.discover_platform_recommend),
         SizedBox(height: context.musicFlowSpacing.xxs),
         channelsAsync.when(
           skipLoadingOnRefresh: true,
           skipLoadingOnReload: true,
           data: (result) {
             final channels = result.channels;
-            final allPlaylists =
-                channels.expand((c) => c.playlists).toList();
+            final allPlaylists = channels.expand((c) => c.playlists).toList();
             if (allPlaylists.isEmpty) {
               // 数据驱动解耦:服务端暂无插件推荐数据时整块隐藏;仅加载失败才保留
               // 错误提示(可重试),避免空数据/失败占位堆满首屏。
@@ -193,6 +195,7 @@ class PlatformRecommendSection extends ConsumerWidget {
                       builder: (context, controller) => SizedBox(
                         height: playlistRailHeight(context),
                         child: ListView.separated(
+                          clipBehavior: Clip.none,
                           controller: controller,
                           scrollDirection: Axis.horizontal,
                           // 严格视口渲染：只为视口内的封面构建/加载，不为视口外预热。
@@ -215,19 +218,19 @@ class PlatformRecommendSection extends ConsumerWidget {
                               onPressed: isImporting
                                   ? () {}
                                   : () => openRecommendPlaylist(
-                                        context,
-                                        ref,
-                                        providerId,
-                                        pl,
-                                      ),
+                                      context,
+                                      ref,
+                                      providerId,
+                                      pl,
+                                    ),
                               // 封面右下角播放按钮：未入库先幂等导入再整单播放。
                               onPlay: isImporting
                                   ? null
                                   : () => playRecommendPlaylist(
-                                        ref,
-                                        providerId,
-                                        pl,
-                                      ),
+                                      ref,
+                                      providerId,
+                                      pl,
+                                    ),
                             );
                           },
                         ),
@@ -240,6 +243,7 @@ class PlatformRecommendSection extends ConsumerWidget {
           loading: () => SizedBox(
             height: playlistRailHeight(context),
             child: ListView.separated(
+              clipBehavior: Clip.none,
               scrollDirection: Axis.horizontal,
               padding: EdgeInsets.zero,
               itemCount: 4,

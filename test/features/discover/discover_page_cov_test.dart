@@ -20,7 +20,8 @@ void main() {
       Builder(
         builder: (context) {
           final loc = AppLocalizations.of(context);
-          expect(playlistRailHeight(context), 224);
+          // 128 + 76（卡片/信息）+ 44（200% 字号增量）= 248。
+          expect(playlistRailHeight(context), 248);
           expect(
             localChannelTitle(
               loc,

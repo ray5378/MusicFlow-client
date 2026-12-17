@@ -32,76 +32,131 @@ class MusicFlowAlbumTile extends StatelessWidget {
       if (album.starred) loc.widgets_song_favorite,
     ].join('，');
 
-    return MusicFlowPressable(
-      semanticLabel: semanticLabel,
-      onPressed: onPressed,
-      onLongPress: onLongPress,
-      minimumSize: const Size(96, 96),
-      borderRadius: context.musicFlowRadii.control,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: context.musicFlowSpacing.xs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            AspectRatio(
-              aspectRatio: 1,
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  ClipRRect(
-                    borderRadius: context.musicFlowRadii.control,
-                    child: CoverArtImage(
-                      coverArtId: album.coverArt,
-                      requestSize: 420,
-                      fit: BoxFit.cover,
-                      semanticLabel: loc.discover_cover_semantics(album.name),
-                    ),
-                  ),
-                  if (album.starred)
-                    PositionedDirectional(
-                      start: context.musicFlowSpacing.xs,
-                      bottom: context.musicFlowSpacing.xs,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: context.musicFlowColors.surface,
-                          borderRadius: context.musicFlowRadii.pill,
-                          border: Border.all(
-                            color: context.musicFlowColors.controlBoundary,
-                          ),
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.all(context.musicFlowSpacing.xxs),
-                          child: Icon(
-                            AppIcons.heart,
-                            size: 16,
-                            color: context.musicFlowColors.error,
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+    final meta = <String>[
+      if (album.year != null && album.year! > 0) '${album.year}',
+      if (album.songCount > 0) loc.discover_track_count('${album.songCount}'),
+    ].join(' · ');
+
+    // 与 MF 专辑卡片一致：封面 + 名称 + 艺术家 + 年份/曲目数收进同一张圆角卡片，
+    // 鼠标悬停整卡浮起、底部阴影加强、封面轻微放大、标题转强调色。
+    return Align(
+      alignment: Alignment.center,
+      child: MusicFlowHoverFloat(
+        borderRadius: radius,
+        baseColor: colors.surface,
+        hoverColor: colors.raised,
+        baseShadows: musicFlowCardRestShadows(context),
+        border: Border.all(color: colors.divider),
+        builder: (context, hovered) => MusicFlowPressable(
+          semanticLabel: semanticLabel,
+          onPressed: onPressed,
+          onLongPress: onLongPress,
+          minimumSize: const Size(96, 96),
+          borderRadius: radius,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      MusicFlowHoverScale(
+                        hovered: hovered,
+                        scale: 1.05,
+                        child: CoverArtImage(
+                          coverArtId: album.coverArt,
+                          requestSize: 420,
+                          fit: BoxFit.cover,
+                          semanticLabel: loc.discover_cover_semantics(
+                            album.name,
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-            SizedBox(height: context.musicFlowSpacing.xs),
-            Text(
-              album.name,
-              maxLines: allowFullText ? null : 2,
-              overflow: allowFullText ? null : TextOverflow.ellipsis,
-              style: context.musicFlowTypography.title,
-            ),
-            if (artist.isNotEmpty) ...<Widget>[
-              SizedBox(height: context.musicFlowSpacing.xxs),
-              Text(
-                artist,
-                maxLines: allowFullText ? null : 2,
-                overflow: allowFullText ? null : TextOverflow.ellipsis,
-                style: context.musicFlowTypography.metadata.copyWith(
-                  color: context.musicFlowColors.muted,
+                      if (album.starred)
+                        PositionedDirectional(
+                          start: context.musicFlowSpacing.xs,
+                          bottom: context.musicFlowSpacing.xs,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.surface,
+                              borderRadius: context.musicFlowRadii.pill,
+                              border: Border.all(color: colors.controlBoundary),
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.all(
+                                context.musicFlowSpacing.xxs,
+                              ),
+                              child: Icon(
+                                AppIcons.heart,
+                                size: 16,
+                                color: colors.error,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      AnimatedDefaultTextStyle(
+                        duration: motion.resolve(
+                          context,
+                          kMusicFlowHoverTitleDuration,
+                        ),
+                        curve: motion.easeOut,
+                        style: context.musicFlowTypography.title.copyWith(
+                          color: hovered ? colors.accent : colors.ink,
+                        ),
+                        child: Text(
+                          album.name,
+                          maxLines: allowFullText ? null : 1,
+                          overflow: allowFullText
+                              ? null
+                              : TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (artist.isNotEmpty) ...<Widget>[
+                        SizedBox(height: context.musicFlowSpacing.xxs),
+                        Text(
+                          artist,
+                          maxLines: allowFullText ? null : 1,
+                          overflow: allowFullText
+                              ? null
+                              : TextOverflow.ellipsis,
+                          style: context.musicFlowTypography.metadata.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
+                      if (meta.isNotEmpty) ...<Widget>[
+                        SizedBox(height: context.musicFlowSpacing.xxs),
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.musicFlowTypography.metadata.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -128,82 +183,93 @@ class MusicFlowAlbumRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final artist = album.artist?.trim() ?? '';
-    return MusicFlowPressable(
-      semanticLabel: <String>[
-        loc.library_album_semantics(album.name),
-        if (artist.isNotEmpty) artist,
-        if (album.starred) loc.widgets_song_favorite,
-      ].join('，'),
-      onPressed: onPressed,
-      onLongPress: onLongPress,
-      minimumSize: Size(
-        double.infinity,
-        context.musicFlowInteraction.expandedSongRowHeight,
-      ),
-      borderRadius: BorderRadius.zero,
-      child: Padding(
-        padding:
-            contentPadding ??
-            EdgeInsets.symmetric(
-              horizontal: context.musicFlowPageHorizontalPadding,
-              vertical: context.musicFlowSpacing.xs,
-            ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            ClipRRect(
-              borderRadius: context.musicFlowRadii.detail,
-              child: CoverArtImage(
-                coverArtId: album.coverArt,
-                size: 72,
-                requestSize: 240,
-                semanticLabel: loc.discover_cover_semantics(album.name),
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+    return MusicFlowHoverFloat(
+      borderRadius: radius,
+      hoverColor: colors.raised,
+      builder: (context, hovered) => MusicFlowPressable(
+        semanticLabel: <String>[
+          loc.library_album_semantics(album.name),
+          if (artist.isNotEmpty) artist,
+          if (album.starred) loc.widgets_song_favorite,
+        ].join('，'),
+        onPressed: onPressed,
+        onLongPress: onLongPress,
+        minimumSize: Size(
+          double.infinity,
+          context.musicFlowInteraction.expandedSongRowHeight,
+        ),
+        borderRadius: radius,
+        child: Padding(
+          padding:
+              contentPadding ??
+              EdgeInsets.symmetric(
+                horizontal: context.musicFlowPageHorizontalPadding,
+                vertical: context.musicFlowSpacing.xs,
               ),
-            ),
-            SizedBox(width: context.musicFlowSpacing.sm),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    album.name,
-                    maxLines: allowFullText ? null : 2,
-                    overflow: allowFullText
-                        ? TextOverflow.visible
-                        : TextOverflow.ellipsis,
-                    style: context.musicFlowTypography.title,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              ClipRRect(
+                borderRadius: context.musicFlowRadii.detail,
+                child: MusicFlowHoverScale(
+                  hovered: hovered,
+                  child: CoverArtImage(
+                    coverArtId: album.coverArt,
+                    size: 72,
+                    requestSize: 240,
+                    semanticLabel: loc.discover_cover_semantics(album.name),
                   ),
-                  if (artist.isNotEmpty) ...<Widget>[
-                    SizedBox(height: context.musicFlowSpacing.xxs),
-                    Text(
-                      artist,
-                      maxLines: allowFullText ? null : 1,
-                      overflow: allowFullText
-                          ? TextOverflow.visible
-                          : TextOverflow.ellipsis,
-                      style: context.musicFlowTypography.body.copyWith(
-                        color: context.musicFlowColors.muted,
+                ),
+              ),
+              SizedBox(width: context.musicFlowSpacing.sm),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    AnimatedDefaultTextStyle(
+                      duration: motion.resolve(
+                        context,
+                        kMusicFlowHoverTitleDuration,
+                      ),
+                      curve: motion.easeOut,
+                      style: context.musicFlowTypography.title.copyWith(
+                        color: hovered ? colors.accent : colors.ink,
+                      ),
+                      child: Text(
+                        album.name,
+                        maxLines: allowFullText ? null : 2,
+                        overflow: allowFullText
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
                       ),
                     ),
+                    if (artist.isNotEmpty) ...<Widget>[
+                      SizedBox(height: context.musicFlowSpacing.xxs),
+                      Text(
+                        artist,
+                        maxLines: allowFullText ? null : 1,
+                        overflow: allowFullText
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        style: context.musicFlowTypography.body.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            SizedBox(width: context.musicFlowSpacing.xs),
-            if (album.starred)
-              Icon(
-                AppIcons.heart,
-                size: 18,
-                color: context.musicFlowColors.error,
-              ),
-            SizedBox(width: context.musicFlowSpacing.xs),
-            Icon(
-              AppIcons.chevronRight,
-              size: 20,
-              color: context.musicFlowColors.muted,
-            ),
-          ],
+              SizedBox(width: context.musicFlowSpacing.xs),
+              if (album.starred)
+                Icon(AppIcons.heart, size: 18, color: colors.error),
+              SizedBox(width: context.musicFlowSpacing.xs),
+              Icon(AppIcons.chevronRight, size: 20, color: colors.muted),
+            ],
+          ),
         ),
       ),
     );
@@ -228,55 +294,212 @@ class MusicFlowArtistRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final albumCount = artist.albumCount;
-    return MusicFlowPressable(
-      semanticLabel: <String>[
-        loc.library_artist_semantics(artist.name),
-        if (albumCount != null) loc.library_album_count(albumCount.toString()),
-      ].join('，'),
-      onPressed: onPressed,
-      onLongPress: onLongPress,
-      minimumSize: Size(
-        double.infinity,
-        context.musicFlowInteraction.expandedSongRowHeight,
-      ),
-      borderRadius: BorderRadius.zero,
-      child: Padding(
-        padding:
-            contentPadding ??
-            EdgeInsets.symmetric(
-              horizontal: context.musicFlowPageHorizontalPadding,
-              vertical: context.musicFlowSpacing.xs,
-            ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            ClipOval(child: _ArtistImage(artist: artist)),
-            SizedBox(width: context.musicFlowSpacing.sm),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(artist.name, style: context.musicFlowTypography.title),
-                  if (albumCount != null) ...<Widget>[
-                    SizedBox(height: context.musicFlowSpacing.xxs),
-                    Text(
-                      loc.library_album_count(albumCount.toString()),
-                      style: context.musicFlowTypography.metadata.copyWith(
-                        color: context.musicFlowColors.muted,
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+    return MusicFlowHoverFloat(
+      borderRadius: radius,
+      hoverColor: colors.raised,
+      builder: (context, hovered) => MusicFlowPressable(
+        semanticLabel: <String>[
+          loc.library_artist_semantics(artist.name),
+          if (albumCount != null)
+            loc.library_album_count(albumCount.toString()),
+        ].join('，'),
+        onPressed: onPressed,
+        onLongPress: onLongPress,
+        minimumSize: Size(
+          double.infinity,
+          context.musicFlowInteraction.expandedSongRowHeight,
+        ),
+        borderRadius: radius,
+        child: Padding(
+          padding:
+              contentPadding ??
+              EdgeInsets.symmetric(
+                horizontal: context.musicFlowPageHorizontalPadding,
+                vertical: context.musicFlowSpacing.xs,
+              ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              ClipOval(
+                child: MusicFlowHoverScale(
+                  hovered: hovered,
+                  child: _ArtistImage(artist: artist),
+                ),
+              ),
+              SizedBox(width: context.musicFlowSpacing.sm),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    AnimatedDefaultTextStyle(
+                      duration: motion.resolve(
+                        context,
+                        kMusicFlowHoverTitleDuration,
                       ),
+                      curve: motion.easeOut,
+                      style: context.musicFlowTypography.title.copyWith(
+                        color: hovered ? colors.accent : colors.ink,
+                      ),
+                      child: Text(artist.name),
                     ),
+                    if (albumCount != null) ...<Widget>[
+                      SizedBox(height: context.musicFlowSpacing.xxs),
+                      Text(
+                        loc.library_album_count(albumCount.toString()),
+                        style: context.musicFlowTypography.metadata.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
+              ),
+              SizedBox(width: context.musicFlowSpacing.xs),
+              Icon(AppIcons.chevronRight, size: 20, color: colors.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 与 MF 艺术家卡片一致的整卡样式：
+/// 圆形头像 + 名称 + 专辑数收进同一张圆角卡片，悬停整卡浮起并加强底部阴影。
+class MusicFlowArtistTile extends StatelessWidget {
+  const MusicFlowArtistTile({
+    super.key,
+    required this.artist,
+    required this.onPressed,
+    this.onLongPress,
+  });
+
+  final Artist artist;
+  final VoidCallback onPressed;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final albumCount = artist.albumCount;
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+    final coverArt = artist.coverArt?.trim() ?? '';
+
+    return Align(
+      alignment: Alignment.center,
+      child: MusicFlowHoverFloat(
+        borderRadius: radius,
+        baseColor: colors.surface,
+        hoverColor: colors.raised,
+        baseShadows: musicFlowCardRestShadows(context),
+        border: Border.all(color: colors.divider),
+        builder: (context, hovered) => MusicFlowPressable(
+          semanticLabel: <String>[
+            loc.library_artist_semantics(artist.name),
+            if (albumCount != null)
+              loc.library_album_count(albumCount.toString()),
+          ].join('，'),
+          onPressed: onPressed,
+          onLongPress: onLongPress,
+          minimumSize: const Size(96, 96),
+          borderRadius: radius,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final avatarSize =
+                      (constraints.maxWidth.isFinite
+                              ? constraints.maxWidth
+                              : 96.0)
+                          .clamp(72.0, 120.0);
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      DecoratedBox(
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: Color(0x59000000), // rgba(0,0,0,0.35)
+                              offset: Offset(0, 4),
+                              blurRadius: 16,
+                            ),
+                          ],
+                        ),
+                        child: SizedBox.square(
+                          dimension: avatarSize,
+                          child: ClipOval(
+                            child: MusicFlowHoverScale(
+                              hovered: hovered,
+                              child: coverArt.isEmpty
+                                  ? ColoredBox(
+                                      color: colors.raised,
+                                      child: Center(
+                                        child: Icon(
+                                          AppIcons.profile,
+                                          size: avatarSize * 0.34,
+                                          color: colors.muted,
+                                        ),
+                                      ),
+                                    )
+                                  : CoverArtImage(
+                                      coverArtId: coverArt,
+                                      size: avatarSize,
+                                      requestSize: 240,
+                                      fit: BoxFit.cover,
+                                      semanticLabel: loc
+                                          .library_artist_image_semantics(
+                                            artist.name,
+                                          ),
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: context.musicFlowSpacing.sm),
+                      AnimatedDefaultTextStyle(
+                        duration: motion.resolve(
+                          context,
+                          kMusicFlowHoverTitleDuration,
+                        ),
+                        curve: motion.easeOut,
+                        style: context.musicFlowTypography.title.copyWith(
+                          color: hovered ? colors.accent : colors.ink,
+                        ),
+                        child: Text(
+                          artist.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      if (albumCount != null) ...<Widget>[
+                        SizedBox(height: context.musicFlowSpacing.xxs),
+                        Text(
+                          loc.library_album_count(albumCount.toString()),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: context.musicFlowTypography.metadata.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
               ),
             ),
-            SizedBox(width: context.musicFlowSpacing.xs),
-            Icon(
-              AppIcons.chevronRight,
-              size: 20,
-              color: context.musicFlowColors.muted,
-            ),
-          ],
+          ),
         ),
       ),
     );

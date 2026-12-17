@@ -414,8 +414,7 @@ class PlayQueueSheetView extends StatelessWidget {
                               onOpenSongActions: onOpenSongActions,
                               // 手机端底部弹窗注入 DraggableScrollableSheet 控制器以支持拖拽调高；
                               // 桌面右侧面板不传，自建控制器并由组件负责释放。
-                              scrollController:
-                                  panel ? null : scrollController,
+                              scrollController: panel ? null : scrollController,
                             ),
                     ),
                     const MusicFlowDivider(),
@@ -557,7 +556,7 @@ class CastQueueSheetView extends StatelessWidget {
                         SizedBox(height: context.musicFlowSpacing.xxs),
                         Text(
                           loc.queue_cast_count(queue.length, deviceName) +
-                          '${offline ? loc.queue_cast_offline_suffix : ''}',
+                              '${offline ? loc.queue_cast_offline_suffix : ''}',
                           style: context.musicFlowTypography.metadata,
                         ),
                       ],
@@ -650,9 +649,9 @@ class _AutoCenterCastListState extends State<_AutoCenterCastList> {
   // 精确定位落地后放行真封面。打开长队列时只有最终可视区的一屏行会发起请求。
   bool _coversReady = false;
 
-  // 行高基准(与 MusicFlowSongRow 默认值一致):封面 48 + 上下 xs 内边距
+  // 行高基准(与 MusicFlowSongRow 默认值一致):MF 行高 64 + 上下 xs 内边距
   // (投屏列表行间不加空隙)。
-  static const double _kCoverSize = 48;
+  static const double _kRowHeight = 64;
 
   @override
   void initState() {
@@ -697,7 +696,7 @@ class _AutoCenterCastListState extends State<_AutoCenterCastList> {
   double _rowExtent(BuildContext context) {
     final spacing = context.musicFlowSpacing;
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    return (_kCoverSize + spacing.xs * 2) * scale;
+    return (_kRowHeight + spacing.xs * 2) * scale;
   }
 
   /// 把「当前播放行」一次性精确定位到视口中间。
@@ -755,11 +754,8 @@ class _AutoCenterCastListState extends State<_AutoCenterCastList> {
         // 与 reorderQueue 的约定一致,直接下发后端 reorder。
         if (from != to) widget.onReorder(from, to);
       },
-      proxyDecorator: (child, index, animation) => Material(
-        color: Colors.transparent,
-        elevation: 0,
-        child: child,
-      ),
+      proxyDecorator: (child, index, animation) =>
+          Material(color: Colors.transparent, elevation: 0, child: child),
       itemBuilder: (context, index) {
         final song = widget.queue[index];
         final isCurrent = index == current;
@@ -834,9 +830,9 @@ class _AutoCenterQueueListState extends State<_AutoCenterQueueList> {
   // 精确定位落地后放行真封面。打开长队列时只有最终可视区的一屏行会发起请求。
   bool _coversReady = false;
 
-  // 行高基准(与 MusicFlowSongRow 默认值一致):封面 48 + 上下 xs 内边距
+  // 行高基准(与 MusicFlowSongRow 默认值一致):MF 行高 64 + 上下 xs 内边距
   // + 行间 xxs 空隙(吸收原 ListView.separated 的 separator,视觉不变)。
-  static const double _kCoverSize = 48;
+  static const double _kRowHeight = 64;
 
   @override
   void initState() {
@@ -882,7 +878,7 @@ class _AutoCenterQueueListState extends State<_AutoCenterQueueList> {
   double _rowExtent(BuildContext context) {
     final spacing = context.musicFlowSpacing;
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    return (_kCoverSize + spacing.xs * 2 + spacing.xxs) * scale;
+    return (_kRowHeight + spacing.xs * 2 + spacing.xxs) * scale;
   }
 
   /// 把「当前播放行」一次性精确定位到视口中间。
@@ -954,12 +950,10 @@ class _AutoCenterQueueListState extends State<_AutoCenterQueueList> {
             spacing.xs,
           ),
           onPressed: () => unawaited(widget.onSelect(i)),
-          onLongPress: () => unawaited(
-            widget.onOpenSongActions(context, i, song),
-          ),
-          onMorePressed: () => unawaited(
-            widget.onOpenSongActions(context, i, song),
-          ),
+          onLongPress: () =>
+              unawaited(widget.onOpenSongActions(context, i, song)),
+          onMorePressed: () =>
+              unawaited(widget.onOpenSongActions(context, i, song)),
           moreSemanticLabel: loc.queue_more_actions_semantic(song.title),
           showMoreButton: false,
         );

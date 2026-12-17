@@ -23,10 +23,11 @@ import 'package:musicflow_client/features/discover/pages/search_page.dart';
 const double kPlaylistCardWidth = 128;
 
 /// 歌单卡片行高度:随文本缩放自适应,避免大字号下溢出。
-/// 需容纳:封面(128) + 标题最多 2 行 + 「N 首」副标题。
+/// 需容纳:卡片(128 宽方形封面 + 信息区名称/数量) + 悬停上浮与底部阴影净空,
+/// 否则 ListView 视口会把浮起后的底部阴影硬切成一条边。
 double playlistRailHeight(BuildContext context) {
   final scale = MediaQuery.textScalerOf(context).scale(1);
-  return kPlaylistCardWidth + 56 + ((scale - 1) * 40).clamp(0.0, 56.0);
+  return kPlaylistCardWidth + 76 + ((scale - 1) * 44).clamp(0.0, 64.0);
 }
 
 /// 打开全屏搜索页。首页标题行搜索按钮与搜索条共用同一入口，

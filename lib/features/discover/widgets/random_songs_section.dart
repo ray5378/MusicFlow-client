@@ -18,7 +18,6 @@ import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_media_widgets.dart';
 import 'package:musicflow_client/features/discover/widgets/hoverable_horizontal_scroll.dart';
 
-
 /// 随机歌曲模块:标题旁刷新按钮 + 右侧播放按钮;每轮 20 首,
 /// 一轮内不重复,播完自动换下一轮。
 class RandomSongsSection extends ConsumerStatefulWidget {
@@ -39,6 +38,7 @@ class _RandomSongsSectionState extends ConsumerState<RandomSongsSection>
 
   bool _autoContinue = false;
   int _roundToken = 0;
+
   /// 续播在途标记:一轮续播(拉新批 + 整队推送)完成前拒绝再次触发,
   /// 避免两条「播完」信号并发各推一次整队、互相打断。
   bool _roundLoading = false;
@@ -79,29 +79,20 @@ class _RandomSongsSectionState extends ConsumerState<RandomSongsSection>
     // 说明:initState 里不能用 ref.listen(riverpod 2.6.1 只允许在 build 内调用,
     // 且随机歌曲区块本身由 SliverList 惰性构建,debugDoingBuild 为 false)。
     // 改用 ref.listenManual(专为 initState 设计),widget 卸载时自动释放订阅。
-    ref.listenManual<MusicLibrary?>(
-      activeLibraryProvider,
-      (prev, next) {
-        if (next == null) return;
-        if (prev != null && prev.id == next.id) return;
-        if (_lastKnownSongs != null) return;
-        unawaited(_loadCachedSongs());
-      },
-    );
+    ref.listenManual<MusicLibrary?>(activeLibraryProvider, (prev, next) {
+      if (next == null) return;
+      if (prev != null && prev.id == next.id) return;
+      if (_lastKnownSongs != null) return;
+      unawaited(_loadCachedSongs());
+    });
     // 监听投屏队列自然播完:DLNA 设备整轮播放完毕后自动加载下一轮随机歌曲续播。
-    ref.listenManual<CastPeerState>(
-      castPeerControllerProvider,
-      (prev, next) {
-        if (!_autoContinue) return;
-        if (next.endOfQueueCount > (prev?.endOfQueueCount ?? -1)) {
-          Logger.infoWithTag(
-            'DISCOVER',
-            'cast queue ended, loading next round',
-          );
-          unawaited(_loadNextRound());
-        }
-      },
-    );
+    ref.listenManual<CastPeerState>(castPeerControllerProvider, (prev, next) {
+      if (!_autoContinue) return;
+      if (next.endOfQueueCount > (prev?.endOfQueueCount ?? -1)) {
+        Logger.infoWithTag('DISCOVER', 'cast queue ended, loading next round');
+        unawaited(_loadNextRound());
+      }
+    });
     // 自愈兜底:随机歌曲首载若因「地址探测/线路的瞬时失败」被置为 failed 且本机又
     // 无缓存时,区块会整块隐藏。这里监听 failed 信号自动补拉一次(有界重试),
     // 避免整块永久隐藏,造成「Windows 一直提示网络异常 / 随机歌曲不显示」的表象。
@@ -140,7 +131,7 @@ class _RandomSongsSectionState extends ConsumerState<RandomSongsSection>
           Logger.infoWithTag(
             'DISCOVER',
             'random songs cache stale (age=${age.inMinutes}m), '
-            'refreshing in background',
+                'refreshing in background',
           );
           unawaited(_fetchLatestForDisplay());
         }
@@ -270,17 +261,14 @@ class _RandomSongsSectionState extends ConsumerState<RandomSongsSection>
         for (final it in cast.castQueue)
           if (it['songId'] is String) it['songId'] as String,
       };
-      if (queuedIds.isEmpty ||
-          !queuedIds.any(_roundSongIds.contains)) {
+      if (queuedIds.isEmpty || !queuedIds.any(_roundSongIds.contains)) {
         return;
       }
       for (final s in songs) {
         if (!queuedIds.contains(s.id)) fresh.add(s);
       }
       if (fresh.isEmpty) return;
-      await ref
-          .read(castPeerControllerProvider.notifier)
-          .enqueueSongs(fresh);
+      await ref.read(castPeerControllerProvider.notifier).enqueueSongs(fresh);
     } else if (ref.read(dlnaCastProvider).isCasting) {
       // 链路 B（局域网 DLNA 直投）：追加到直投队列末尾。
       final queuedIds = <String>{
@@ -315,61 +303,68 @@ class _RandomSongsSectionState extends ConsumerState<RandomSongsSection>
   }
 
   /// 歌曲横滑网格(每列 3 行),供数据态与缓存占位态共用,布局完全一致。
-/// 使用有界高度 + ListView.builder 实现**真懒加载**:只对可视列惰性构建,
-/// 不再一次性创建全部 20 首歌曲的 widget,降低大歌单的内存占用。
-/// 注意:外层 sliver 给的是无界高度,横向 ListView 必须有界高度,
-/// 否则(同样的问题)会导致水平 viewport 高度异常、随机歌曲重叠无法操作,
-/// 并拖垮下方歌单区块的布局。
+  /// 使用有界高度 + ListView.builder 实现**真懒加载**:只对可视列惰性构建,
+  /// 不再一次性创建全部 20 首歌曲的 widget,降低大歌单的内存占用。
+  /// 注意:外层 sliver 给的是无界高度,横向 ListView 必须有界高度,
+  /// 否则(同样的问题)会导致水平 viewport 高度异常、随机歌曲重叠无法操作,
+  /// 并拖垮下方歌单区块的布局。
   Widget _buildSongsContent(List<Song> songs) {
     // 宽度撑开:保证底部「歌手 · 时长」信息行只占一行(过窄会折成两行)。
-    final itemWidth =
-        (MediaQuery.sizeOf(context).width * 0.72).clamp(260.0, 360.0);
+    final itemWidth = (MediaQuery.sizeOf(context).width * 0.72).clamp(
+      260.0,
+      360.0,
+    );
     if (songs.isEmpty) return const SizedBox.shrink();
 
     // 当前播放歌曲 id:识别正在播放的歌曲行（封面叠加跳动竖条）。
-    final currentSongId = ref.watch(playerProvider.select((s) => s.currentSong?.id));
+    final currentSongId = ref.watch(
+      playerProvider.select((s) => s.currentSong?.id),
+    );
 
     final columnCount = (songs.length + 2) ~/ 3;
-    // 每列最多 3 行。行高与封面等高(56):信息区 3 行(歌名/歌手/标签)
-    // 正好塞进 56 高,行距 10px(参考稿,当前 5px 的 2 倍),再留少量余量兜底。
-    const double tileRowMinHeight = 56;
+    // 每列最多 3 行。行高对齐 MF 歌曲行 64；行距 10px；底部额外预留
+    // 悬停浮起/阴影净空,避免容器边缘切掉阴影。
+    const double tileRowMinHeight = 64;
     const double rowGap = 10;
-    final columnHeight = tileRowMinHeight * 3 + rowGap * 2 + 10; // = 198
+    const double bottomHeadroom = 20;
+    final columnHeight = tileRowMinHeight * 3 + rowGap * 2 + bottomHeadroom;
 
-    return ClipRect(
-      child: SizedBox(
-        height: columnHeight,
-        child: HoverableHorizontalScroll(
-          builder: (context, controller) => ListView.builder(
-            controller: controller,
-            scrollDirection: Axis.horizontal,
-            // 严格视口渲染：只为视口内的封面构建/加载，不为视口外预热。
-            cacheExtent: 0,
-            padding: EdgeInsets.zero,
-            itemCount: columnCount,
-            itemBuilder: (context, col) {
-              final firstRow = col * 3;
-              final rowsInColumn = (songs.length - firstRow).clamp(0, 3);
-              return Padding(
-                padding: EdgeInsets.only(right: context.musicFlowSpacing.sm),
-                child: Column(
-                  mainAxisSize: MainAxisSize.max,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    for (var row = 0; row < rowsInColumn; row++) ...[
-                      // Flexible 让每行共享整块高度,行内内容更高(如大字号)时由
-                      // ClipRect 裁剪而**不触发 RenderFlex 溢出异常**——保持「紧凑
-                      // 三行带」观感的同时,兼容 200% 字号这类极端缩放场景。
-                      Flexible(
-                        child: ClipRect(
-                          child: SizedBox(
+    // 常规字号不裁剪，允许歌曲行悬停浮起与底部阴影画到容器外；
+    // 大字号时为避免行内容撑破固定列高，保留裁剪兜底。
+    final clipContent = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final content = SizedBox(
+      height: columnHeight,
+      child: HoverableHorizontalScroll(
+        builder: (context, controller) => ListView.builder(
+          controller: controller,
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          // 严格视口渲染：只为视口内的封面构建/加载，不为视口外预热。
+          cacheExtent: 0,
+          padding: EdgeInsets.zero,
+          itemCount: columnCount,
+          itemBuilder: (context, col) {
+            final firstRow = col * 3;
+            final rowsInColumn = (songs.length - firstRow).clamp(0, 3);
+            return Padding(
+              padding: EdgeInsets.only(right: context.musicFlowSpacing.sm),
+              child: Column(
+                mainAxisSize: MainAxisSize.max,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  for (var row = 0; row < rowsInColumn; row++) ...[
+                    // Flexible 让每行共享整块高度；大字号时仍由 ClipRect 裁剪
+                    // 而不触发 RenderFlex 溢出异常。
+                    Flexible(
+                      child: Builder(
+                        builder: (context) {
+                          final tile = SizedBox(
                             width: itemWidth,
                             child: DiscoverSongTile(
                               song: songs[firstRow + row],
                               isCurrent:
                                   currentSongId != null &&
-                                  currentSongId ==
-                                      songs[firstRow + row].id,
+                                  currentSongId == songs[firstRow + row].id,
                               onPressed: () {
                                 playEffectiveQueue(
                                   ref,
@@ -382,19 +377,21 @@ class _RandomSongsSectionState extends ConsumerState<RandomSongsSection>
                                 song: songs[firstRow + row],
                               ),
                             ),
-                          ),
-                        ),
+                          );
+                          return clipContent ? ClipRect(child: tile) : tile;
+                        },
                       ),
-                      if (row + 1 < rowsInColumn) const SizedBox(height: rowGap),
-                    ],
+                    ),
+                    if (row + 1 < rowsInColumn) const SizedBox(height: rowGap),
                   ],
-                ),
-              );
-            },
-          ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
+    return clipContent ? ClipRect(child: content) : content;
   }
 
   @override
@@ -506,10 +503,12 @@ class _RandomSongsLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 宽度撑开:保证底部「歌手 · 时长」信息行只占一行(过窄会折成两行)。
-    final itemWidth =
-        (MediaQuery.sizeOf(context).width * 0.72).clamp(260.0, 360.0);
+    final itemWidth = (MediaQuery.sizeOf(context).width * 0.72).clamp(
+      260.0,
+      360.0,
+    );
     // 高度与数据态 _buildSongsContent 保持一致,避免「加载态→数据态」跳变。
-    const double skeletonColumnHeight = 198;
+    const double skeletonColumnHeight = 64 * 3 + 10 * 2 + 20;
     return ClipRect(
       child: SizedBox(
         height: skeletonColumnHeight,
@@ -523,7 +522,9 @@ class _RandomSongsLoading extends StatelessWidget {
               children: <Widget>[
                 for (var col = 0; col < 3; col++)
                   Padding(
-                    padding: EdgeInsets.only(right: context.musicFlowSpacing.sm),
+                    padding: EdgeInsets.only(
+                      right: context.musicFlowSpacing.sm,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -546,28 +547,28 @@ class _RandomSongsLoading extends StatelessWidget {
   }
 }
 
-/// 单行歌曲骨架(封面 + 两行文字),与 DiscoverSongTile 高度对齐。
+/// 单行歌曲骨架(封面 44 + 两行文字),与 DiscoverSongTile(MF 行高 64)对齐。
 class _RandomSongTileSkeleton extends StatelessWidget {
   const _RandomSongTileSkeleton();
 
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
+      constraints: const BoxConstraints(minHeight: 64),
       child: Padding(
         padding: EdgeInsets.zero,
-          child: Row(
-            children: <Widget>[
-              const MusicFlowSkeleton(width: 56, height: 56),
-              SizedBox(width: context.musicFlowSpacing.sm),
-              const Expanded(
-                child: Column(
+        child: Row(
+          children: <Widget>[
+            const MusicFlowSkeleton(width: 44, height: 44),
+            SizedBox(width: context.musicFlowSpacing.sm),
+            const Expanded(
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  MusicFlowSkeleton.line(height: 16),
-                  SizedBox(height: 8),
-                  MusicFlowSkeleton.line(width: 112, height: 12),
+                  MusicFlowSkeleton.line(height: 14),
+                  SizedBox(height: 6),
+                  MusicFlowSkeleton.line(width: 112, height: 11),
                 ],
               ),
             ),

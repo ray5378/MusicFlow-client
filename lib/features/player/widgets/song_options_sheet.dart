@@ -14,7 +14,8 @@ import 'package:musicflow_client/providers/player/player_provider.dart';
 import 'package:musicflow_client/widgets/music_flow_artwork.dart';
 import 'package:musicflow_client/features/library/pages/album_detail_page.dart';
 import 'package:musicflow_client/features/library/pages/artist_detail_page.dart';
-import 'package:musicflow_client/features/player/widgets/add_to_playlist_sheet.dart' show AddToPlaylistSheet;
+import 'package:musicflow_client/features/player/widgets/add_to_playlist_sheet.dart'
+    show AddToPlaylistSheet;
 import 'package:musicflow_client/features/player/widgets/song_info_dialog.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 
@@ -110,7 +111,9 @@ class _SongOptionsSheet extends ConsumerWidget {
         if (!isCurrentSong)
           _SongOptionRow(
             icon: AppIcons.queueAdd,
-            title: enqueued ? loc.song_option_enqueue : loc.song_option_play_next,
+            title: enqueued
+                ? loc.song_option_enqueue
+                : loc.song_option_play_next,
             onPressed: () => unawaited(
               _closeAndRun(context, () async {
                 if (isCasting) {
@@ -118,9 +121,9 @@ class _SongOptionsSheet extends ConsumerWidget {
                       .read(castPeerControllerProvider.notifier)
                       .enqueueSongs(<Song>[song]);
                 } else if (isDlnaCasting) {
-                  await ref
-                      .read(dlnaCastProvider.notifier)
-                      .enqueueSongs(<Song>[song]);
+                  await ref.read(dlnaCastProvider.notifier).enqueueSongs(<Song>[
+                    song,
+                  ]);
                   _showMessage(loc.song_option_enqueued);
                 } else {
                   await ref.read(playerProvider.notifier).playNext(song);
@@ -144,7 +147,11 @@ class _SongOptionsSheet extends ConsumerWidget {
                 NetworkErrorNotifier.show(loc.song_option_operation_failed);
                 return;
               }
-              _showMessage(newStarred ? loc.song_option_favorite_added : loc.song_option_favorite_removed);
+              _showMessage(
+                newStarred
+                    ? loc.song_option_favorite_added
+                    : loc.song_option_favorite_removed,
+              );
             }),
           ),
         ),
@@ -167,7 +174,9 @@ class _SongOptionsSheet extends ConsumerWidget {
         if (!isCurrentSong)
           _SongOptionRow(
             icon: AppIcons.queueAdd,
-            title: enqueued ? loc.song_option_enqueue : loc.song_option_play_next,
+            title: enqueued
+                ? loc.song_option_enqueue
+                : loc.song_option_play_next,
             onPressed: () => unawaited(
               _closeAndRun(context, () async {
                 if (isCasting) {
@@ -176,9 +185,9 @@ class _SongOptionsSheet extends ConsumerWidget {
                       .enqueueSongs(<Song>[song]);
                   _showMessage(loc.song_option_enqueued);
                 } else if (isDlnaCasting) {
-                  await ref
-                      .read(dlnaCastProvider.notifier)
-                      .enqueueSongs(<Song>[song]);
+                  await ref.read(dlnaCastProvider.notifier).enqueueSongs(<Song>[
+                    song,
+                  ]);
                   _showMessage(loc.song_option_enqueued);
                 } else {
                   await ref.read(playerProvider.notifier).playNext(song);
@@ -266,39 +275,41 @@ class _SongOptionsSheet extends ConsumerWidget {
     }
 
     return MusicFlowBottomSheet(
-      title: song.isPreview ? loc.song_option_title_preview : loc.song_option_title,
+      title: song.isPreview
+          ? loc.song_option_title_preview
+          : loc.song_option_title,
       showDragHandle: compactSheet,
       sceneRadius: !compactSheet,
+      // 桌面端锚点弹窗高度受屏幕/弹窗上限约束（如 560），超出时让内容区在
+      // 剩余高度内滚动，避免整列溢出（BOTTOM OVERFLOWED）。
+      constrainToAvailableHeight: true,
       padding: EdgeInsets.fromLTRB(
         context.musicFlowSpacing.md,
         0,
         context.musicFlowSpacing.md,
         context.musicFlowSpacing.md,
       ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.74,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              _SongSummary(
-                song: song,
-                artistName: artistName,
-                albumName: albumName,
-                onCopyTitle: () {
-                  Clipboard.setData(ClipboardData(text: song.title));
-                  ToastNotifier.show(loc.song_option_copied_title(song.title));
-                },
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _SongSummary(
+              song: song,
+              artistName: artistName,
+              albumName: albumName,
+              onCopyTitle: () {
+                Clipboard.setData(ClipboardData(text: song.title));
+                ToastNotifier.show(loc.song_option_copied_title(song.title));
+              },
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                vertical: context.musicFlowSpacing.xs,
               ),
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: context.musicFlowSpacing.xs),
-                child: const MusicFlowDivider(),
-              ),
-              ...actions,
-            ],
-          ),
+              child: const MusicFlowDivider(),
+            ),
+            ...actions,
+          ],
         ),
       ),
     );
@@ -337,7 +348,11 @@ class _SongSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     return MusicFlowPressable(
-      semanticLabel: loc.song_option_summary_semantic(song.title, artistName, albumName),
+      semanticLabel: loc.song_option_summary_semantic(
+        song.title,
+        artistName,
+        albumName,
+      ),
       onLongPress: onCopyTitle,
       minimumSize: Size(
         double.infinity,
@@ -425,7 +440,10 @@ class _SongOptionRow extends StatelessWidget {
       selected: selected,
       onPressed: onPressed,
       onLongPress: onLongPress,
-      minimumSize: Size(double.infinity, context.musicFlowInteraction.songRowHeight),
+      minimumSize: Size(
+        double.infinity,
+        context.musicFlowInteraction.songRowHeight,
+      ),
       child: Ink(
         decoration: BoxDecoration(
           color: selected
@@ -470,4 +488,3 @@ class _SongOptionRow extends StatelessWidget {
     );
   }
 }
-

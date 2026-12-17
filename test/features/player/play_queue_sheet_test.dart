@@ -169,13 +169,9 @@ void main() {
     );
     final currentTitle = tester.widget<Text>(find.text(songs.first.title));
     expect(surface.color, visuals.panelSurface);
-    // 当前曲目标题走 media scope 内的 colors.accent(相对 panelSurface 做对比保底),
-    // 并非原始 controlAccent。按同样逻辑算期望值。
-    final accent = MusicFlowColors.ensureColorContrast(
-      visuals.controlAccent,
-      background: visuals.panelSurface,
-    );
-    expect(currentTitle.style?.color, accent);
+    // 正在播放标题走 MF 黄色高亮(非 accent)；本用例封面调色板把面板拉成浅色,
+    // 取浅色主题的 MF --fnos-yellow #b7791f。
+    expect(currentTitle.style?.color, const Color(0xFFB7791F));
   });
 
   testWidgets('empty queue explains the state and disables clear', (

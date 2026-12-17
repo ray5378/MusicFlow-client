@@ -75,7 +75,8 @@ class MusicFlowPressable extends StatefulWidget {
   final bool autofocus;
 
   /// 覆盖 hover 高亮色(默认取主题 accent)。供标题栏这类有特殊 hover 语义的
-  /// 控件使用，例如「关闭」按钮 hover 用错误色。
+  /// 控件使用，例如「关闭」按钮 hover 用错误色。传全透明色（alpha == 0）可
+  /// 关闭 InkWell 的 hover 叠色，交由外层容器统一绘制悬停底色。
   final Color? hoverOverlayColor;
 
   /// 覆盖按下高亮色(默认取主题 accent)。
@@ -95,8 +96,10 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
 
   /// 按压进入(按下→高亮/缩放达峰)时长。
   static const Duration _pressIn = Duration(milliseconds: 70);
+
   /// 按压退出(高亮渐淡消失、缩放回弹)时长。此渐变让「快速点按」也清晰可见。
   static const Duration _pressOut = Duration(milliseconds: 240);
+
   /// 按下高亮浓度上限,叠加在被按区域上。
   static const double _pressHighlightAlpha = 0.30;
 
@@ -131,7 +134,8 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
     final colors = context.musicFlowColors;
     final interaction = context.musicFlowInteraction;
     final hasExplicitChildren =
-        widget.semanticsMode == MusicFlowPressableSemanticsMode.explicitChildren;
+        widget.semanticsMode ==
+        MusicFlowPressableSemanticsMode.explicitChildren;
     final exposesControlRole = !hasExplicitChildren || _interactive;
     final visuallyEnabled = _interactive || hasExplicitChildren;
     final hoverOverlay = widget.hoverOverlayColor ?? colors.accent;
@@ -175,11 +179,11 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
           actions: <Type, Action<Intent>>{
             ActivateIntent: CallbackAction<ActivateIntent>(
               onInvoke: (intent) {
-                  _activatePulse();
-                  final action = widget.onPressed ?? widget.onLongPress;
-                  if (action != null) _invoke(action);
-                  return null;
-                },
+                _activatePulse();
+                final action = widget.onPressed ?? widget.onLongPress;
+                if (action != null) _invoke(action);
+                return null;
+              },
             ),
           },
           child: _MusicFlowPressableFocus(
@@ -220,17 +224,20 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
                       mouseCursor: _interactive
                           ? SystemMouseCursors.click
                           : SystemMouseCursors.basic,
-                      overlayColor: WidgetStateProperty.resolveWith<Color?>(
-                        (states) {
-                          if (!_interactive) return Colors.transparent;
-                          // 按下高亮由下方按压缩放反馈(Transform+前景色)统一绘制,
-                          // InkWell 仅保留 hover 高亮,避免叠加浑浊。
-                          if (states.contains(WidgetState.hovered)) {
-                            return hoverOverlay.withValues(alpha: 0.08);
-                          }
-                          return Colors.transparent;
-                        },
-                      ),
+                      overlayColor: WidgetStateProperty.resolveWith<Color?>((
+                        states,
+                      ) {
+                        if (!_interactive) return Colors.transparent;
+                        // 按下高亮由下方按压缩放反馈(Transform+前景色)统一绘制,
+                        // InkWell 仅保留 hover 高亮,避免叠加浑浊。
+                        if (states.contains(WidgetState.hovered)) {
+                          // 透明视为「关闭 hover 叠色」（如歌曲行由外层统一铺整行底色），
+                          // 不能直接 withValues(alpha: .08)，否则会变成 8% 黑罩。
+                          if (hoverOverlay.a == 0) return Colors.transparent;
+                          return hoverOverlay.withValues(alpha: 0.08);
+                        }
+                        return Colors.transparent;
+                      }),
                       child: target,
                     ),
                   ),
@@ -334,7 +341,8 @@ class _MusicFlowPressableFocus extends StatefulWidget {
   final Widget Function(BuildContext context, bool showFocusHighlight) builder;
 
   @override
-  State<_MusicFlowPressableFocus> createState() => _MusicFlowPressableFocusState();
+  State<_MusicFlowPressableFocus> createState() =>
+      _MusicFlowPressableFocusState();
 }
 
 class _MusicFlowPressableFocusState extends State<_MusicFlowPressableFocus> {

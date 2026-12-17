@@ -171,7 +171,8 @@ class StarredPage extends ConsumerWidget {
                 ),
                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 200,
-                  mainAxisExtent: 220 + 76 * textScale,
+                  // 卡片(封面 + 信息条) + 悬停浮起/底部阴影净空。
+                  mainAxisExtent: 282 + 48 * (textScale - 1).clamp(0.0, 1.5),
                   crossAxisSpacing: context.musicFlowSpacing.sm,
                   mainAxisSpacing: context.musicFlowSpacing.md,
                 ),
@@ -394,7 +395,8 @@ class StarredPage extends ConsumerWidget {
                 ),
                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 200,
-                  mainAxisExtent: 220 + 76 * textScale,
+                  // 卡片(封面 + 信息区) + 悬停浮起/底部阴影净空。
+                  mainAxisExtent: 298 + 52 * (textScale - 1).clamp(0.0, 1.5),
                   crossAxisSpacing: context.musicFlowSpacing.sm,
                   mainAxisSpacing: context.musicFlowSpacing.md,
                 ),
@@ -444,20 +446,32 @@ class StarredPage extends ConsumerWidget {
           );
         }
 
+        final textScale = MediaQuery.textScalerOf(context).scale(1);
         return MusicFlowRefreshView(
           onRefresh: () => _refresh(ref),
-          child: ListView.builder(
+          // 与艺术家库（ArtistListPage）一致的整卡网格：圆形头像 + 名称 + 专辑数，
+          // 不再用横排列表行。
+          child: GridView.builder(
             key: const ValueKey<String>('starred-artists-scroll'),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(
-              bottom:
-                  context.musicFlowSpacing.xxl +
+            padding: EdgeInsets.fromLTRB(
+              context.musicFlowPageHorizontalPadding,
+              context.musicFlowSpacing.md,
+              context.musicFlowPageHorizontalPadding,
+              context.musicFlowSpacing.xxl +
                   context.musicFlowShellBottomObstruction,
+            ),
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 190,
+              mainAxisExtent: 224 + (textScale - 1).clamp(0.0, 1.5) * 48,
+              mainAxisSpacing: context.musicFlowSpacing.sm,
+              crossAxisSpacing: context.musicFlowSpacing.sm,
             ),
             itemCount: artists.length,
             itemBuilder: (context, index) {
               final artist = artists[index];
-              return MusicFlowArtistRow(
+              return MusicFlowArtistTile(
+                key: ValueKey('starred-artist-${artist.id}'),
                 artist: artist,
                 onPressed: () => Navigator.of(context).push<void>(
                   MusicFlowPageRoute<void>(
@@ -650,95 +664,143 @@ class _StarredPlaylistTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    return MusicFlowPressable(
-      semanticLabel: loc.library_starred_playlist_favorited_semantics(
-        playlist.name,
-        '${playlist.songCount}',
-      ),
-      onPressed: onPressed,
-      onLongPress: onLongPress,
-      minimumSize: const Size(96, 96),
-      borderRadius: context.musicFlowRadii.control,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: context.musicFlowSpacing.xs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            AspectRatio(
-              aspectRatio: 1,
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  ClipRRect(
-                    borderRadius: context.musicFlowRadii.control,
-                    child:
-                        playlist.coverArt != null &&
-                            playlist.coverArt!.isNotEmpty
-                        ? CoverArtImage(
-                            coverArtId: playlist.coverArt,
-                            requestSize: 420,
-                            fit: BoxFit.cover,
-                            semanticLabel: loc
-                                .library_starred_playlist_cover_semantics(
-                                  playlist.name,
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+    return Align(
+      alignment: Alignment.topLeft,
+      child: MusicFlowHoverFloat(
+        borderRadius: radius,
+        baseColor: colors.surface,
+        hoverColor: colors.raised,
+        baseShadows: musicFlowCardRestShadows(context),
+        border: Border.all(color: colors.divider),
+        builder: (context, hovered) => MusicFlowPressable(
+          semanticLabel: loc.library_starred_playlist_favorited_semantics(
+            playlist.name,
+            '${playlist.songCount}',
+          ),
+          onPressed: onPressed,
+          onLongPress: onLongPress,
+          minimumSize: const Size(96, 96),
+          borderRadius: radius,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      MusicFlowHoverScale(
+                        hovered: hovered,
+                        child:
+                            playlist.coverArt != null &&
+                                playlist.coverArt!.isNotEmpty
+                            ? CoverArtImage(
+                                coverArtId: playlist.coverArt,
+                                requestSize: 420,
+                                fit: BoxFit.cover,
+                                semanticLabel: loc
+                                    .library_starred_playlist_cover_semantics(
+                                      playlist.name,
+                                    ),
+                              )
+                            : Container(
+                                color: colors.surface,
+                                child: Center(
+                                  child: Icon(
+                                    AppIcons.playlist,
+                                    size: 40,
+                                    color: colors.accent,
+                                  ),
                                 ),
-                          )
-                        : Container(
-                            color: context.musicFlowColors.surface,
-                            child: Center(
-                              child: Icon(
-                                AppIcons.playlist,
-                                size: 40,
-                                color: context.musicFlowColors.accent,
                               ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: kMusicFlowCoverInfoScrimHeight,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: musicFlowCoverScrimGradient(context),
                             ),
                           ),
+                        ),
+                      ),
+                      PositionedDirectional(
+                        start: context.musicFlowSpacing.xs,
+                        bottom: context.musicFlowSpacing.xs,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.surface,
+                            borderRadius: context.musicFlowRadii.pill,
+                            border: Border.all(color: colors.controlBoundary),
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.all(
+                              context.musicFlowSpacing.xxs,
+                            ),
+                            child: Icon(
+                              AppIcons.heart,
+                              size: 16,
+                              color: colors.error,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  PositionedDirectional(
-                    start: context.musicFlowSpacing.xs,
-                    bottom: context.musicFlowSpacing.xs,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: context.musicFlowColors.surface,
-                        borderRadius: context.musicFlowRadii.pill,
-                        border: Border.all(
-                          color: context.musicFlowColors.controlBoundary,
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: musicFlowCoverInfoGradient(context),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        AnimatedDefaultTextStyle(
+                          duration: motion.resolve(
+                            context,
+                            kMusicFlowHoverTitleDuration,
+                          ),
+                          curve: motion.easeOut,
+                          style: context.musicFlowTypography.title.copyWith(
+                            color: hovered ? colors.accent : colors.ink,
+                          ),
+                          child: Text(
+                            playlist.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.all(context.musicFlowSpacing.xxs),
-                        child: Icon(
-                          AppIcons.heart,
-                          size: 16,
-                          color: context.musicFlowColors.error,
+                        SizedBox(height: context.musicFlowSpacing.xxs),
+                        Text(
+                          loc.library_starred_playlist_meta(
+                            '${playlist.songCount}',
+                            playlist.durationString,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.musicFlowTypography.metadata.copyWith(
+                            color: colors.muted,
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            SizedBox(height: context.musicFlowSpacing.xs),
-            Text(
-              playlist.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.musicFlowTypography.title,
-            ),
-            SizedBox(height: context.musicFlowSpacing.xxs),
-            Text(
-              loc.library_starred_playlist_meta(
-                '${playlist.songCount}',
-                playlist.durationString,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.musicFlowTypography.metadata.copyWith(
-                color: context.musicFlowColors.muted,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

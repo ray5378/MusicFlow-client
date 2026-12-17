@@ -20,68 +20,89 @@ class DiscoverPlaylistTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 72),
-      child: MusicFlowPressable(
-        semanticLabel:
-            '${playlist.name}，'
-            '${loc.discover_track_count('${playlist.songCount}')}',
-        onPressed: onPressed,
-        onLongPress: onLongPress,
-        minimumSize: const Size(double.infinity, 72),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.musicFlowSpacing.xs,
-            vertical: context.musicFlowSpacing.xs,
-          ),
-          child: Row(
-            children: <Widget>[
-              SizedBox.square(
-                dimension: context.musicFlowInteraction.minimumTouchTarget,
-                child: ClipRRect(
-                  borderRadius: context.musicFlowRadii.control,
-                  // 与其它库一致使用 CoverArtImage 封面加载规范：
-                  // coverArt 非空(如 pl-<id>)显示封面，否则回退歌单图标。
-                  child:
-                      playlist.coverArt != null && playlist.coverArt!.isNotEmpty
-                      ? CoverArtImage(
-                          coverArtId: playlist.coverArt,
-                          size: context.musicFlowInteraction.minimumTouchTarget,
-                          requestSize: 160,
-                          fit: BoxFit.cover,
-                          semanticLabel: loc.discover_cover_semantics(
-                            playlist.name,
-                          ),
-                        )
-                      : Center(
-                          child: Icon(
-                            AppIcons.playlist,
-                            size: 24,
-                            color: context.musicFlowColors.accent,
-                          ),
+      child: MusicFlowHoverFloat(
+        borderRadius: radius,
+        hoverColor: colors.raised,
+        builder: (context, hovered) => MusicFlowPressable(
+          semanticLabel:
+              '${playlist.name}，'
+              '${loc.discover_track_count('${playlist.songCount}')}',
+          onPressed: onPressed,
+          onLongPress: onLongPress,
+          minimumSize: const Size(double.infinity, 72),
+          borderRadius: radius,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.musicFlowSpacing.xs,
+              vertical: context.musicFlowSpacing.xs,
+            ),
+            child: Row(
+              children: <Widget>[
+                SizedBox.square(
+                  dimension: context.musicFlowInteraction.minimumTouchTarget,
+                  child: ClipRRect(
+                    borderRadius: radius,
+                    // 与其它库一致使用 CoverArtImage 封面加载规范：
+                    // coverArt 非空(如 pl-<id>)显示封面，否则回退歌单图标。
+                    child: MusicFlowHoverScale(
+                      hovered: hovered,
+                      child:
+                          playlist.coverArt != null &&
+                              playlist.coverArt!.isNotEmpty
+                          ? CoverArtImage(
+                              coverArtId: playlist.coverArt,
+                              size: context
+                                  .musicFlowInteraction
+                                  .minimumTouchTarget,
+                              requestSize: 160,
+                              fit: BoxFit.cover,
+                              semanticLabel: loc.discover_cover_semantics(
+                                playlist.name,
+                              ),
+                            )
+                          : Center(
+                              child: Icon(
+                                AppIcons.playlist,
+                                size: 24,
+                                color: colors.accent,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+                SizedBox(width: context.musicFlowSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      AnimatedDefaultTextStyle(
+                        duration: motion.resolve(
+                          context,
+                          kMusicFlowHoverTitleDuration,
                         ),
-                ),
-              ),
-              SizedBox(width: context.musicFlowSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      playlist.name,
-                      style: context.musicFlowTypography.title,
-                    ),
-                    SizedBox(height: context.musicFlowSpacing.xxs),
-                    Text(
-                      '${loc.discover_track_count('${playlist.songCount}')} · ${playlist.durationString}',
-                      style: context.musicFlowTypography.metadata.copyWith(
-                        color: context.musicFlowColors.muted,
+                        curve: motion.easeOut,
+                        style: context.musicFlowTypography.title.copyWith(
+                          color: hovered ? colors.accent : colors.ink,
+                        ),
+                        child: Text(playlist.name),
                       ),
-                    ),
-                  ],
+                      SizedBox(height: context.musicFlowSpacing.xxs),
+                      Text(
+                        '${loc.discover_track_count('${playlist.songCount}')} · ${playlist.durationString}',
+                        style: context.musicFlowTypography.metadata.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -209,89 +230,148 @@ class DiscoverPlaylistCard extends StatelessWidget {
       if (isNowPlaying) loc.widgets_song_now_playing,
     ].join('，');
 
+    final radius = context.musicFlowRadii.surface;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+
     return SizedBox(
       width: width,
-      child: Semantics(
-        label: semanticLabel,
-        child: MusicFlowPressable(
-          onPressed: onPressed,
-          onLongPress: onLongPress,
-          minimumSize: Size(width, width),
-          borderRadius: context.musicFlowRadii.surface,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              AspectRatio(
-                aspectRatio: 1,
-                child: ClipRRect(
-                  borderRadius: context.musicFlowRadii.surface,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      coverRef != null
-                          ? CoverArtImage(
-                              coverArtId: coverRef,
-                              size: width,
-                              requestSize: 320,
-                              fit: BoxFit.cover,
-                              alwaysFresh: alwaysFresh,
-                              semanticLabel: loc.discover_cover_semantics(
-                                title,
-                              ),
-                            )
-                          : Container(
-                              color: context.musicFlowColors.surface,
-                              child: Center(
-                                child: Icon(
-                                  AppIcons.playlist,
-                                  size: width * 0.3,
-                                  color: context.musicFlowColors.accent,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: MusicFlowHoverFloat(
+          borderRadius: radius,
+          baseColor: colors.surface,
+          hoverColor: colors.raised,
+          baseShadows: musicFlowCardRestShadows(context),
+          border: Border.all(color: colors.divider),
+          builder: (context, hovered) => Semantics(
+            label: semanticLabel,
+            child: MusicFlowPressable(
+              onPressed: onPressed,
+              onLongPress: onLongPress,
+              minimumSize: Size(width, width),
+              borderRadius: radius,
+              child: ClipRRect(
+                borderRadius: radius,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    AspectRatio(
+                      aspectRatio: 1,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          MusicFlowHoverScale(
+                            hovered: hovered,
+                            child: coverRef != null
+                                ? CoverArtImage(
+                                    coverArtId: coverRef,
+                                    size: width,
+                                    requestSize: 320,
+                                    fit: BoxFit.cover,
+                                    alwaysFresh: alwaysFresh,
+                                    semanticLabel: loc.discover_cover_semantics(
+                                      title,
+                                    ),
+                                  )
+                                : Container(
+                                    color: colors.surface,
+                                    child: Center(
+                                      child: Icon(
+                                        AppIcons.playlist,
+                                        size: width * 0.3,
+                                        color: colors.accent,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          // 封面下沿 → 信息条的渐变遮罩（封面/标题/数量连成一体）。
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: kMusicFlowCoverInfoScrimHeight,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: musicFlowCoverScrimGradient(
+                                    context,
+                                  ),
                                 ),
                               ),
                             ),
-                      if (loading)
-                        Container(
-                          color: Colors.black45,
-                          child: const Center(
-                            child: CircularProgressIndicator(strokeWidth: 3),
                           ),
+                          if (loading)
+                            Container(
+                              color: Colors.black45,
+                              child: const Center(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 3,
+                                ),
+                              ),
+                            ),
+                          // 封面右下角半透明按钮：
+                          // - 未在播放：播放按钮（移动端/卡片悬停时显示）；
+                          // - 正在播放：常亮显示的暂停/继续按钮（不依赖悬停）。
+                          if (onPlay != null)
+                            _PlaylistCoverPlayButton(
+                              coverSize: width,
+                              onPlay: onPlay!,
+                              isNowPlaying: isNowPlaying,
+                              isPlaying: isPlaying,
+                              cardHovered: hovered,
+                              onTogglePlayback: onTogglePlayback,
+                            ),
+                        ],
+                      ),
+                    ),
+                    // 信息条：渐变底 + 歌单名 + 数量，与封面同属一张卡片整体。
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: musicFlowCoverInfoGradient(context),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            AnimatedDefaultTextStyle(
+                              duration: motion.resolve(
+                                context,
+                                kMusicFlowHoverTitleDuration,
+                              ),
+                              curve: motion.easeOut,
+                              style: context.musicFlowTypography.title.copyWith(
+                                color: hovered ? colors.accent : colors.ink,
+                              ),
+                              // 歌单名只显示一行,过长截断。
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (subtitle != null &&
+                                subtitle!.isNotEmpty) ...<Widget>[
+                              SizedBox(height: context.musicFlowSpacing.xxs),
+                              Text(
+                                subtitle!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.musicFlowTypography.metadata
+                                    .copyWith(color: colors.muted),
+                              ),
+                            ],
+                          ],
                         ),
-                      // 封面右下角半透明按钮：
-                      // - 未在播放：播放按钮（移动端常驻，桌面端悬停显示）；
-                      // - 正在播放：常亮显示的暂停/继续按钮（不依赖悬停）。
-                      if (onPlay != null)
-                        _PlaylistCoverPlayButton(
-                          coverSize: width,
-                          onPlay: onPlay!,
-                          isNowPlaying: isNowPlaying,
-                          isPlaying: isPlaying,
-                          onTogglePlayback: onTogglePlayback,
-                        ),
-                    ],
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              SizedBox(height: context.musicFlowSpacing.xs),
-              Text(
-                title,
-                // 歌单名只显示一行,过长截断。
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.musicFlowTypography.title,
-              ),
-              if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
-                SizedBox(height: context.musicFlowSpacing.xxs),
-                Text(
-                  subtitle!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.musicFlowTypography.metadata.copyWith(
-                    color: context.musicFlowColors.muted,
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),
@@ -336,6 +416,7 @@ class _PlaylistCoverPlayButton extends StatefulWidget {
     required this.onPlay,
     required this.isNowPlaying,
     required this.isPlaying,
+    this.cardHovered = false,
     this.onTogglePlayback,
   });
 
@@ -343,6 +424,9 @@ class _PlaylistCoverPlayButton extends StatefulWidget {
   final VoidCallback onPlay;
   final bool isNowPlaying;
   final bool isPlaying;
+
+  /// 整个歌单卡片是否处于悬停态（悬停卡片任意位置都显示播放按钮）。
+  final bool cardHovered;
   final VoidCallback? onTogglePlayback;
 
   @override
@@ -359,8 +443,8 @@ class _PlaylistCoverPlayButtonState extends State<_PlaylistCoverPlayButton> {
     final compact =
         context.musicFlowWindowClass == MusicFlowWindowClass.compact;
     final toggleMode = widget.isNowPlaying && widget.onTogglePlayback != null;
-    // 正在播放时按钮常亮；否则移动端常驻、桌面端 hover 才显示。
-    final visible = toggleMode || compact || _hovered;
+    // 正在播放时按钮常亮；否则移动端常驻、桌面端 hover 卡片或按钮时显示。
+    final visible = toggleMode || compact || _hovered || widget.cardHovered;
     final active = toggleMode && widget.isPlaying;
 
     // 按钮直径随封面等比缩放（160 基准：44）。

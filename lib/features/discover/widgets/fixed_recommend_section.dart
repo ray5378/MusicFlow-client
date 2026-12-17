@@ -91,6 +91,7 @@ class FixedRecommendSection extends ConsumerWidget {
               builder: (context, controller) => SizedBox(
                 height: playlistRailHeight(context),
                 child: ListView.separated(
+                  clipBehavior: Clip.none,
                   controller: controller,
                   scrollDirection: Axis.horizontal,
                   // 严格视口渲染：只为视口内的封面构建/加载，不为视口外预热。
@@ -154,6 +155,7 @@ class FixedRecommendSection extends ConsumerWidget {
           loading: () => SizedBox(
             height: playlistRailHeight(context),
             child: ListView.separated(
+              clipBehavior: Clip.none,
               scrollDirection: Axis.horizontal,
               padding: EdgeInsets.zero,
               itemCount: 4,

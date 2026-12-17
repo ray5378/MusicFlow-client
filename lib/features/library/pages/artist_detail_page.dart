@@ -410,7 +410,8 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
         sliver: SliverGrid(
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 220,
-            mainAxisExtent: 286,
+            // 封面 + 信息区 + 底部阴影净空（整卡样式）。
+            mainAxisExtent: 322,
             crossAxisSpacing: 16,
             mainAxisSpacing: 20,
           ),

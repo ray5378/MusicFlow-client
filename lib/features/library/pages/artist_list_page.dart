@@ -36,12 +36,12 @@ class _ArtistListPageState extends ConsumerState<ArtistListPage> {
 
   late final WindowedPaginatedList<Artist> _list =
       WindowedPaginatedList<Artist>(
-    fetcher: (page, pageSize, query) async {
-      final repository = ref.read(musicRepositoryProvider);
-      if (repository == null) return (items: <Artist>[], total: 0);
-      return repository.getArtistsPage(page, pageSize, query: query);
-    },
-  );
+        fetcher: (page, pageSize, query) async {
+          final repository = ref.read(musicRepositoryProvider);
+          if (repository == null) return (items: <Artist>[], total: 0);
+          return repository.getArtistsPage(page, pageSize, query: query);
+        },
+      );
 
   @override
   void initState() {
@@ -69,7 +69,10 @@ class _ArtistListPageState extends ConsumerState<ArtistListPage> {
     // 标题下方只显示本页对应的计数（共多少名艺人）。
     final countsText = ref
         .watch(libraryCountsProvider)
-        .maybeWhen(data: (counts) => counts.artistsLabel ?? '', orElse: () => '');
+        .maybeWhen(
+          data: (counts) => counts.artistsLabel ?? '',
+          orElse: () => '',
+        );
 
     return VisibleRemoteRetryScope(
       branchIndex: libraryBranchIndex,
@@ -133,6 +136,7 @@ class _ArtistListPageState extends ConsumerState<ArtistListPage> {
       );
     }
 
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -141,26 +145,28 @@ class _ArtistListPageState extends ConsumerState<ArtistListPage> {
           animation: _list,
           builder: (context, _) => WindowedListView<Artist>(
             controller: _list,
-            placeholderExtent: 72,
+            // 与 MF 艺术家页一致：卡片网格（圆形头像 + 名称 + 专辑数），
+            // 整卡悬停浮起并带底部阴影。
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 190,
+              mainAxisExtent: 224 + (textScale - 1).clamp(0.0, 1.5) * 48,
+              mainAxisSpacing: context.musicFlowSpacing.sm,
+              crossAxisSpacing: context.musicFlowSpacing.sm,
+            ),
             padding: EdgeInsets.only(
               left: context.musicFlowPageHorizontalPadding,
               right: context.musicFlowPageHorizontalPadding,
               top: context.musicFlowSpacing.xs,
-              bottom: context.musicFlowSpacing.xxl +
+              bottom:
+                  context.musicFlowSpacing.xxl +
                   context.musicFlowShellBottomObstruction,
             ),
             emptyTitle: loc.library_empty_artists,
             emptyDescription: loc.library_empty_artists_desc,
             emptyIcon: AppIcons.profile,
-            itemBuilder: (context, index, artist) => MusicFlowArtistRow(
+            itemBuilder: (context, index, artist) => MusicFlowArtistTile(
               key: ValueKey('artist-row-${artist!.id}'),
               artist: artist,
-              contentPadding: EdgeInsetsDirectional.fromSTEB(
-                0,
-                context.musicFlowSpacing.xs,
-                0,
-                context.musicFlowSpacing.xs,
-              ),
               onPressed: () => Navigator.of(context).push<void>(
                 MusicFlowPageRoute<void>(
                   context: context,

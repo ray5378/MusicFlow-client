@@ -18,7 +18,7 @@ class HoverableHorizontalScroll extends StatefulWidget {
 
   /// 构造子级横向滚动列表，必须把 [controller] 传给子级滚动视图。
   final Widget Function(BuildContext context, ScrollController controller)
-      builder;
+  builder;
 
   /// 每次点击箭头滚动的像素量。
   final double scrollStep;
@@ -123,6 +123,7 @@ class _HoverableHorizontalScrollState extends State<HoverableHorizontalScroll>
           return false;
         },
         child: Stack(
+          clipBehavior: Clip.none,
           children: <Widget>[
             widget.builder(context, _controller),
             if (_canLeft)
@@ -240,9 +241,7 @@ class _ArrowBtnState extends State<_ArrowBtn> {
     final background = _hovered
         ? Colors.black.withAlpha(170)
         : Colors.black.withAlpha(110);
-    final iconColor = _hovered
-        ? Colors.white
-        : Colors.white.withAlpha(235);
+    final iconColor = _hovered ? Colors.white : Colors.white.withAlpha(235);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -261,10 +260,7 @@ class _ArrowBtnState extends State<_ArrowBtn> {
           color: background,
           shape: BoxShape.circle,
           boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: Colors.black.withAlpha(50),
-              blurRadius: 4,
-            ),
+            BoxShadow(color: Colors.black.withAlpha(50), blurRadius: 4),
           ],
         ),
         child: Icon(widget.icon, size: 20, color: iconColor),

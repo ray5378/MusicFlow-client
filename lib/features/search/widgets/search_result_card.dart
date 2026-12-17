@@ -41,26 +41,26 @@ class SearchResultList extends ConsumerWidget {
           context,
           ref,
           outcome.albums
-              .map((a) => SearchAlbumCard(
-                    album: a,
-                    onPlay: () => playRemoteSearchCollection(
-                      context,
-                      ref,
-                      SearchEntityKind.album,
-                      a.providerId,
-                      SearchSongLike(id: a.id, source: a.source),
+              .map(
+                (a) => SearchAlbumCard(
+                  album: a,
+                  onPlay: () => playRemoteSearchCollection(
+                    context,
+                    ref,
+                    SearchEntityKind.album,
+                    a.providerId,
+                    SearchSongLike(id: a.id, source: a.source),
+                  ),
+                  onImport: () => importSearchAlbum(context, ref, a),
+                  onOpen: () => Navigator.of(context).push<void>(
+                    MusicFlowPageRoute<void>(
+                      context: context,
+                      builder: (_) =>
+                          RemoteAlbumPage(album: a, providerId: a.providerId),
                     ),
-                    onImport: () => importSearchAlbum(context, ref, a),
-                    onOpen: () => Navigator.of(context).push<void>(
-                      MusicFlowPageRoute<void>(
-                        context: context,
-                        builder: (_) => RemoteAlbumPage(
-                          album: a,
-                          providerId: a.providerId,
-                        ),
-                      ),
-                    ),
-                  ))
+                  ),
+                ),
+              )
               .toList(),
         );
       case SearchEntityKind.artist:
@@ -68,25 +68,25 @@ class SearchResultList extends ConsumerWidget {
           context,
           ref,
           outcome.artists
-              .map((a) => SearchArtistCard(
-                    artist: a,
-                    onPlay: () => playRemoteSearchCollection(
-                      context,
-                      ref,
-                      SearchEntityKind.artist,
-                      a.providerId,
-                      SearchSongLike(name: a.name),
+              .map(
+                (a) => SearchArtistCard(
+                  artist: a,
+                  onPlay: () => playRemoteSearchCollection(
+                    context,
+                    ref,
+                    SearchEntityKind.artist,
+                    a.providerId,
+                    SearchSongLike(name: a.name),
+                  ),
+                  onOpen: () => Navigator.of(context).push<void>(
+                    MusicFlowPageRoute<void>(
+                      context: context,
+                      builder: (_) =>
+                          RemoteArtistPage(artist: a, providerId: a.providerId),
                     ),
-                    onOpen: () => Navigator.of(context).push<void>(
-                      MusicFlowPageRoute<void>(
-                        context: context,
-                        builder: (_) => RemoteArtistPage(
-                          artist: a,
-                          providerId: a.providerId,
-                        ),
-                      ),
-                    ),
-                  ))
+                  ),
+                ),
+              )
               .toList(),
         );
       case SearchEntityKind.playlist:
@@ -94,26 +94,28 @@ class SearchResultList extends ConsumerWidget {
           context,
           ref,
           outcome.playlists
-              .map((p) => SearchPlaylistCard(
+              .map(
+                (p) => SearchPlaylistCard(
+                  playlist: p,
+                  onPlay: () => playRemoteSearchCollection(
+                    context,
+                    ref,
+                    SearchEntityKind.playlist,
+                    p.providerId,
+                    SearchSongLike(id: p.id, source: p.source),
                     playlist: p,
-                    onPlay: () => playRemoteSearchCollection(
-                      context,
-                      ref,
-                      SearchEntityKind.playlist,
-                      p.providerId,
-                      SearchSongLike(id: p.id, source: p.source),
-                      playlist: p,
-                    ),
-                    onOpen: () => Navigator.of(context).push<void>(
-                      MusicFlowPageRoute<void>(
-                        context: context,
-                        builder: (_) => RemotePlaylistPage(
-                          playlist: p,
-                          providerId: p.providerId,
-                        ),
+                  ),
+                  onOpen: () => Navigator.of(context).push<void>(
+                    MusicFlowPageRoute<void>(
+                      context: context,
+                      builder: (_) => RemotePlaylistPage(
+                        playlist: p,
+                        providerId: p.providerId,
                       ),
                     ),
-                  ))
+                  ),
+                ),
+              )
               .toList(),
         );
     }
@@ -136,7 +138,7 @@ class SearchResultList extends ConsumerWidget {
         right: context.musicFlowPageHorizontalPadding,
         bottom: includeBottomPadding
             ? context.musicFlowSpacing.xxl +
-                context.musicFlowShellBottomObstruction
+                  context.musicFlowShellBottomObstruction
             : 0,
       ),
       itemCount: songs.length,
@@ -157,20 +159,18 @@ class SearchResultList extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Text(
-                      s.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     const SizedBox(height: 2),
                     Text(
-                      [s.artist, s.platformLabel]
-                          .where((e) => e.isNotEmpty)
-                          .join(' · '),
+                      [
+                        s.artist,
+                        s.platformLabel,
+                      ].where((e) => e.isNotEmpty).join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.musicFlowTypography.metadata
-                          .copyWith(color: context.musicFlowColors.muted),
+                      style: context.musicFlowTypography.metadata.copyWith(
+                        color: context.musicFlowColors.muted,
+                      ),
                     ),
                   ],
                 ),
@@ -194,18 +194,14 @@ class SearchResultList extends ConsumerWidget {
     );
   }
 
-  Widget _cardGrid(
-    BuildContext context,
-    WidgetRef ref,
-    List<Widget> children,
-  ) {
+  Widget _cardGrid(BuildContext context, WidgetRef ref, List<Widget> children) {
     if (children.isEmpty) return const SizedBox.shrink();
     final padding = EdgeInsets.only(
       left: context.musicFlowPageHorizontalPadding,
       right: context.musicFlowPageHorizontalPadding,
       bottom: includeBottomPadding
           ? context.musicFlowSpacing.xxl +
-              context.musicFlowShellBottomObstruction
+                context.musicFlowShellBottomObstruction
           : 0,
     );
     // 桌面端(medium/expanded):改为**自适应列数**网格,单格宽度收敛到 ~158,
@@ -220,7 +216,7 @@ class SearchResultList extends ConsumerWidget {
           maxCrossAxisExtent: 158,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          childAspectRatio: 0.8,
+          childAspectRatio: 0.7,
         ),
         children: children,
       );
@@ -230,7 +226,7 @@ class SearchResultList extends ConsumerWidget {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       crossAxisCount: 3,
-      childAspectRatio: 0.8,
+      childAspectRatio: 0.7,
       padding: padding,
       mainAxisSpacing: 12,
       crossAxisSpacing: 12,
@@ -239,14 +235,14 @@ class SearchResultList extends ConsumerWidget {
   }
 
   Widget _thumb(String url) => ClipRRect(
-        borderRadius: BorderRadius.circular(6),
-        child: CoverArtImage(
-          coverArtId: toCoverArtRef(url) ?? '',
-          size: 48,
-          requestSize: 96,
-          fit: BoxFit.cover,
-        ),
-      );
+    borderRadius: BorderRadius.circular(6),
+    child: CoverArtImage(
+      coverArtId: toCoverArtRef(url) ?? '',
+      size: 48,
+      requestSize: 96,
+      fit: BoxFit.cover,
+    ),
+  );
 }
 
 /// 专辑卡片：全网(远端)与本地搜索结果共用同一视觉。
@@ -271,70 +267,112 @@ class SearchAlbumCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    return MusicFlowPressable(
-      onPressed: onOpen,
-      borderRadius: BorderRadius.circular(8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                album.cover.isNotEmpty
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: CoverArtImage(
-                          coverArtId: toCoverArtRef(album.cover) ?? '',
-                          size: 120,
-                          requestSize: 240,
-                          fit: BoxFit.cover,
-                        ),
-                      )
-                    : Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          color: context.musicFlowColors.surface,
-                        ),
-                        child: const Center(child: Icon(AppIcons.album)),
-                      ),
-                if (showPlay || showImport)
-                  Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: Row(
-                      children: <Widget>[
-                        if (showPlay)
-                          MusicFlowIconButton(
-                            icon: Remix.play_circle_fill,
-                            label: loc.widgets_play,
-                            iconSize: 24,
-                            foregroundColor: context.musicFlowColors.accent,
-                            onPressed: onPlay,
-                          ),
-                        if (showImport)
-                          MusicFlowIconButton(
-                            icon: Remix.add_circle_line,
-                            label: loc.search_add_to_library,
-                            iconSize: 22,
-                            onPressed: onImport,
-                          ),
-                      ],
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+    return MusicFlowHoverFloat(
+      borderRadius: radius,
+      baseColor: colors.surface,
+      hoverColor: colors.raised,
+      baseShadows: musicFlowCardRestShadows(context),
+      border: Border.all(color: colors.divider),
+      builder: (context, hovered) => MusicFlowPressable(
+        onPressed: onOpen,
+        borderRadius: radius,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    MusicFlowHoverScale(
+                      hovered: hovered,
+                      scale: 1.05,
+                      child: album.cover.isNotEmpty
+                          ? CoverArtImage(
+                              coverArtId: toCoverArtRef(album.cover) ?? '',
+                              size: 120,
+                              requestSize: 240,
+                              fit: BoxFit.cover,
+                            )
+                          : ColoredBox(
+                              color: colors.raised,
+                              child: Center(
+                                child: Icon(
+                                  AppIcons.album,
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ),
                     ),
-                  ),
-              ],
-            ),
+                    if (showPlay || showImport)
+                      Positioned(
+                        right: 4,
+                        bottom: 4,
+                        child: Row(
+                          children: <Widget>[
+                            if (showPlay)
+                              MusicFlowIconButton(
+                                icon: Remix.play_circle_fill,
+                                label: loc.widgets_play,
+                                iconSize: 24,
+                                foregroundColor: colors.accent,
+                                onPressed: onPlay,
+                              ),
+                            if (showImport)
+                              MusicFlowIconButton(
+                                icon: Remix.add_circle_line,
+                                label: loc.search_add_to_library,
+                                iconSize: 22,
+                                onPressed: onImport,
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    AnimatedDefaultTextStyle(
+                      duration: motion.resolve(
+                        context,
+                        kMusicFlowHoverTitleDuration,
+                      ),
+                      curve: motion.easeOut,
+                      style: context.musicFlowTypography.title.copyWith(
+                        color: hovered ? colors.accent : colors.ink,
+                      ),
+                      child: Text(
+                        album.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    SizedBox(height: context.musicFlowSpacing.xxs),
+                    Text(
+                      album.artist.isNotEmpty
+                          ? album.artist
+                          : album.platformLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.musicFlowTypography.metadata.copyWith(
+                        color: colors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(album.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-          Text(
-            album.artist.isNotEmpty ? album.artist : album.platformLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.musicFlowTypography.metadata
-                .copyWith(color: context.musicFlowColors.muted),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -357,57 +395,99 @@ class SearchArtistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    return MusicFlowPressable(
-      onPressed: onOpen,
-      borderRadius: BorderRadius.circular(8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                artist.avatar.isNotEmpty
-                    ? ClipOval(
-                        child: CoverArtImage(
-                          coverArtId: toCoverArtRef(artist.avatar) ?? '',
-                          size: 120,
-                          requestSize: 240,
-                          fit: BoxFit.cover,
-                        ),
-                      )
-                    : Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: context.musicFlowColors.surface,
-                        ),
-                        child: const Center(child: Icon(AppIcons.profile)),
-                      ),
-                if (showPlay)
-                  Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: MusicFlowIconButton(
-                      icon: Remix.play_circle_fill,
-                      label: loc.widgets_play,
-                      iconSize: 24,
-                      foregroundColor: context.musicFlowColors.accent,
-                      onPressed: onPlay,
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+    return MusicFlowHoverFloat(
+      borderRadius: radius,
+      baseColor: colors.surface,
+      hoverColor: colors.raised,
+      baseShadows: musicFlowCardRestShadows(context),
+      border: Border.all(color: colors.divider),
+      builder: (context, hovered) => MusicFlowPressable(
+        onPressed: onOpen,
+        borderRadius: radius,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    MusicFlowHoverScale(
+                      hovered: hovered,
+                      child: artist.avatar.isNotEmpty
+                          ? ClipOval(
+                              child: CoverArtImage(
+                                coverArtId: toCoverArtRef(artist.avatar) ?? '',
+                                size: 120,
+                                requestSize: 240,
+                                fit: BoxFit.cover,
+                              ),
+                            )
+                          : ColoredBox(
+                              color: colors.raised,
+                              child: Center(
+                                child: Icon(
+                                  AppIcons.profile,
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ),
                     ),
-                  ),
-              ],
-            ),
+                    if (showPlay)
+                      Positioned(
+                        right: 4,
+                        bottom: 4,
+                        child: MusicFlowIconButton(
+                          icon: Remix.play_circle_fill,
+                          label: loc.widgets_play,
+                          iconSize: 24,
+                          foregroundColor: colors.accent,
+                          onPressed: onPlay,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    AnimatedDefaultTextStyle(
+                      duration: motion.resolve(
+                        context,
+                        kMusicFlowHoverTitleDuration,
+                      ),
+                      curve: motion.easeOut,
+                      style: context.musicFlowTypography.title.copyWith(
+                        color: hovered ? colors.accent : colors.ink,
+                      ),
+                      child: Text(
+                        artist.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    SizedBox(height: context.musicFlowSpacing.xxs),
+                    Text(
+                      artist.platformLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.musicFlowTypography.metadata.copyWith(
+                        color: colors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(artist.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-          Text(
-            artist.platformLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.musicFlowTypography.metadata
-                .copyWith(color: context.musicFlowColors.muted),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -430,61 +510,100 @@ class SearchPlaylistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    return MusicFlowPressable(
-      onPressed: onOpen,
-      borderRadius: BorderRadius.circular(8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                playlist.cover.isNotEmpty
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: CoverArtImage(
-                          coverArtId:
-                              toCoverArtRef(playlist.cover) ?? '',
-                          size: 120,
-                          requestSize: 240,
-                          fit: BoxFit.cover,
-                        ),
-                      )
-                    : Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          color: context.musicFlowColors.surface,
-                        ),
-                        child: const Center(child: Icon(AppIcons.playlist)),
-                      ),
-                if (showPlay)
-                  Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: MusicFlowIconButton(
-                      icon: Remix.play_circle_fill,
-                      label: loc.widgets_play,
-                      iconSize: 24,
-                      foregroundColor: context.musicFlowColors.accent,
-                      onPressed: onPlay,
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+    return MusicFlowHoverFloat(
+      borderRadius: radius,
+      baseColor: colors.surface,
+      hoverColor: colors.raised,
+      baseShadows: musicFlowCardRestShadows(context),
+      border: Border.all(color: colors.divider),
+      builder: (context, hovered) => MusicFlowPressable(
+        onPressed: onOpen,
+        borderRadius: radius,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    MusicFlowHoverScale(
+                      hovered: hovered,
+                      scale: 1.05,
+                      child: playlist.cover.isNotEmpty
+                          ? CoverArtImage(
+                              coverArtId: toCoverArtRef(playlist.cover) ?? '',
+                              size: 120,
+                              requestSize: 240,
+                              fit: BoxFit.cover,
+                            )
+                          : ColoredBox(
+                              color: colors.raised,
+                              child: Center(
+                                child: Icon(
+                                  AppIcons.playlist,
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ),
                     ),
-                  ),
-              ],
-            ),
+                    if (showPlay)
+                      Positioned(
+                        right: 4,
+                        bottom: 4,
+                        child: MusicFlowIconButton(
+                          icon: Remix.play_circle_fill,
+                          label: loc.widgets_play,
+                          iconSize: 24,
+                          foregroundColor: colors.accent,
+                          onPressed: onPlay,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    AnimatedDefaultTextStyle(
+                      duration: motion.resolve(
+                        context,
+                        kMusicFlowHoverTitleDuration,
+                      ),
+                      curve: motion.easeOut,
+                      style: context.musicFlowTypography.title.copyWith(
+                        color: hovered ? colors.accent : colors.ink,
+                      ),
+                      child: Text(
+                        playlist.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    SizedBox(height: context.musicFlowSpacing.xxs),
+                    Text(
+                      playlist.trackCount.isNotEmpty
+                          ? loc.search_song_count(playlist.trackCount)
+                          : playlist.platformLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.musicFlowTypography.metadata.copyWith(
+                        color: colors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(playlist.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-          Text(
-            playlist.trackCount.isNotEmpty
-                ? loc.search_song_count(playlist.trackCount)
-                : playlist.platformLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.musicFlowTypography.metadata
-                .copyWith(color: context.musicFlowColors.muted),
-          ),
-        ],
+        ),
       ),
     );
   }

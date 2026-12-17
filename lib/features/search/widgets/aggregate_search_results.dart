@@ -43,7 +43,9 @@ class AggregateSearchResults extends ConsumerWidget {
     return CustomScrollView(
       key: ValueKey<String>('aggregate-search-$kind-$query'),
       slivers: <Widget>[
-        SliverToBoxAdapter(child: _SectionHeader(title: loc.search_local_results)),
+        SliverToBoxAdapter(
+          child: _SectionHeader(title: loc.search_local_results),
+        ),
         SliverToBoxAdapter(child: localBlock),
         const SliverToBoxAdapter(child: Divider(height: 28)),
         SliverToBoxAdapter(
@@ -65,7 +67,6 @@ class AggregateSearchResults extends ConsumerWidget {
   ) {
     final loc = AppLocalizations.of(context);
     return results.when(
-
       loading: () => const <Widget>[
         SliverToBoxAdapter(child: MusicFlowMediaListSkeleton(count: 6)),
       ],
@@ -79,14 +80,14 @@ class AggregateSearchResults extends ConsumerWidget {
               title: loc.search_network_search_failed,
               description: loc.discover_error_desc_check_route,
               actionLabel: loc.widgets_retry,
-              onAction: () =>
-                  ref.invalidate(searchResultsProvider(request)),
+              onAction: () => ref.invalidate(searchResultsProvider(request)),
             ),
           ),
         ];
       },
       data: (outcome) {
-        final empty = outcome.songs.isEmpty &&
+        final empty =
+            outcome.songs.isEmpty &&
             outcome.albums.isEmpty &&
             outcome.artists.isEmpty &&
             outcome.playlists.isEmpty;
@@ -108,7 +109,8 @@ class AggregateSearchResults extends ConsumerWidget {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.only(
-                bottom: context.musicFlowSpacing.xxl +
+                bottom:
+                    context.musicFlowSpacing.xxl +
                     context.musicFlowShellBottomObstruction,
               ),
               child: SearchResultList(kind: kind, outcome: outcome),
@@ -151,8 +153,7 @@ class AggregateLocalBlock<T> extends StatefulWidget {
   final Object? cacheKey;
 
   @override
-  State<AggregateLocalBlock<T>> createState() =>
-      _AggregateLocalBlockState<T>();
+  State<AggregateLocalBlock<T>> createState() => _AggregateLocalBlockState<T>();
 }
 
 class _AggregateLocalBlockState<T> extends State<AggregateLocalBlock<T>> {
@@ -267,7 +268,7 @@ class _AggregateLocalBlockState<T> extends State<AggregateLocalBlock<T>> {
               maxCrossAxisExtent: 158,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 0.8,
+              childAspectRatio: 0.7,
             ),
             children: <Widget>[
               for (final (i, item) in shown.indexed)
@@ -279,7 +280,7 @@ class _AggregateLocalBlockState<T> extends State<AggregateLocalBlock<T>> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           crossAxisCount: 3,
-          childAspectRatio: 0.8,
+          childAspectRatio: 0.7,
           padding: padding,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,

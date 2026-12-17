@@ -240,37 +240,80 @@ class MediaDetailAlbumTile extends StatelessWidget {
       loc.discover_track_count(album.songCount.toString()),
     ].join(' · ');
 
-    return MusicFlowPressable(
-      semanticLabel: loc.library_album_metadata_semantics(album.name, metadata),
-      onPressed: onPressed,
-      onLongPress: onLongPress,
-      minimumSize: const Size(double.infinity, 64),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          AspectRatio(
-            aspectRatio: 1,
-            child: MediaDetailArtwork(
-              coverArtId: album.coverArt,
-              semanticLabel: loc.discover_cover_semantics(album.name),
-              heroTag: 'album-cover-${album.id}',
-              requestSize: 480,
-            ),
-          ),
-          SizedBox(height: context.musicFlowSpacing.xs),
-          Text(
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+    // 与 MF 专辑卡片一致的整卡样式：封面 + 信息区包在同一张圆角卡片里，
+    // 常态有底部阴影，悬停整卡浮起并加强底部阴影。
+    return Align(
+      alignment: Alignment.center,
+      child: MusicFlowHoverFloat(
+        borderRadius: radius,
+        baseColor: colors.surface,
+        hoverColor: colors.raised,
+        baseShadows: musicFlowCardRestShadows(context),
+        border: Border.all(color: colors.divider),
+        builder: (context, hovered) => MusicFlowPressable(
+          semanticLabel: loc.library_album_metadata_semantics(
             album.name,
-            style: context.musicFlowTypography.title,
-            maxLines: 2,
-          ),
-          SizedBox(height: context.musicFlowSpacing.xxs),
-          Text(
             metadata,
-            style: context.musicFlowTypography.metadata.copyWith(
-              color: context.musicFlowColors.muted,
+          ),
+          onPressed: onPressed,
+          onLongPress: onLongPress,
+          minimumSize: const Size(double.infinity, 64),
+          borderRadius: radius,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: MusicFlowHoverScale(
+                    hovered: hovered,
+                    scale: 1.05,
+                    child: MediaDetailArtwork(
+                      coverArtId: album.coverArt,
+                      semanticLabel: loc.discover_cover_semantics(album.name),
+                      heroTag: 'album-cover-${album.id}',
+                      requestSize: 480,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      AnimatedDefaultTextStyle(
+                        duration: motion.resolve(
+                          context,
+                          kMusicFlowHoverTitleDuration,
+                        ),
+                        curve: motion.easeOut,
+                        style: context.musicFlowTypography.title.copyWith(
+                          color: hovered ? colors.accent : colors.ink,
+                        ),
+                        child: Text(album.name, maxLines: 2),
+                      ),
+                      SizedBox(height: context.musicFlowSpacing.xxs),
+                      Text(
+                        metadata,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.musicFlowTypography.metadata.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

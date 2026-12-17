@@ -148,10 +148,17 @@ class _AlbumListPageState extends ConsumerState<AlbumListPage> {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final targetExtent = textScale >= 1.6 ? 280.0 : 180.0;
-    final crossAxisCount = math.max(
-      1,
-      (math.min(1400.0, screenWidth) / targetExtent).floor(),
-    );
+    final horizontalPadding = context.musicFlowPageHorizontalPadding;
+    final gridWidth = (math.min(1400.0, screenWidth) - horizontalPadding * 2)
+        .clamp(1.0, double.infinity);
+    final crossAxisCount = math.max(1, (gridWidth / targetExtent).floor());
+    final columnSpacing = context.musicFlowSpacing.sm;
+    final cellWidth =
+        (gridWidth - columnSpacing * (crossAxisCount - 1)) / crossAxisCount;
+    // 卡片 = 封面(正方形) + 信息区(名称/艺术家/年份·曲目数) + 上下绘制净空，
+    // 预留底部阴影空间避免悬停浮起与阴影被裁剪。
+    final mainAxisExtent =
+        cellWidth + 96 + (textScale - 1).clamp(0.0, 1.0) * 56;
 
     return Align(
       alignment: Alignment.topCenter,
@@ -164,8 +171,8 @@ class _AlbumListPageState extends ConsumerState<AlbumListPage> {
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: crossAxisCount,
               mainAxisSpacing: context.musicFlowSpacing.sm,
-              crossAxisSpacing: context.musicFlowSpacing.sm,
-              mainAxisExtent: 240,
+              crossAxisSpacing: columnSpacing,
+              mainAxisExtent: mainAxisExtent,
             ),
             padding: EdgeInsets.only(
               left: context.musicFlowPageHorizontalPadding,

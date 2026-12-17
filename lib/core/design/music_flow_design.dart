@@ -6,6 +6,7 @@ export 'package:musicflow_client/core/design/components/music_flow_button.dart';
 export 'package:musicflow_client/core/design/components/music_flow_desktop_dialog.dart';
 export 'package:musicflow_client/core/design/components/music_flow_divider.dart';
 export 'package:musicflow_client/core/design/components/music_flow_empty_state.dart';
+export 'package:musicflow_client/core/design/components/music_flow_hover_float.dart';
 export 'package:musicflow_client/core/design/components/music_flow_icon_button.dart';
 export 'package:musicflow_client/core/design/components/music_flow_message.dart';
 export 'package:musicflow_client/core/design/components/music_flow_page_header.dart';

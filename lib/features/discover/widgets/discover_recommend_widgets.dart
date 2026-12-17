@@ -45,66 +45,86 @@ class DiscoverRecommendTile extends StatelessWidget {
       if (subtitle != null && subtitle!.isNotEmpty) subtitle!,
     ].join('，');
 
+    final radius = context.musicFlowRadii.control;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
+
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 72),
-      child: MusicFlowPressable(
-        semanticLabel: semanticLabel,
-        onPressed: onPressed,
-        onLongPress: onLongPress,
-        minimumSize: const Size(double.infinity, 72),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.musicFlowSpacing.xs,
-            vertical: context.musicFlowSpacing.xxs,
-          ),
-          child: Row(
-            children: <Widget>[
-              SizedBox.square(
-                dimension: artworkSize,
-                child: ClipRRect(
-                  borderRadius: context.musicFlowRadii.surface,
-                  child: coverRef != null
-                      ? CoverArtImage(
-                          coverArtId: coverRef,
-                          size: artworkSize,
-                          requestSize: 160,
-                          fit: BoxFit.cover,
-                          semanticLabel: loc.discover_cover_semantics(title),
-                        )
-                      : Container(
-                          color: context.musicFlowColors.surface,
-                          child: Center(
-                            child: Icon(
-                              AppIcons.playlist,
-                              size: 24,
-                              color: context.musicFlowColors.accent,
+      child: MusicFlowHoverFloat(
+        borderRadius: radius,
+        hoverColor: colors.raised,
+        builder: (context, hovered) => MusicFlowPressable(
+          semanticLabel: semanticLabel,
+          onPressed: onPressed,
+          onLongPress: onLongPress,
+          minimumSize: const Size(double.infinity, 72),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.musicFlowSpacing.xs,
+              vertical: context.musicFlowSpacing.xxs,
+            ),
+            child: Row(
+              children: <Widget>[
+                SizedBox.square(
+                  dimension: artworkSize,
+                  child: ClipRRect(
+                    borderRadius: context.musicFlowRadii.surface,
+                    child: MusicFlowHoverScale(
+                      hovered: hovered,
+                      child: coverRef != null
+                          ? CoverArtImage(
+                              coverArtId: coverRef,
+                              size: artworkSize,
+                              requestSize: 160,
+                              fit: BoxFit.cover,
+                              semanticLabel: loc.discover_cover_semantics(
+                                title,
+                              ),
+                            )
+                          : Container(
+                              color: colors.surface,
+                              child: Center(
+                                child: Icon(
+                                  AppIcons.playlist,
+                                  size: 24,
+                                  color: colors.accent,
+                                ),
+                              ),
                             ),
+                    ),
+                  ),
+                ),
+                SizedBox(width: context.musicFlowSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      AnimatedDefaultTextStyle(
+                        duration: motion.resolve(
+                          context,
+                          kMusicFlowHoverTitleDuration,
+                        ),
+                        curve: motion.easeOut,
+                        style: context.musicFlowTypography.title.copyWith(
+                          color: hovered ? colors.accent : colors.ink,
+                        ),
+                        child: Text(title),
+                      ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
+                        SizedBox(height: context.musicFlowSpacing.xxs),
+                        Text(
+                          subtitle!,
+                          style: context.musicFlowTypography.metadata.copyWith(
+                            color: colors.muted,
                           ),
                         ),
-                ),
-              ),
-              SizedBox(width: context.musicFlowSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      style: context.musicFlowTypography.title,
-                    ),
-                    if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
-                      SizedBox(height: context.musicFlowSpacing.xxs),
-                      Text(
-                        subtitle!,
-                        style: context.musicFlowTypography.metadata.copyWith(
-                          color: context.musicFlowColors.muted,
-                        ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -130,7 +150,9 @@ class DiscoverRecommendLoading extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 72),
             child: Padding(
-              padding: EdgeInsets.symmetric(vertical: context.musicFlowSpacing.xxs),
+              padding: EdgeInsets.symmetric(
+                vertical: context.musicFlowSpacing.xxs,
+              ),
               child: Row(
                 children: <Widget>[
                   MusicFlowSkeleton(
@@ -158,4 +180,3 @@ class DiscoverRecommendLoading extends StatelessWidget {
     );
   }
 }
-

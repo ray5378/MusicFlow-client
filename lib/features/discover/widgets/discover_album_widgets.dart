@@ -90,6 +90,7 @@ class DiscoverRecentAlbumRail extends StatelessWidget {
           key: const Key('discover-recent-spotlight'),
           height: cardHeight,
           child: ListView.separated(
+            clipBehavior: Clip.none,
             scrollDirection: Axis.horizontal,
             // 严格视口渲染：只为视口内的封面构建/加载，不为视口外预热。
             cacheExtent: 0,
@@ -148,81 +149,103 @@ class DiscoverRecentAlbumCard extends StatelessWidget {
       songCount,
     ].join('，');
 
+    final radius = context.musicFlowRadii.surface;
+    final colors = context.musicFlowColors;
+    final motion = context.musicFlowMotion;
     return SizedBox(
       width: width,
       height: height,
-      child: MusicFlowPressable(
-        semanticLabel: semanticLabel,
-        onPressed: onPressed,
-        onLongPress: onLongPress,
-        minimumSize: Size(width, height),
-        borderRadius: context.musicFlowRadii.surface,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: context.musicFlowColors.surface,
-            borderRadius: context.musicFlowRadii.surface,
-            border: Border.all(color: context.musicFlowColors.divider),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(context.musicFlowSpacing.sm),
-            child: Row(
-              children: <Widget>[
-                ClipRRect(
-                  borderRadius: context.musicFlowRadii.surface,
-                  child: CoverArtImage(
-                    coverArtId: album.coverArt,
-                    size: artworkSize,
-                    requestSize: 320,
-                    fit: BoxFit.cover,
-                    semanticLabel: loc.discover_cover_semantics(album.name),
-                  ),
-                ),
-                SizedBox(width: context.musicFlowSpacing.sm),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Icon(
-                            AppIcons.history,
-                            size: 16,
-                            color: context.musicFlowColors.accent,
+      child: Align(
+        alignment: Alignment.center,
+        child: MusicFlowHoverFloat(
+          borderRadius: radius,
+          baseColor: colors.surface,
+          hoverColor: colors.raised,
+          baseShadows: musicFlowCardRestShadows(context),
+          border: Border.all(color: colors.divider),
+          builder: (context, hovered) => MusicFlowPressable(
+            semanticLabel: semanticLabel,
+            onPressed: onPressed,
+            onLongPress: onLongPress,
+            minimumSize: Size(width, height),
+            borderRadius: radius,
+            child: ClipRRect(
+              borderRadius: radius,
+              child: Padding(
+                padding: EdgeInsets.all(context.musicFlowSpacing.sm),
+                child: Row(
+                  children: <Widget>[
+                    ClipRRect(
+                      borderRadius: context.musicFlowRadii.surface,
+                      child: MusicFlowHoverScale(
+                        hovered: hovered,
+                        scale: 1.05,
+                        child: CoverArtImage(
+                          coverArtId: album.coverArt,
+                          size: artworkSize,
+                          requestSize: 320,
+                          fit: BoxFit.cover,
+                          semanticLabel: loc.discover_cover_semantics(
+                            album.name,
                           ),
-                          SizedBox(width: context.musicFlowSpacing.xxs),
-                          Expanded(
-                            child: Text(
-                              loc.discover_recently_played,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.musicFlowTypography.label.copyWith(
-                                color: context.musicFlowColors.accent,
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: context.musicFlowSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Icon(
+                                AppIcons.history,
+                                size: 16,
+                                color: colors.accent,
                               ),
+                              SizedBox(width: context.musicFlowSpacing.xxs),
+                              Expanded(
+                                child: Text(
+                                  loc.discover_recently_played,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.musicFlowTypography.label
+                                      .copyWith(color: colors.accent),
+                                ),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: context.musicFlowSpacing.xs),
+                          AnimatedDefaultTextStyle(
+                            duration: motion.resolve(
+                              context,
+                              kMusicFlowHoverTitleDuration,
                             ),
+                            curve: motion.easeOut,
+                            style: context.musicFlowTypography.title.copyWith(
+                              color: hovered ? colors.accent : colors.ink,
+                            ),
+                            child: Text(
+                              album.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          SizedBox(height: context.musicFlowSpacing.xxs),
+                          Text(
+                            metadata,
+                            maxLines: scale > 1.3 ? 2 : 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.musicFlowTypography.metadata
+                                .copyWith(color: colors.muted),
                           ),
                         ],
                       ),
-                      SizedBox(height: context.musicFlowSpacing.xs),
-                      Text(
-                        album.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.musicFlowTypography.title,
-                      ),
-                      SizedBox(height: context.musicFlowSpacing.xxs),
-                      Text(
-                        metadata,
-                        maxLines: scale > 1.3 ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.musicFlowTypography.metadata.copyWith(
-                          color: context.musicFlowColors.muted,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -276,6 +299,7 @@ class DiscoverAlbumRail extends StatelessWidget {
           key: const Key('discover-newest-rail'),
           height: tileHeight,
           child: ListView.separated(
+            clipBehavior: Clip.none,
             scrollDirection: Axis.horizontal,
             // 严格视口渲染：只为视口内的封面构建/加载，不为视口外预热。
             cacheExtent: 0,
@@ -356,6 +380,7 @@ class DiscoverFrequentAlbumShelf extends StatelessWidget {
           key: const Key('discover-frequent-shelf'),
           height: itemHeight * 2 + context.musicFlowSpacing.sm,
           child: ListView.separated(
+            clipBehavior: Clip.none,
             scrollDirection: Axis.horizontal,
             // 严格视口渲染：只为视口内的封面构建/加载，不为视口外预热。
             cacheExtent: 0,
@@ -488,6 +513,7 @@ class DiscoverRecentAlbumLoading extends StatelessWidget {
         return SizedBox(
           height: cardHeight,
           child: ListView.separated(
+            clipBehavior: Clip.none,
             scrollDirection: Axis.horizontal,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: count,
@@ -570,6 +596,7 @@ class DiscoverAlbumLoading extends StatelessWidget {
         return SizedBox(
           height: height,
           child: ListView.separated(
+            clipBehavior: Clip.none,
             scrollDirection: Axis.horizontal,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: count,
@@ -638,6 +665,7 @@ class DiscoverFrequentAlbumLoading extends StatelessWidget {
         return SizedBox(
           height: itemHeight * 2 + context.musicFlowSpacing.sm,
           child: ListView.separated(
+            clipBehavior: Clip.none,
             scrollDirection: Axis.horizontal,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: groupCount,

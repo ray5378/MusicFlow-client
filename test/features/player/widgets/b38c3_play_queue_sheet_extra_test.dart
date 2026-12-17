@@ -114,8 +114,11 @@ class _StubDlnaCast extends DlnaCastNotifier {
 
 Song _song(String id, String title) => Song(id: id, title: title, artist: '歌手');
 
-Map<String, dynamic> _castItem(String id, String title) =>
-    <String, dynamic>{'songId': id, 'title': title, 'artist': '歌手'};
+Map<String, dynamic> _castItem(String id, String title) => <String, dynamic>{
+  'songId': id,
+  'title': title,
+  'artist': '歌手',
+};
 
 Future<void> settle(WidgetTester tester, {int frames = 12}) async {
   for (var i = 0; i < frames; i++) {
@@ -146,7 +149,8 @@ class _Harness {
     addTearDown(tester.view.resetPhysicalSize);
     return ProviderScope(
       overrides: <Override>[
-        playerProvider.overrideWith(() => TestPlayerNotifier(playerState ?? PlayerState()),
+        playerProvider.overrideWith(
+          () => TestPlayerNotifier(playerState ?? PlayerState()),
         ),
         castPeerControllerProvider.overrideWith(() {
           cast = _StubCastPeer(castState ?? const CastPeerState());
@@ -172,8 +176,7 @@ class _Harness {
 }
 
 void main() {
-  testWidgets('投屏队列：拖拽排序触发 proxyDecorator（758）+ 行移除（170/171）',
-      (tester) async {
+  testWidgets('投屏队列：拖拽排序触发 proxyDecorator（758）+ 行移除（170/171）', (tester) async {
     final h = _Harness(
       castState: CastPeerState(
         activePeer: kCastPeer,
@@ -194,18 +197,20 @@ void main() {
 
     // 长按拖拽第一行 → ReorderableDelayedDragStartListener 起拖，
     // proxyDecorator（758）构造透明 Material。
-    final gesture =
-        await tester.startGesture(tester.getCenter(rows.at(0)));
+    final gesture = await tester.startGesture(tester.getCenter(rows.at(0)));
     await tester.pump(const Duration(milliseconds: 700));
     for (var i = 0; i < 8; i++) {
       await gesture.moveBy(const Offset(0, 30));
       await tester.pump(const Duration(milliseconds: 30));
     }
     await gesture.up();
-    await tester.pumpAndSettle();
-    expect(h.cast.calls.where((c) => c.startsWith('reorderQueue')).isNotEmpty,
-        isTrue,
-        reason: '拖拽落位应经 onReorder 路由到 castPeer.reorderQueue');
+    // 当前行含 MF 跳动条无限动画，改用有界推帧避免 pumpAndSettle 超时。
+    await settle(tester);
+    expect(
+      h.cast.calls.where((c) => c.startsWith('reorderQueue')).isNotEmpty,
+      isTrue,
+      reason: '拖拽落位应经 onReorder 路由到 castPeer.reorderQueue',
+    );
 
     // 行「更多」回调 → 投屏队列 onRemove 闭包（170/171）。
     h.cast.calls.clear();
@@ -237,8 +242,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('本机队列：onClose==null 关闭走 maybePop（395）+ 行更多回调（960/961）',
-      (tester) async {
+  testWidgets('本机队列：onClose==null 关闭走 maybePop（395）+ 行更多回调（960/961）', (
+    tester,
+  ) async {
     final opened = <String>[];
     final h = _Harness(
       child: PlayQueueSheetView(
