@@ -168,6 +168,9 @@ class SearchRepository {
       duration: s.duration,
       suffix: s.suffix.isNotEmpty ? s.suffix : 'mp3',
       coverArt: s.cover.isNotEmpty ? s.cover : null,
+      // 未入库远程行的来源信息:供「歌曲信息」弹窗显示「来源 = 平台（插件）」
+      sourcePlatform: s.source.isNotEmpty ? s.source : null,
+      sourcePluginId: s.providerId.isNotEmpty ? s.providerId : null,
       isPreview: true,
       previewStreamUrl: streamUrl,
       previewCoverUrl: s.cover.isNotEmpty ? s.cover : null,

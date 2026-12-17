@@ -2829,6 +2829,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get song_info_field_track => 'Track';
 
   @override
+  String get song_info_field_comment => 'Comment';
+
+  @override
+  String get song_info_lyrics => 'Lyrics';
+
+  @override
+  String get song_info_lyrics_present => 'Yes';
+
+  @override
+  String get song_info_lyrics_none => 'None';
+
+  @override
+  String get song_info_lyrics_remote => '— (not in library, no lyrics info)';
+
+  @override
   String get song_info_saved_path => 'Saved path';
 
   @override

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
+import 'package:musicflow_client/core/utils/song_source_label.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/providers/ui/palette_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
@@ -30,6 +31,14 @@ class SongInfoPage extends ConsumerWidget {
 
     final artist = song.artist?.trim() ?? '';
     final album = song.album?.trim() ?? '';
+    final isWeb = isPlatformSong(song);
+    final isRemote = isRemoteSearchSong(song);
+    final isSourceRow = isWeb || isRemote;
+    final lyricsValue = isRemote
+        ? loc.song_info_lyrics_remote
+        : (song.hasLyrics == true
+            ? loc.song_info_lyrics_present
+            : loc.song_info_lyrics_none);
 
     return SingleChildScrollView(
       key: const ValueKey<String>('full_player_song_info_page'),
@@ -77,7 +86,22 @@ class SongInfoPage extends ConsumerWidget {
                 song.duration == null ? null : song.durationString,
               ),
               _buildRow(loc.song_info_genre, _nonEmpty(song.genre)),
-              _buildRow(loc.song_info_disc, _optionalInt(song.discNumber)),
+              _buildRow(loc.song_info_disc, _positiveInt(song.discNumber)),
+              _buildRow(
+                loc.song_info_field_year,
+                _positiveInt(song.year),
+              ),
+              _buildRow(
+                loc.song_info_field_album_artist,
+                _nonEmpty(song.albumArtist),
+              ),
+              _buildRow(loc.song_info_field_composer, _nonEmpty(song.composer)),
+              _buildRow(loc.song_info_field_track, _positiveInt(song.track)),
+              _buildRow(
+                loc.song_info_field_comment,
+                _nonEmpty(song.comment),
+              ),
+              _buildRow(loc.song_info_lyrics, lyricsValue),
             ],
           ),
           SizedBox(height: spacing.lg),
@@ -98,7 +122,14 @@ class SongInfoPage extends ConsumerWidget {
             title: loc.song_info_file_title,
             rows: <Widget?>[
               _buildRow(loc.song_info_file_size, _fileSizeLabel(song.size)),
-              _buildRow(loc.song_info_path, _nonEmpty(song.path)),
+              _buildRow(
+                isSourceRow ? loc.song_info_source : loc.song_info_path,
+                isRemote
+                    ? remoteSongSourceValue(song, loc)
+                    : isWeb
+                        ? platformSongSourceValue(song, loc)
+                        : savedPathValue(song),
+              ),
             ],
           ),
           SizedBox(height: spacing.lg),
@@ -129,7 +160,8 @@ class SongInfoPage extends ConsumerWidget {
     return trimmed.isEmpty ? null : trimmed;
   }
 
-  String? _optionalInt(int? value) => value == null ? null : '$value';
+  String? _positiveInt(int? value) =>
+      value == null || value <= 0 ? null : '$value';
 
   String? _fileTypeLabel(Song song) {
     final suffix = song.suffix?.trim();

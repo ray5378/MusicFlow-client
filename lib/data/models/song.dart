@@ -49,6 +49,8 @@ class Song {
   final String? rowType; // "local" | "webdav" | "web"
   final String? albumArtist; // 服务端 displayAlbumArtist
   final String? composer; // 服务端 displayComposer
+  final String? comment; // 备注(文件 COMM/COMMENT 标签)
+  final bool? hasLyrics; // 是否有歌词(库内只标注存在性)
   final bool? isVideo;
   final int? playCount;
   final DateTime? created;
@@ -101,6 +103,8 @@ class Song {
     this.rowType,
     this.albumArtist,
     this.composer,
+    this.comment,
+    this.hasLyrics,
     this.isVideo,
     this.playCount,
     this.created,
@@ -174,6 +178,8 @@ class Song {
     String? rowType,
     String? albumArtist,
     String? composer,
+    String? comment,
+    bool? hasLyrics,
     bool? isVideo,
     int? playCount,
     DateTime? created,
@@ -221,6 +227,8 @@ class Song {
       rowType: rowType ?? this.rowType,
       albumArtist: albumArtist ?? this.albumArtist,
       composer: composer ?? this.composer,
+      comment: comment ?? this.comment,
+      hasLyrics: hasLyrics ?? this.hasLyrics,
       isVideo: isVideo ?? this.isVideo,
       playCount: playCount ?? this.playCount,
       created: created ?? this.created,
@@ -276,6 +284,8 @@ class Song {
       // 服务端 DTO 用 displayAlbumArtist / displayComposer
       albumArtist: _toStr(json['displayAlbumArtist']),
       composer: _toStr(json['displayComposer']),
+      comment: _toStr(json['comment']),
+      hasLyrics: _toBool(json['hasLyrics']),
       isVideo: _toBool(json['isVideo']),
       playCount: _toInt(json['playCount']),
       created: json['created'] is String
@@ -337,6 +347,8 @@ class Song {
       // 与 fromJson 读键保持一致,保证本地缓存往返无损
       'displayAlbumArtist': albumArtist,
       'displayComposer': composer,
+      'comment': comment,
+      'hasLyrics': hasLyrics,
       'isVideo': isVideo,
       'playCount': playCount,
       'created': created?.toIso8601String(),

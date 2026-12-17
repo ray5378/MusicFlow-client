@@ -50,6 +50,30 @@ String stripWebdavPrefix(String path) {
 /// 是否为平台(web)歌曲：与主项目判定一致（[Song.isWeb] 或 [Song.rowType] == 'web'）。
 bool isPlatformSong(Song song) => song.isWeb == true || song.rowType == 'web';
 
+/// 是否为「未入库的远程搜索结果」：id 形如 `remote:<plugin>:<platform>:<id>`，
+/// 或试听流指向 `/rest/stream-remote`。这类行没有库内 path/歌词，来源按平台展示。
+bool isRemoteSearchSong(Song song) {
+  if (song.id.startsWith('remote:')) return true;
+  final url = song.previewStreamUrl ?? '';
+  return song.isPreview && url.contains('/rest/stream-remote');
+}
+
+/// 「来源」行的值（未入库远程行）：与平台歌同样展示「平台中文名（插件名）」。
+/// 来源缺失时回退解析 id 前缀 `remote:<plugin>:<platform>:` 与 [Song.previewSource]。
+String remoteSongSourceValue(Song song, AppLocalizations loc) {
+  var platform = (song.sourcePlatform ?? '').trim();
+  var plugin = (song.sourcePluginId ?? '').trim();
+  final match = RegExp(r'^remote:([^:]*):([^:]*):').firstMatch(song.id);
+  if (match != null) {
+    if (plugin.isEmpty) plugin = match.group(1) ?? '';
+    if (platform.isEmpty) platform = match.group(2) ?? '';
+  }
+  if (platform.isEmpty) platform = (song.previewSource ?? '').trim();
+  final name = platformDisplayName(platform, loc);
+  if (name.isNotEmpty && plugin.isNotEmpty) return '$name（$plugin）';
+  return plugin.isNotEmpty ? plugin : name;
+}
+
 /// 「来源」行的值（平台歌）：「平台中文名（插件名）」。
 /// 只有一侧有值时只显示那一侧；两侧都空返回空串（调用方据此隐藏整行）。
 String platformSongSourceValue(Song song, AppLocalizations loc) {

@@ -2823,6 +2823,26 @@
   "@song_info_field_track": {
     "description": "Song info dialog: track field label"
   },
+  "song_info_field_comment": "Comment",
+  "@song_info_field_comment": {
+    "description": "Song info dialog: comment field label"
+  },
+  "song_info_lyrics": "Lyrics",
+  "@song_info_lyrics": {
+    "description": "Song info dialog: lyrics status row label"
+  },
+  "song_info_lyrics_present": "Yes",
+  "@song_info_lyrics_present": {
+    "description": "Song info dialog: lyrics status (present)"
+  },
+  "song_info_lyrics_none": "None",
+  "@song_info_lyrics_none": {
+    "description": "Song info dialog: lyrics status (none)"
+  },
+  "song_info_lyrics_remote": "— (not in library, no lyrics info)",
+  "@song_info_lyrics_remote": {
+    "description": "Song info dialog: lyrics status for un-imported remote songs"
+  },
   "song_info_saved_path": "Saved path",
   "@song_info_saved_path": {
     "description": "Song info dialog: saved-path row label for local/WebDAV songs"

@@ -8,13 +8,13 @@ import 'package:musicflow_client/widgets/windows_title_bar.dart' show isWindowsD
 
 /// 打开「歌曲信息」弹窗。
 ///
-/// 字段与主项目「歌曲信息」弹窗的基础字段一致（标题 / 歌手 / 专辑 / 时长 /
-/// 码率·格式 / 年份 / 专辑艺人 / 作曲 / 风格 / 音轨），最后一行是「保存路径 / 来源」：
-/// 平台(web)歌曲显示「平台中文名（插件名）」，本地 / WebDAV 显示剥掉 `w:<源id>:`
-/// 前缀的真实路径。
+/// 字段与主项目 Web「歌曲信息」弹窗对齐（标题 / 歌手 / 专辑 / 时长 /
+/// 码率·格式 / 年份 / 专辑艺人 / 作曲 / 风格 / 音轨 / 碟号 / 备注 / 歌词 /
+/// 文件大小），最后一行是「保存路径 / 来源」：
+/// 平台(web)与未入库远程搜索歌曲显示「来源」=「平台中文名（插件名）」，
+/// 本地 / WebDAV 显示剥掉 `w:<源id>:` 前缀的真实路径。
 ///
-/// 刻意**不含**原始标签折叠块、**不含**歌词概况、**不调用**详情接口 —— 仅用传入的
-/// [song] 渲染。空值整行不显示。
+/// 仅用传入的 [song] 渲染（空值整行不显示）；不调用详情接口。
 ///
 /// 平台样式沿用仓库惯例：桌面端（Windows）用「窗户」样式对话框，其余用底部抽屉。
 Future<void> showSongInfoDialog({
@@ -54,6 +54,8 @@ class _SongInfoContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final isWeb = isPlatformSong(song);
+    final isRemote = isRemoteSearchSong(song);
+    final isSourceRow = isWeb || isRemote;
 
     final rows = <Widget?>[
       _InfoRow(label: loc.song_info_field_title, value: song.title),
@@ -67,21 +69,40 @@ class _SongInfoContent extends StatelessWidget {
       _InfoRow(label: loc.song_info_bit_rate, value: _bitRateAndFormat(song)),
       _InfoRow(
         label: loc.song_info_field_year,
-        value: song.year == null ? null : '${song.year}',
+        value: (song.year ?? 0) > 0 ? '${song.year}' : null,
       ),
       _InfoRow(label: loc.song_info_field_album_artist, value: song.albumArtist),
       _InfoRow(label: loc.song_info_field_composer, value: song.composer),
       _InfoRow(label: loc.song_info_field_genre, value: song.genre),
       _InfoRow(
         label: loc.song_info_field_track,
-        value: song.track == null ? null : '${song.track}',
+        value: (song.track ?? 0) > 0 ? '${song.track}' : null,
+      ),
+      _InfoRow(
+        label: loc.song_info_disc,
+        value: (song.discNumber ?? 0) > 0 ? '${song.discNumber}' : null,
+      ),
+      _InfoRow(label: loc.song_info_field_comment, value: song.comment),
+      _InfoRow(
+        label: loc.song_info_lyrics,
+        value: isRemote
+            ? loc.song_info_lyrics_remote
+            : (song.hasLyrics == true
+                ? loc.song_info_lyrics_present
+                : loc.song_info_lyrics_none),
+      ),
+      _InfoRow(
+        label: loc.song_info_file_size,
+        value: _fileSize(song.size),
       ),
       // 最后一行：保存路径 / 来源（标签随类型动态变化）。
       _InfoRow(
-        label: isWeb ? loc.song_info_source : loc.song_info_saved_path,
-        value: isWeb
-            ? platformSongSourceValue(song, loc)
-            : savedPathValue(song),
+        label: isSourceRow ? loc.song_info_source : loc.song_info_saved_path,
+        value: isRemote
+            ? remoteSongSourceValue(song, loc)
+            : isWeb
+                ? platformSongSourceValue(song, loc)
+                : savedPathValue(song),
       ),
     ];
 
@@ -102,6 +123,16 @@ class _SongInfoContent extends StatelessWidget {
     if (!hasRate && format.isEmpty) return null;
     if (!hasRate) return format;
     return format.isEmpty ? '$rate kbps' : '$rate kbps · $format';
+  }
+
+  /// 文件大小格式化：B / KB / MB（≤0 视为未知，整行隐藏）。
+  String? _fileSize(int? bytes) {
+    if (bytes == null || bytes <= 0) return null;
+    if (bytes >= 1024 * 1024) {
+      return '${(bytes / 1024 / 1024).toStringAsFixed(2)} MB';
+    }
+    if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '$bytes B';
   }
 }
 

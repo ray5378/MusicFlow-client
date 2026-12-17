@@ -2683,6 +2683,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get song_info_field_track => '音轨';
 
   @override
+  String get song_info_field_comment => '备注';
+
+  @override
+  String get song_info_lyrics => '歌词';
+
+  @override
+  String get song_info_lyrics_present => '有';
+
+  @override
+  String get song_info_lyrics_none => '无';
+
+  @override
+  String get song_info_lyrics_remote => '—（未入库，暂无歌词信息）';
+
+  @override
   String get song_info_saved_path => '保存路径';
 
   @override

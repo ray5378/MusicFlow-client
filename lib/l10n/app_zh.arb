@@ -2823,6 +2823,26 @@
   "@song_info_field_track": {
     "description": "歌曲信息弹窗:音轨字段标签"
   },
+  "song_info_field_comment": "备注",
+  "@song_info_field_comment": {
+    "description": "歌曲信息弹窗:备注字段标签"
+  },
+  "song_info_lyrics": "歌词",
+  "@song_info_lyrics": {
+    "description": "歌曲信息弹窗:歌词状态行标签"
+  },
+  "song_info_lyrics_present": "有",
+  "@song_info_lyrics_present": {
+    "description": "歌曲信息弹窗:歌词状态(有)"
+  },
+  "song_info_lyrics_none": "无",
+  "@song_info_lyrics_none": {
+    "description": "歌曲信息弹窗:歌词状态(无)"
+  },
+  "song_info_lyrics_remote": "—（未入库，暂无歌词信息）",
+  "@song_info_lyrics_remote": {
+    "description": "歌曲信息弹窗:未入库远程歌曲的歌词状态"
+  },
   "song_info_saved_path": "保存路径",
   "@song_info_saved_path": {
     "description": "歌曲信息弹窗:本地/WebDAV 歌曲的保存路径行标签"

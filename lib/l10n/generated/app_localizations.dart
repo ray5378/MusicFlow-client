@@ -4888,6 +4888,36 @@ abstract class AppLocalizations {
   /// **'音轨'**
   String get song_info_field_track;
 
+  /// 歌曲信息弹窗:备注字段标签
+  ///
+  /// In zh, this message translates to:
+  /// **'备注'**
+  String get song_info_field_comment;
+
+  /// 歌曲信息弹窗:歌词状态行标签
+  ///
+  /// In zh, this message translates to:
+  /// **'歌词'**
+  String get song_info_lyrics;
+
+  /// 歌曲信息弹窗:歌词状态(有)
+  ///
+  /// In zh, this message translates to:
+  /// **'有'**
+  String get song_info_lyrics_present;
+
+  /// 歌曲信息弹窗:歌词状态(无)
+  ///
+  /// In zh, this message translates to:
+  /// **'无'**
+  String get song_info_lyrics_none;
+
+  /// 歌曲信息弹窗:未入库远程歌曲的歌词状态
+  ///
+  /// In zh, this message translates to:
+  /// **'—（未入库，暂无歌词信息）'**
+  String get song_info_lyrics_remote;
+
   /// 歌曲信息弹窗:本地/WebDAV 歌曲的保存路径行标签
   ///
   /// In zh, this message translates to:
