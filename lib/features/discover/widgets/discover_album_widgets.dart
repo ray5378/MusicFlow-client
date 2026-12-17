@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/data/models/album.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
-import 'package:musicflow_client/widgets/now_playing_ring.dart';
 import 'package:musicflow_client/features/library/widgets/library_collection_components.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 
@@ -13,16 +12,12 @@ class DiscoverAlbumTile extends StatelessWidget {
     required this.onPressed,
     required this.width,
     this.onLongPress,
-    this.isNowPlaying = false,
   });
 
   final Album album;
   final VoidCallback onPressed;
   final double width;
   final VoidCallback? onLongPress;
-
-  /// 该专辑是否正在播放：封面外沿显示流动光圈（辉光呼吸 + 旋转流光）。
-  final bool isNowPlaying;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +27,6 @@ class DiscoverAlbumTile extends StatelessWidget {
         album: album,
         onPressed: onPressed,
         onLongPress: onLongPress,
-        isNowPlaying: isNowPlaying,
       ),
     );
   }
@@ -129,7 +123,6 @@ class DiscoverRecentAlbumCard extends StatelessWidget {
     required this.height,
     required this.onPressed,
     this.onLongPress,
-    this.isNowPlaying = false,
   });
 
   final Album album;
@@ -137,9 +130,6 @@ class DiscoverRecentAlbumCard extends StatelessWidget {
   final double height;
   final VoidCallback onPressed;
   final VoidCallback? onLongPress;
-
-  /// 该专辑是否正在播放：封面外沿显示流动光圈（辉光呼吸 + 旋转流光）。
-  final bool isNowPlaying;
 
   @override
   Widget build(BuildContext context) {
@@ -177,33 +167,15 @@ class DiscoverRecentAlbumCard extends StatelessWidget {
             padding: EdgeInsets.all(context.musicFlowSpacing.sm),
             child: Row(
               children: <Widget>[
-                // Clip.none：光圈外沿与辉光溢出封面，不能被 Stack 裁切。
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: <Widget>[
-                    ClipRRect(
-                      borderRadius: context.musicFlowRadii.surface,
-                      child: CoverArtImage(
-                        coverArtId: album.coverArt,
-                        size: artworkSize,
-                        requestSize: 320,
-                        fit: BoxFit.cover,
-                        semanticLabel: loc.discover_cover_semantics(album.name),
-                      ),
-                    ),
-                    // 正在播放：封面外沿流动光圈（辉光呼吸 + 旋转流光），
-                    // 与歌单卡片/歌曲行/队列共用 NowPlayingRingOverlay 挂载。
-                    if (isNowPlaying)
-                      Positioned.fill(
-                        child: Center(
-                          child: NowPlayingRingOverlay(
-                            size: artworkSize,
-                            borderRadius:
-                                context.musicFlowRadii.surface.topLeft.x,
-                          ),
-                        ),
-                      ),
-                  ],
+                ClipRRect(
+                  borderRadius: context.musicFlowRadii.surface,
+                  child: CoverArtImage(
+                    coverArtId: album.coverArt,
+                    size: artworkSize,
+                    requestSize: 320,
+                    fit: BoxFit.cover,
+                    semanticLabel: loc.discover_cover_semantics(album.name),
+                  ),
                 ),
                 SizedBox(width: context.musicFlowSpacing.sm),
                 Expanded(

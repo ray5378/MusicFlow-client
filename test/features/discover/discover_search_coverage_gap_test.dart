@@ -13,12 +13,8 @@ import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 
 late AppLocalizations loc;
 
-Album _album(String id, String name) => Album(
-      id: id,
-      name: name,
-      songCount: 3,
-      duration: 180,
-    );
+Album _album(String id, String name) =>
+    Album(id: id, name: name, songCount: 3, duration: 180);
 
 Future<void> _pump(
   WidgetTester tester,
@@ -50,8 +46,10 @@ Future<void> _pump(
 }
 
 Finder _pressableIn(Finder root) {
-  final target =
-      find.descendant(of: root, matching: find.byType(MusicFlowPressable));
+  final target = find.descendant(
+    of: root,
+    matching: find.byType(MusicFlowPressable),
+  );
   expect(target, findsOneWidget);
   return target;
 }
@@ -66,10 +64,7 @@ void main() {
       SearchScope? last;
       await _pump(
         tester,
-        SearchScopeTabs(
-          value: SearchScope.song,
-          onChanged: (s) => last = s,
-        ),
+        SearchScopeTabs(value: SearchScope.song, onChanged: (s) => last = s),
       );
       expect(
         find.byType(MusicFlowPressable),
@@ -83,10 +78,7 @@ void main() {
       SearchScope? last;
       await _pump(
         tester,
-        SearchScopeTabs(
-          value: SearchScope.all,
-          onChanged: (s) => last = s,
-        ),
+        SearchScopeTabs(value: SearchScope.all, onChanged: (s) => last = s),
       );
       await tester.tap(find.text(loc.widgets_albums));
       await tester.pump();
@@ -104,10 +96,7 @@ void main() {
       SearchScope? last;
       await _pump(
         tester,
-        SearchScopePanel(
-          value: SearchScope.all,
-          onChanged: (s) => last = s,
-        ),
+        SearchScopePanel(value: SearchScope.all, onChanged: (s) => last = s),
       );
       expect(find.text(loc.search_scope_title), findsOneWidget);
       // 面板行用 RichText 渲染,按 MusicFlowPressable 顺序点击(枚举序 all→playlist…)
@@ -142,14 +131,13 @@ void main() {
       expect(longPressed, 1);
     });
 
-    testWidgets('DiscoverAlbumTile 宽度生效且 nowPlaying 态可渲染', (tester) async {
+    testWidgets('DiscoverAlbumTile 宽度生效，不再叠加播放中标记', (tester) async {
       await _pump(
         tester,
         DiscoverAlbumTile(
           album: _album('1', 'A'),
           onPressed: () {},
           width: 137,
-          isNowPlaying: true,
         ),
         size: const Size(300, 600),
       );
@@ -169,7 +157,10 @@ void main() {
       // 正常字号:横向卡片轨道
       expect(find.byType(DiscoverRecentAlbumCard), findsNWidgets(2));
       expect(find.byType(MusicFlowAlbumRow), findsNothing);
-      expect(find.byKey(const Key('discover-recent-spotlight')), findsOneWidget);
+      expect(
+        find.byKey(const Key('discover-recent-spotlight')),
+        findsOneWidget,
+      );
       await tester.tap(find.byType(MusicFlowPressable).first);
       await tester.pump();
       expect(tapped, 1);
@@ -188,10 +179,15 @@ void main() {
       // 大字号:切到「spotlight 行列表」分支(D-007 修复后两条分支 key 各自独立)
       expect(find.byType(DiscoverRecentAlbumCard), findsNothing);
       expect(find.byType(MusicFlowAlbumRow), findsNWidgets(2));
-      expect(find.byKey(const Key('discover-recent-spotlight-spot')), findsOneWidget);
+      expect(
+        find.byKey(const Key('discover-recent-spotlight-spot')),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('DiscoverAlbumRail / DiscoverFrequentAlbumShelf 可渲染', (tester) async {
+    testWidgets('DiscoverAlbumRail / DiscoverFrequentAlbumShelf 可渲染', (
+      tester,
+    ) async {
       var count = 0;
       await _pump(
         tester,
@@ -218,9 +214,7 @@ void main() {
       musicFlowLastTapGlobalPosition = null;
       await _pump(
         tester,
-        MusicFlowTapAnchorScope(
-          child: const SizedBox(width: 80, height: 80),
-        ),
+        MusicFlowTapAnchorScope(child: const SizedBox(width: 80, height: 80)),
         size: const Size(200, 200),
       );
       await tester.tapAt(const Offset(30, 40));

@@ -18,12 +18,16 @@ import 'package:musicflow_client/features/player/widgets/song_options_sheet.dart
 import 'package:musicflow_client/features/library/widgets/album_options_sheet.dart';
 import 'package:musicflow_client/features/library/widgets/artist_options_sheet.dart';
 import 'package:musicflow_client/features/library/widgets/library_collection_components.dart';
+import 'package:musicflow_client/features/library/widgets/play_all_toggle.dart';
 import 'package:musicflow_client/features/library/widgets/playlist_options_sheet.dart';
 import 'package:musicflow_client/features/library/pages/album_detail_page.dart';
 import 'package:musicflow_client/features/library/pages/artist_detail_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_detail_page.dart';
 
 enum StarredTab { playlists, songs, albums, artists }
+
+/// 收藏歌曲页播放队列的来源标识（用于「播放全部」按钮切换暂停/继续）。
+const _starredSongsOriginId = 'collection:starred-songs';
 
 class StarredPage extends ConsumerWidget {
   const StarredPage({super.key, this.initialTab = StarredTab.playlists});
@@ -52,7 +56,9 @@ class StarredPage extends ConsumerWidget {
               value.artists.length +
               (playlistsAsync.valueOrNull?.length ?? 0);
     // 标题下方只显示收藏总数。
-    final subtitleText = total == null ? null : loc.library_starred_total('$total');
+    final subtitleText = total == null
+        ? null
+        : loc.library_starred_total('$total');
 
     return VisibleRemoteRetryScope(
       branchIndex: libraryBranchIndex,
@@ -136,7 +142,8 @@ class StarredPage extends ConsumerWidget {
                 key: const ValueKey<String>('starred-playlists-list-scroll'),
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.only(
-                  bottom: context.musicFlowSpacing.xxl +
+                  bottom:
+                      context.musicFlowSpacing.xxl +
                       context.musicFlowShellBottomObstruction,
                 ),
                 itemCount: playlists.length,
@@ -182,7 +189,10 @@ class StarredPage extends ConsumerWidget {
                 },
               );
 
-        return MusicFlowRefreshView(onRefresh: () => _refresh(ref), child: content);
+        return MusicFlowRefreshView(
+          onRefresh: () => _refresh(ref),
+          child: content,
+        );
       },
       loading: () => const MusicFlowAlbumGridSkeleton(count: 6),
       error: (error, stackTrace) => MusicFlowErrorState(
@@ -215,6 +225,12 @@ class StarredPage extends ConsumerWidget {
 
   Widget _buildSongsTab(BuildContext context, WidgetRef ref) {
     final loc = AppLocalizations.of(context);
+    final queueOrigin = ref.watch(queueOriginProvider);
+    final isNowPlaying =
+        queueOrigin?.matchesCollectionId(_starredSongsOriginId) ?? false;
+    final isPlaying = isNowPlaying
+        ? ref.watch(effectiveIsPlayingProvider)
+        : false;
     final starredAsync = ref.watch(starredProvider);
     return starredAsync.when(
       data: (starred) {
@@ -229,13 +245,30 @@ class StarredPage extends ConsumerWidget {
           );
         }
 
+        final playToggle = resolvePlayAllToggle(
+          loc: loc,
+          isNowPlaying: isNowPlaying,
+          isPlaying: isPlaying,
+          onPlay: () => playEffectiveQueue(
+            ref,
+            songs,
+            origin: const QueueOrigin(
+              QueueOriginKind.other,
+              _starredSongsOriginId,
+            ),
+          ),
+          onTogglePlayback: () => toggleEffectivePlayback(ref),
+        );
+
         return MusicFlowRefreshView(
           onRefresh: () => _refresh(ref),
           child: ListView.builder(
             key: const ValueKey<String>('starred-songs-scroll'),
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.only(
-              bottom: context.musicFlowSpacing.xxl + context.musicFlowShellBottomObstruction,
+              bottom:
+                  context.musicFlowSpacing.xxl +
+                  context.musicFlowShellBottomObstruction,
             ),
             itemCount: songs.length + 1,
             itemBuilder: (context, listIndex) {
@@ -258,9 +291,9 @@ class StarredPage extends ConsumerWidget {
                         style: context.musicFlowTypography.headline,
                       ),
                       MusicFlowButton.ghost(
-                        label: loc.library_play_all,
-                        leadingIcon: AppIcons.play,
-                        onPressed: () => playEffectiveQueue(ref, songs),
+                        label: playToggle.label,
+                        leadingIcon: playToggle.icon,
+                        onPressed: playToggle.onPressed,
                       ),
                     ],
                   ),
@@ -286,6 +319,10 @@ class StarredPage extends ConsumerWidget {
                   ref,
                   songs,
                   startIndex: index,
+                  origin: const QueueOrigin(
+                    QueueOriginKind.other,
+                    _starredSongsOriginId,
+                  ),
                 ),
                 onLongPress: () =>
                     showSongOptionsSheet(context: context, song: song),
@@ -306,8 +343,6 @@ class StarredPage extends ConsumerWidget {
 
   Widget _buildAlbumsTab(BuildContext context, WidgetRef ref) {
     final loc = AppLocalizations.of(context);
-    // 当前播放来源：识别正在播放的专辑（封面叠加跳动竖条）。
-    final queueOrigin = ref.watch(queueOriginProvider);
     final starredAsync = ref.watch(starredProvider);
     return starredAsync.when(
       data: (starred) {
@@ -330,7 +365,8 @@ class StarredPage extends ConsumerWidget {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.only(
                   bottom:
-                      context.musicFlowSpacing.xxl + context.musicFlowShellBottomObstruction,
+                      context.musicFlowSpacing.xxl +
+                      context.musicFlowShellBottomObstruction,
                 ),
                 itemCount: albums.length,
                 itemBuilder: (context, index) {
@@ -353,7 +389,8 @@ class StarredPage extends ConsumerWidget {
                   context.musicFlowPageHorizontalPadding,
                   context.musicFlowSpacing.md,
                   context.musicFlowPageHorizontalPadding,
-                  context.musicFlowSpacing.xxl + context.musicFlowShellBottomObstruction,
+                  context.musicFlowSpacing.xxl +
+                      context.musicFlowShellBottomObstruction,
                 ),
                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 200,
@@ -366,8 +403,6 @@ class StarredPage extends ConsumerWidget {
                   final album = albums[index];
                   return MusicFlowAlbumTile(
                     album: album,
-                    isNowPlaying: queueOrigin?.matchesAlbum(album.id) ??
-                        false,
                     onPressed: () => _openAlbum(context, album.id),
                     onLongPress: () => showAlbumOptionsSheet(
                       context: context,
@@ -415,7 +450,9 @@ class StarredPage extends ConsumerWidget {
             key: const ValueKey<String>('starred-artists-scroll'),
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.only(
-              bottom: context.musicFlowSpacing.xxl + context.musicFlowShellBottomObstruction,
+              bottom:
+                  context.musicFlowSpacing.xxl +
+                  context.musicFlowShellBottomObstruction,
             ),
             itemCount: artists.length,
             itemBuilder: (context, index) {
@@ -567,7 +604,9 @@ class _StarredTabStripState extends State<_StarredTabStrip> {
                   child: Ink(
                     decoration: BoxDecoration(
                       color: widget.controller.index == index
-                          ? context.musicFlowColors.accent.withValues(alpha: 0.14)
+                          ? context.musicFlowColors.accent.withValues(
+                              alpha: 0.14,
+                            )
                           : Colors.transparent,
                       borderRadius: context.musicFlowRadii.control,
                     ),
@@ -613,7 +652,9 @@ class _StarredPlaylistTile extends StatelessWidget {
     final loc = AppLocalizations.of(context);
     return MusicFlowPressable(
       semanticLabel: loc.library_starred_playlist_favorited_semantics(
-          playlist.name, '${playlist.songCount}'),
+        playlist.name,
+        '${playlist.songCount}',
+      ),
       onPressed: onPressed,
       onLongPress: onLongPress,
       minimumSize: const Size(96, 96),
@@ -631,13 +672,17 @@ class _StarredPlaylistTile extends StatelessWidget {
                 children: <Widget>[
                   ClipRRect(
                     borderRadius: context.musicFlowRadii.control,
-                    child: playlist.coverArt != null &&
+                    child:
+                        playlist.coverArt != null &&
                             playlist.coverArt!.isNotEmpty
                         ? CoverArtImage(
                             coverArtId: playlist.coverArt,
                             requestSize: 420,
                             fit: BoxFit.cover,
-                            semanticLabel: loc.library_starred_playlist_cover_semantics(playlist.name),
+                            semanticLabel: loc
+                                .library_starred_playlist_cover_semantics(
+                                  playlist.name,
+                                ),
                           )
                         : Container(
                             color: context.musicFlowColors.surface,
@@ -683,7 +728,10 @@ class _StarredPlaylistTile extends StatelessWidget {
             ),
             SizedBox(height: context.musicFlowSpacing.xxs),
             Text(
-              loc.library_starred_playlist_meta('${playlist.songCount}', playlist.durationString),
+              loc.library_starred_playlist_meta(
+                '${playlist.songCount}',
+                playlist.durationString,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: context.musicFlowTypography.metadata.copyWith(

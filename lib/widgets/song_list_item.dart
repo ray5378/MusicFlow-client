@@ -6,7 +6,6 @@ import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/music_flow_artwork.dart';
 import 'package:musicflow_client/widgets/music_flow_metadata_line.dart';
-import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 enum MusicFlowSongRowVariant { albumTrack, standard, topRank }
 
@@ -287,43 +286,20 @@ class MusicFlowSongRow extends StatelessWidget {
     return switch (variant) {
       MusicFlowSongRowVariant.standard => SizedBox.square(
         dimension: coverSize,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: <Widget>[
-            Positioned.fill(
-              // deferCover:定位帧不构建封面(不发请求/不解码),仅渲染同色
-              // 占位;定位落地后由调用方解锁,再换回真封面。
-              child: deferCover
-                  ? DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: context.musicFlowColors.divider,
-                        borderRadius: context.musicFlowRadii.detail,
-                      ),
-                    )
-                  : MusicFlowArtwork(
-                      coverArtId: coverArtId ?? song.artworkReference,
-                      semanticLabel: loc.widgets_song_cover_semantics(
-                        song.title,
-                      ),
-                      size: coverSize,
-                      requestSize: 192,
-                      borderRadius: context.musicFlowRadii.detail,
-                    ),
-            ),
-            // 正在播放：封面外沿流动光圈（辉光呼吸 + 旋转流光）。
-            // 歌曲行与队列小封面（48px）同走此处；Stack 已 Clip.none，
-            // 光圈外沿与辉光溢出封面不被裁切。
-            if (isCurrent)
-              Positioned.fill(
-                child: Center(
-                  child: NowPlayingRingOverlay(
-                    size: coverSize,
-                    borderRadius: context.musicFlowRadii.detail.topLeft.x,
-                  ),
+        child: deferCover
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: context.musicFlowColors.divider,
+                  borderRadius: context.musicFlowRadii.detail,
                 ),
+              )
+            : MusicFlowArtwork(
+                coverArtId: coverArtId ?? song.artworkReference,
+                semanticLabel: loc.widgets_song_cover_semantics(song.title),
+                size: coverSize,
+                requestSize: 192,
+                borderRadius: context.musicFlowRadii.detail,
               ),
-          ],
-        ),
       ),
       MusicFlowSongRowVariant.albumTrack => _NumberLeading(
         value: song.track ?? index + 1,

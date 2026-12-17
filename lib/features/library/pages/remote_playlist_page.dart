@@ -6,8 +6,10 @@ import 'package:musicflow_client/core/utils/cover_ref_security.dart';
 import 'package:musicflow_client/data/models/search.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/features/library/widgets/library_collection_components.dart';
+import 'package:musicflow_client/features/library/widgets/play_all_toggle.dart';
 import 'package:musicflow_client/providers/player/effective_playback_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
+import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
 import 'package:musicflow_client/providers/library/search_provider.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
 import 'package:musicflow_client/widgets/song_list_item.dart';
@@ -56,9 +58,14 @@ class _RemotePlaylistPageState extends ConsumerState<RemotePlaylistPage> {
     });
   }
 
+  String get _originId =>
+      'remote-playlist:${widget.providerId}:${widget.playlist.id}';
+
+  QueueOrigin get _origin => QueueOrigin(QueueOriginKind.other, _originId);
+
   Future<void> _playAll(List<Song> songs) async {
     if (songs.isEmpty) return;
-    await playEffectiveQueue(ref, songs, startIndex: 0);
+    await playEffectiveQueue(ref, songs, startIndex: 0, origin: _origin);
   }
 
   Future<void> _addToLibrary() async {
@@ -86,13 +93,28 @@ class _RemotePlaylistPageState extends ConsumerState<RemotePlaylistPage> {
             );
           }
           final songs = snapshot.data ?? [];
+          final queueOrigin = ref.watch(queueOriginProvider);
+          final isNowPlaying =
+              queueOrigin?.matchesCollectionId(_originId) ?? false;
+          final isPlaying = isNowPlaying
+              ? ref.watch(effectiveIsPlayingProvider)
+              : false;
+          final playToggle = resolvePlayAllToggle(
+            loc: loc,
+            isNowPlaying: isNowPlaying,
+            isPlaying: isPlaying,
+            onPlay: songs.isEmpty ? null : () => _playAll(songs),
+            onTogglePlayback: () => toggleEffectivePlayback(ref),
+          );
           return CustomScrollView(
             slivers: <Widget>[
               SliverToBoxAdapter(
                 child: _Header(
                   playlist: playlist,
                   songCount: songs.length,
-                  onPlayAll: () => _playAll(songs),
+                  playLabel: playToggle.label,
+                  playIcon: playToggle.icon,
+                  onPlayAll: () => playToggle.onPressed?.call(),
                   onAddToLibrary: songs.isEmpty ? null : _addToLibrary,
                 ),
               ),
@@ -120,12 +142,14 @@ class _RemotePlaylistPageState extends ConsumerState<RemotePlaylistPage> {
                       variant: SongListItemVariant.standard,
                       isCurrent: song.id == currentSongId,
                       isPreview: song.isPreview,
-                      onTap: () =>
-                          playEffectiveQueue(ref, songs, startIndex: index),
-                      onLongPress: () => showSongOptionsSheet(
-                        context: context,
-                        song: song,
+                      onTap: () => playEffectiveQueue(
+                        ref,
+                        songs,
+                        startIndex: index,
+                        origin: _origin,
                       ),
+                      onLongPress: () =>
+                          showSongOptionsSheet(context: context, song: song),
                     );
                   }, childCount: songs.length),
                 ),
@@ -150,12 +174,16 @@ class _Header extends StatelessWidget {
     required this.songCount,
     required this.onPlayAll,
     required this.onAddToLibrary,
+    required this.playLabel,
+    required this.playIcon,
   });
 
   final SearchPlaylist playlist;
   final int songCount;
   final VoidCallback onPlayAll;
   final VoidCallback? onAddToLibrary;
+  final String playLabel;
+  final IconData playIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -220,16 +248,15 @@ class _Header extends StatelessWidget {
                     // 否则双按钮 Row 各 Expanded 一半,文字自动收缩显示全。
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        final scaledLabelSize = MediaQuery.textScalerOf(
-                          context,
-                        ).scale(
-                          context.musicFlowTypography.label.fontSize ?? 13,
-                        );
-                        final stackActions = constraints.maxWidth < 340 ||
-                            scaledLabelSize >= 20;
+                        final scaledLabelSize = MediaQuery.textScalerOf(context)
+                            .scale(
+                              context.musicFlowTypography.label.fontSize ?? 13,
+                            );
+                        final stackActions =
+                            constraints.maxWidth < 340 || scaledLabelSize >= 20;
                         final playAll = MusicFlowButton.primary(
-                          label: loc.library_play_all,
-                          leadingIcon: AppIcons.play,
+                          label: playLabel,
+                          leadingIcon: playIcon,
                           expand: true,
                           onPressed: onPlayAll,
                         );
@@ -251,10 +278,10 @@ class _Header extends StatelessWidget {
                         }
                         return Row(
                           children: <Widget>[
-                              Expanded(child: playAll),
-                              SizedBox(width: context.musicFlowSpacing.sm),
-                              Expanded(child: addToLib),
-                            ],
+                            Expanded(child: playAll),
+                            SizedBox(width: context.musicFlowSpacing.sm),
+                            Expanded(child: addToLib),
+                          ],
                         );
                       },
                     ),

@@ -18,11 +18,11 @@ enum QueueOriginKind {
 /// 这些返回 null → 只能走整队推送兜底通道。
 extension QueueOriginKindServerType on QueueOriginKind {
   String? get serverContentType => switch (this) {
-        QueueOriginKind.playlist => 'playlist',
-        QueueOriginKind.album => 'album',
-        QueueOriginKind.artist => 'artist',
-        _ => null,
-      };
+    QueueOriginKind.playlist => 'playlist',
+    QueueOriginKind.album => 'album',
+    QueueOriginKind.artist => 'artist',
+    _ => null,
+  };
 }
 
 /// 当前播放队列的来源（用于封面"正在播放"指示）。
@@ -34,6 +34,7 @@ class QueueOrigin {
 
   bool get isPlaylist => kind == QueueOriginKind.playlist;
   bool get isAlbum => kind == QueueOriginKind.album;
+  bool get isArtist => kind == QueueOriginKind.artist;
 
   /// 服务端 `POST /v1/play` 可直接解析的 content type。
   /// id 缺失或来源类型服务端无从解析（首页随机/搜索/其它）时为 null，
@@ -41,10 +42,15 @@ class QueueOrigin {
   String? get serverContentType =>
       (id == null || id!.isEmpty) ? null : kind.serverContentType;
 
-  bool matchesPlaylist(String playlistId) =>
-      isPlaylist && id == playlistId;
+  bool matchesPlaylist(String playlistId) => isPlaylist && id == playlistId;
 
   bool matchesAlbum(String albumId) => isAlbum && id == albumId;
+
+  bool matchesArtist(String artistId) => isArtist && id == artistId;
+
+  /// 无服务端 ID 的本地集合页面（收藏/离线等）用 other + 固定 origin id 匹配。
+  bool matchesCollectionId(String collectionId) =>
+      kind == QueueOriginKind.other && id == collectionId;
 
   /// 序列化为可落盘的 Map（播放会话持久化用；见 player_playback_session）。
   ///
@@ -53,9 +59,9 @@ class QueueOrigin {
   /// → `pushLocalToPeer` 拿不到 serverContentType，大歌单被迫整队推送
   /// （MB 级上行，耗时随规模线性劣化）。
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'kind': kind.name,
-        if (id != null && id!.isNotEmpty) 'id': id,
-      };
+    'kind': kind.name,
+    if (id != null && id!.isNotEmpty) 'id': id,
+  };
 
   /// 从会话 payload 反序列化；字段缺失/类型不符/枚举名未知一律返回 null，
   /// 调用方按「其它来源」处理（安全降级为整队推送，不会误走主通道）。
@@ -78,8 +84,7 @@ class QueueOrigin {
 
 /// 当前播放队列来源。每次发起播放时由 [QueueOriginScope] 写入；
 /// 任何播放动作都会覆盖为对应来源（未指定则为 other，封面指示随之消失）。
-final queueOriginProvider =
-    StateProvider<QueueOrigin?>((ref) => null);
+final queueOriginProvider = StateProvider<QueueOrigin?>((ref) => null);
 
 /// 便捷工具：将某次播放标记为指定来源。
 void markQueueOrigin(WidgetRef ref, QueueOrigin origin) {

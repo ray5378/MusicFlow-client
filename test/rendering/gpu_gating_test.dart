@@ -24,7 +24,6 @@ import 'package:musicflow_client/providers/ui/app_visibility_provider.dart';
 import 'package:musicflow_client/providers/player/effective_playback_provider.dart';
 import 'package:musicflow_client/providers/player/frozen_playback_provider.dart';
 import 'package:musicflow_client/providers/media/lyrics_cover_provider.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
 
 /// 无限旋转动画的哨兵 widget：验证 TickerMode 全局静音是否生效。
 class _InfiniteSpinner extends StatefulWidget {
@@ -70,17 +69,6 @@ Widget _wrap(Widget child, {List<Override> overrides = const []}) {
       home: Scaffold(body: Center(child: child)),
     ),
   );
-}
-
-/// 读取跳动竖条当前高度（3 根白条）。改为读取合帧 CustomPainter 的当前相位高度。
-List<double> _barHeights(WidgetTester tester) {
-  final painter = tester.widget<CustomPaint>(
-    find.descendant(
-      of: find.byType(NowPlayingCoverOverlay),
-      matching: find.byType(CustomPaint),
-    ),
-  );
-  return (painter.painter! as JumpingBarsPainter).barHeights();
 }
 
 void main() {
@@ -247,31 +235,6 @@ void main() {
       container.read(appVisibilityProvider.notifier).state = true;
       await tester.pump();
       expect(find.text('第二句'), findsOneWidget);
-    });
-  });
-
-  group('封面播放指示: 静态竖条标志(不跳,零动画开销)', () {
-    testWidgets('静态三根竖条恒定,无持续动画', (tester) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            theme: AppTheme.dark(),
-            home: const Scaffold(
-              body: Center(child: NowPlayingCoverOverlay(size: 160)),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      final h1 = _barHeights(tester);
-      expect(h1.length, 3);
-      expect(h1, everyElement(isNonNegative));
-
-      // 静态标志：时间流逝后高度完全不变,且无任何持续动画(running animation)。
-      await tester.pump(const Duration(milliseconds: 300));
-      final h2 = _barHeights(tester);
-      expect(h1, h2, reason: '静态标志高度恒定,不随时间变化');
-      expect(tester.hasRunningAnimations, isFalse, reason: '静态标志零动画开销');
     });
   });
 

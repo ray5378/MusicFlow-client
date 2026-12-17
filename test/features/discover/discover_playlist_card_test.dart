@@ -6,29 +6,23 @@ import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/theme/app_theme.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_media_widgets.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
-import 'package:musicflow_client/providers/player/effective_playback_provider.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
-import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 void main() {
-  // 回归：播放中的歌单卡片不再在封面右下角叠加三条竖线
-  // （NowPlayingCoverOverlay），改为封面外沿的流动光圈（NowPlayingRing）；
-  // 原来的右下角半透明播放按钮保持显示，不再因为「正在播放」被隐藏。
+  // 回归：播放中的歌单卡片不再使用流动光圈，也不叠加竖条；
+  // 右下角播放按钮改为常亮显示的暂停/继续按钮（桌面端不依赖悬停）。
   group('DiscoverPlaylistCard cover overlays:', () {
     Future<void> pumpCard(
       WidgetTester tester, {
       required bool isNowPlaying,
+      bool isPlaying = false,
       VoidCallback? onPlay,
+      VoidCallback? onTogglePlayback,
+      Size surfaceSize = const Size(1200, 1400),
     }) async {
-      // 强制 390 宽 compact 屏：_PlaylistCoverPlayButton 在 compact 常驻显示，
-      // 在 medium/expanded 仅 hover 才显。
-      await tester.binding.setSurfaceSize(const Size(390, 1400));
+      await tester.binding.setSurfaceSize(surfaceSize);
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            effectiveIsPlayingProvider.overrideWith((ref) => isNowPlaying),
-          ],
           child: MaterialApp(
             theme: AppTheme.light(),
             locale: const Locale('zh', 'CN'),
@@ -43,6 +37,8 @@ void main() {
                   onPressed: () {},
                   onPlay: onPlay,
                   isNowPlaying: isNowPlaying,
+                  isPlaying: isPlaying,
+                  onTogglePlayback: onTogglePlayback,
                 ),
               ),
             ),
@@ -58,23 +54,53 @@ void main() {
       await pumpCard(tester, isNowPlaying: false, onPlay: () {});
 
       expect(find.byType(MusicFlowIconButton), findsOneWidget);
-      expect(find.byType(NowPlayingRing), findsNothing);
-      expect(find.byType(NowPlayingCoverOverlay), findsNothing);
+      expect(find.byIcon(AppIcons.play), findsOneWidget);
     });
 
     testWidgets(
-      'shows ring and keeps cover play button when currently playing',
+      'shows always-lit pause button on desktop when currently playing',
       (tester) async {
-        await pumpCard(tester, isNowPlaying: true, onPlay: () {});
+        var toggles = 0;
+        await pumpCard(
+          tester,
+          isNowPlaying: true,
+          isPlaying: true,
+          onPlay: () {},
+          onTogglePlayback: () => toggles++,
+        );
 
-        // 正在播放：外沿光圈出现，右下角不再有竖条。
-        expect(find.byType(NowPlayingRing), findsOneWidget);
-        expect(find.byType(NowPlayingCoverOverlay), findsNothing);
-        // 播放按钮恢复常驻，不再与播放中标记互斥。
-        expect(find.byType(MusicFlowIconButton), findsOneWidget);
-        expect(find.byIcon(AppIcons.play), findsOneWidget);
+        // 暂停按钮常亮可点（桌面端未悬停也可见）。
+        expect(find.byIcon(AppIcons.pause), findsOneWidget);
+        final opacity = tester.widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.byType(MusicFlowIconButton),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        );
+        expect(opacity.opacity, 1);
+        await tester.tap(find.byIcon(AppIcons.pause));
+        expect(toggles, 1);
       },
     );
+
+    testWidgets('paused playing card shows play icon in toggle mode', (
+      tester,
+    ) async {
+      var toggles = 0;
+      await pumpCard(
+        tester,
+        isNowPlaying: true,
+        isPlaying: false,
+        onPlay: () {},
+        onTogglePlayback: () => toggles++,
+      );
+
+      expect(find.byIcon(AppIcons.play), findsOneWidget);
+      await tester.tap(find.byIcon(AppIcons.play));
+      expect(toggles, 1);
+    });
 
     testWidgets('playing state is announced in card semantics', (tester) async {
       await pumpCard(tester, isNowPlaying: true, onPlay: null);
@@ -93,8 +119,6 @@ void main() {
 
         await pumpCard(tester, isNowPlaying: true, onPlay: null);
         expect(find.byType(MusicFlowIconButton), findsNothing);
-        // onPlay=null 仍可能显示播放中标记(由上游决定是否传 isNowPlaying)。
-        expect(find.byType(NowPlayingRing), findsOneWidget);
       },
     );
   });

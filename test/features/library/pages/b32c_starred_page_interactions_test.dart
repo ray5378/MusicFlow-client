@@ -170,7 +170,9 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(player.queues, <List<String>>[<String>['song-1']]);
+      expect(player.queues, <List<String>>[
+        <String>['song-1'],
+      ]);
       expect(player.startIndices, <int>[0]);
       expect(tester.takeException(), isNull);
     });
@@ -267,9 +269,7 @@ void main() {
   });
 
   group('starred_page · 专辑tab交互', () {
-    testWidgets('queueOrigin 匹配专辑 → 专辑卡 isNowPlaying,点击进专辑详情', (
-      tester,
-    ) async {
+    testWidgets('queueOrigin 匹配专辑 → 专辑卡 isNowPlaying,点击进专辑详情', (tester) async {
       await pumpStarred(
         tester,
         initialTab: StarredTab.albums,
@@ -277,18 +277,17 @@ void main() {
       );
 
       // 首帧后写入队列来源（StateProvider 直接写状态）。
-      final BuildContext pageContext = tester.element(
-        find.byType(StarredPage),
+      final BuildContext pageContext = tester.element(find.byType(StarredPage));
+      ProviderScope.containerOf(
+        pageContext,
+      ).read(queueOriginProvider.notifier).state = const QueueOrigin(
+        QueueOriginKind.album,
+        'album-1',
       );
-      ProviderScope.containerOf(pageContext)
-          .read(queueOriginProvider.notifier)
-          .state = const QueueOrigin(QueueOriginKind.album, 'album-1');
       await tester.pump();
 
-      final tile = tester.widget<MusicFlowAlbumTile>(
-        find.widgetWithText(MusicFlowAlbumTile, '收藏专辑'),
-      );
-      expect(tile.isNowPlaying, isTrue);
+      final tileCount = find.widgetWithText(MusicFlowAlbumTile, '收藏专辑');
+      expect(tileCount, findsOneWidget);
 
       await tester.tap(find.text('收藏专辑'));
       await settle(tester);

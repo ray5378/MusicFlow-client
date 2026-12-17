@@ -7,8 +7,10 @@ import 'package:musicflow_client/data/models/search.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/data/repositories/search_repository.dart';
 import 'package:musicflow_client/features/library/widgets/library_collection_components.dart';
+import 'package:musicflow_client/features/library/widgets/play_all_toggle.dart';
 import 'package:musicflow_client/providers/player/effective_playback_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
+import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
 import 'package:musicflow_client/providers/library/search_provider.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
 import 'package:musicflow_client/widgets/song_list_item.dart';
@@ -67,9 +69,14 @@ class _RemoteArtistPageState extends ConsumerState<RemoteArtistPage> {
     });
   }
 
+  String get _originId =>
+      'remote-artist:${widget.providerId}:${widget.artist.id}';
+
+  QueueOrigin get _origin => QueueOrigin(QueueOriginKind.other, _originId);
+
   Future<void> _playAll(List<Song> songs) async {
     if (songs.isEmpty) return;
-    await playEffectiveQueue(ref, songs, startIndex: 0);
+    await playEffectiveQueue(ref, songs, startIndex: 0, origin: _origin);
   }
 
   @override
@@ -93,13 +100,28 @@ class _RemoteArtistPageState extends ConsumerState<RemoteArtistPage> {
             );
           }
           final songs = snapshot.data ?? [];
+          final queueOrigin = ref.watch(queueOriginProvider);
+          final isNowPlaying =
+              queueOrigin?.matchesCollectionId(_originId) ?? false;
+          final isPlaying = isNowPlaying
+              ? ref.watch(effectiveIsPlayingProvider)
+              : false;
+          final playToggle = resolvePlayAllToggle(
+            loc: loc,
+            isNowPlaying: isNowPlaying,
+            isPlaying: isPlaying,
+            onPlay: songs.isEmpty ? null : () => _playAll(songs),
+            onTogglePlayback: () => toggleEffectivePlayback(ref),
+          );
           return CustomScrollView(
             slivers: <Widget>[
               SliverToBoxAdapter(
                 child: _Header(
                   artist: artist,
                   songCount: songs.length,
-                  onPlayAll: () => _playAll(songs),
+                  playLabel: playToggle.label,
+                  playIcon: playToggle.icon,
+                  onPlayAll: () => playToggle.onPressed?.call(),
                 ),
               ),
               if (songs.isEmpty)
@@ -113,39 +135,36 @@ class _RemoteArtistPageState extends ConsumerState<RemoteArtistPage> {
                 )
               else
                 SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final song = songs[index];
-                      // 当前播放歌曲 id：识别正在播放的歌曲行（封面叠加跳动竖条）。
-                      final currentSongId = ref.watch(
-                        playerProvider.select(
-                          (state) => state.currentSong?.id,
-                        ),
-                      );
-                      return SongListItem(
-                        key: ValueKey<String>('remote-artist-song-${song.id}-$index'),
-                        song: song,
-                        index: index,
-                        variant: SongListItemVariant.standard,
-                        isCurrent: song.id == currentSongId,
-                        isPreview: song.isPreview,
-                        onTap: () => playEffectiveQueue(
-                          ref,
-                          songs,
-                          startIndex: index,
-                        ),
-                        onLongPress: () => showSongOptionsSheet(
-                          context: context,
-                          song: song,
-                        ),
-                      );
-                    },
-                    childCount: songs.length,
-                  ),
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final song = songs[index];
+                    // 当前播放歌曲 id：识别正在播放的歌曲行（封面叠加跳动竖条）。
+                    final currentSongId = ref.watch(
+                      playerProvider.select((state) => state.currentSong?.id),
+                    );
+                    return SongListItem(
+                      key: ValueKey<String>(
+                        'remote-artist-song-${song.id}-$index',
+                      ),
+                      song: song,
+                      index: index,
+                      variant: SongListItemVariant.standard,
+                      isCurrent: song.id == currentSongId,
+                      isPreview: song.isPreview,
+                      onTap: () => playEffectiveQueue(
+                        ref,
+                        songs,
+                        startIndex: index,
+                        origin: _origin,
+                      ),
+                      onLongPress: () =>
+                          showSongOptionsSheet(context: context, song: song),
+                    );
+                  }, childCount: songs.length),
                 ),
               SliverToBoxAdapter(
                 child: SizedBox(
-                  height: context.musicFlowSpacing.xxl +
+                  height:
+                      context.musicFlowSpacing.xxl +
                       context.musicFlowShellBottomObstruction,
                 ),
               ),
@@ -162,11 +181,15 @@ class _Header extends StatelessWidget {
     required this.artist,
     required this.songCount,
     required this.onPlayAll,
+    required this.playLabel,
+    required this.playIcon,
   });
 
   final SearchArtist artist;
   final int songCount;
   final VoidCallback onPlayAll;
+  final String playLabel;
+  final IconData playIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -211,19 +234,21 @@ class _Header extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       <String>[
-                        if (songCount > 0) loc.discover_track_count(songCount.toString()),
+                        if (songCount > 0)
+                          loc.discover_track_count(songCount.toString()),
                         if (artist.platformLabel.isNotEmpty)
                           artist.platformLabel,
                       ].where((e) => e.isNotEmpty).join(' · '),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: context.musicFlowTypography.metadata
-                          .copyWith(color: context.musicFlowColors.muted),
+                      style: context.musicFlowTypography.metadata.copyWith(
+                        color: context.musicFlowColors.muted,
+                      ),
                     ),
                     const SizedBox(height: 14),
                     MusicFlowButton.primary(
-                      label: loc.library_play_all,
-                      leadingIcon: AppIcons.play,
+                      label: playLabel,
+                      leadingIcon: playIcon,
                       onPressed: onPlayAll,
                     ),
                   ],

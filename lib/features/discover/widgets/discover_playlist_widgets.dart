@@ -3,7 +3,6 @@ import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/utils/cover_ref_security.dart';
 import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
-import 'package:musicflow_client/widgets/now_playing_ring.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 
 class DiscoverPlaylistTile extends StatelessWidget {
@@ -160,6 +159,8 @@ class DiscoverPlaylistCard extends StatelessWidget {
     this.loading = false,
     this.width = 160,
     this.isNowPlaying = false,
+    this.isPlaying = false,
+    this.onTogglePlayback,
     this.alwaysFresh = false,
   });
 
@@ -177,8 +178,14 @@ class DiscoverPlaylistCard extends StatelessWidget {
   final bool loading;
   final double width;
 
-  /// 该歌单是否正在播放：封面外沿显示流动光圈，语义标签追加「正在播放」。
+  /// 该歌单是否正在播放：右下角按钮改为常亮的暂停/继续按钮，语义标签追加「正在播放」。
   final bool isNowPlaying;
+
+  /// 当前有效播放目标是否处于播放中（仅 [isNowPlaying] 为真时用于切换暂停/播放图标）。
+  final bool isPlaying;
+
+  /// 正在播放时封面右下角按钮的动作：暂停/继续当前播放。
+  final VoidCallback? onTogglePlayback;
 
   /// 动态歌单（今日漫游/每日推荐/本地推荐/随机歌曲）封面每日变化，传 true
   /// 使封面不读不写离线缓存，冷启动每次重拉。
@@ -217,67 +224,52 @@ class DiscoverPlaylistCard extends StatelessWidget {
             children: <Widget>[
               AspectRatio(
                 aspectRatio: 1,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: <Widget>[
-                    Positioned.fill(
-                      child: ClipRRect(
-                        borderRadius: context.musicFlowRadii.surface,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: <Widget>[
-                            coverRef != null
-                                ? CoverArtImage(
-                                    coverArtId: coverRef,
-                                    size: width,
-                                    requestSize: 320,
-                                    fit: BoxFit.cover,
-                                    alwaysFresh: alwaysFresh,
-                                    semanticLabel: loc.discover_cover_semantics(
-                                      title,
-                                    ),
-                                  )
-                                : Container(
-                                    color: context.musicFlowColors.surface,
-                                    child: Center(
-                                      child: Icon(
-                                        AppIcons.playlist,
-                                        size: width * 0.3,
-                                        color: context.musicFlowColors.accent,
-                                      ),
-                                    ),
-                                  ),
-                            if (loading)
-                              Container(
-                                color: Colors.black45,
-                                child: const Center(
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 3,
-                                  ),
+                child: ClipRRect(
+                  borderRadius: context.musicFlowRadii.surface,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      coverRef != null
+                          ? CoverArtImage(
+                              coverArtId: coverRef,
+                              size: width,
+                              requestSize: 320,
+                              fit: BoxFit.cover,
+                              alwaysFresh: alwaysFresh,
+                              semanticLabel: loc.discover_cover_semantics(
+                                title,
+                              ),
+                            )
+                          : Container(
+                              color: context.musicFlowColors.surface,
+                              child: Center(
+                                child: Icon(
+                                  AppIcons.playlist,
+                                  size: width * 0.3,
+                                  color: context.musicFlowColors.accent,
                                 ),
                               ),
-                            // 封面右下角半透明播放按钮（移动端常驻，桌面端悬停显示）。
-                            // 正在播放时同样保留：播放中标记改由封面外沿光圈承担，
-                            // 按钮不再与竖条重叠，恢复常驻的「播放」入口。
-                            if (onPlay != null)
-                              _PlaylistCoverPlayButton(
-                                coverSize: width,
-                                onPlay: onPlay!,
-                              ),
-                          ],
+                            ),
+                      if (loading)
+                        Container(
+                          color: Colors.black45,
+                          child: const Center(
+                            child: CircularProgressIndicator(strokeWidth: 3),
+                          ),
                         ),
-                      ),
-                    ),
-                    // 正在播放：封面外沿流动光圈（辉光呼吸 + 旋转流光），
-                    // 与专辑卡片/歌曲行/队列共用 NowPlayingRingOverlay 挂载。
-                    Positioned.fill(
-                      child: NowPlayingRingOverlay(
-                        size: width,
-                        borderRadius: context.musicFlowRadii.surface.topLeft.x,
-                        visible: isNowPlaying,
-                      ),
-                    ),
-                  ],
+                      // 封面右下角半透明按钮：
+                      // - 未在播放：播放按钮（移动端常驻，桌面端悬停显示）；
+                      // - 正在播放：常亮显示的暂停/继续按钮（不依赖悬停）。
+                      if (onPlay != null)
+                        _PlaylistCoverPlayButton(
+                          coverSize: width,
+                          onPlay: onPlay!,
+                          isNowPlaying: isNowPlaying,
+                          isPlaying: isPlaying,
+                          onTogglePlayback: onTogglePlayback,
+                        ),
+                    ],
+                  ),
                 ),
               ),
               SizedBox(height: context.musicFlowSpacing.xs),
@@ -335,17 +327,23 @@ class DiscoverPlaylistCardLoading extends StatelessWidget {
   }
 }
 
-/// 封面右下角半透明播放按钮：
-/// - 移动端（compact）常驻显示；
-/// - 桌面端平时隐藏，鼠标悬停封面时才显示。
+/// 封面右下角半透明按钮：
+/// - 未在播放：移动端（compact）常驻显示，桌面端鼠标悬停封面时才显示；
+/// - 正在播放：常亮显示暂停/继续按钮（播放中显示暂停图标，暂停后显示播放图标）。
 class _PlaylistCoverPlayButton extends StatefulWidget {
   const _PlaylistCoverPlayButton({
     required this.coverSize,
     required this.onPlay,
+    required this.isNowPlaying,
+    required this.isPlaying,
+    this.onTogglePlayback,
   });
 
   final double coverSize;
   final VoidCallback onPlay;
+  final bool isNowPlaying;
+  final bool isPlaying;
+  final VoidCallback? onTogglePlayback;
 
   @override
   State<_PlaylistCoverPlayButton> createState() =>
@@ -360,8 +358,10 @@ class _PlaylistCoverPlayButtonState extends State<_PlaylistCoverPlayButton> {
     final loc = AppLocalizations.of(context);
     final compact =
         context.musicFlowWindowClass == MusicFlowWindowClass.compact;
-    // 移动端常驻；桌面端 hover 才显示。
-    final visible = compact || _hovered;
+    final toggleMode = widget.isNowPlaying && widget.onTogglePlayback != null;
+    // 正在播放时按钮常亮；否则移动端常驻、桌面端 hover 才显示。
+    final visible = toggleMode || compact || _hovered;
+    final active = toggleMode && widget.isPlaying;
 
     // 按钮直径随封面等比缩放（160 基准：44）。
     final buttonSize = (widget.coverSize * 0.275).clamp(32.0, 64.0);
@@ -379,9 +379,11 @@ class _PlaylistCoverPlayButtonState extends State<_PlaylistCoverPlayButton> {
           child: IgnorePointer(
             ignoring: !visible,
             child: MusicFlowIconButton(
-              label: loc.discover_play_playlist,
-              onPressed: widget.onPlay,
-              icon: AppIcons.play,
+              label: toggleMode
+                  ? (active ? loc.player_pause : loc.widgets_play)
+                  : loc.discover_play_playlist,
+              onPressed: toggleMode ? widget.onTogglePlayback : widget.onPlay,
+              icon: active ? AppIcons.pause : AppIcons.play,
               iconSize: iconSize,
               backgroundColor: Colors.black45,
               foregroundColor: Colors.white,

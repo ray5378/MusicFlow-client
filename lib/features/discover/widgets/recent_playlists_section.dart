@@ -7,6 +7,7 @@ import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/providers/library/playlist_provider.dart';
 import 'package:musicflow_client/providers/offline/offline_cache_daemon.dart';
+import 'package:musicflow_client/providers/player/effective_playback_provider.dart';
 import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
 import 'package:musicflow_client/features/discover/discover_page_support.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_playlist_widgets.dart';
@@ -26,8 +27,12 @@ class RecentPlaylistsSection extends ConsumerWidget {
     final loc = AppLocalizations.of(context);
     final playlistsAsync = ref.watch(recentPlaylistsProvider);
     final loadFailed = ref.watch(recentPlaylistsLoadFailedProvider);
-    // 当前播放来源：识别正在播放的歌单（封面叠加跳动竖条）。
+    // 当前播放来源：识别正在播放的歌单（封面右下角暂停/继续按钮）。
     final queueOrigin = ref.watch(queueOriginProvider);
+    // 仅在播放来源是歌单时才订阅有效播放态（避免无谓唤醒投屏/直投 provider）。
+    final isPlaying = (queueOrigin?.isPlaylist ?? false)
+        ? ref.watch(effectiveIsPlayingProvider)
+        : false;
 
     // 歌单封面在「展示」时即写离线缓存（非动态歌单），供首页断网离线展示；
     // 动态歌单（今日漫游/每日推荐等）由 cachePlaylistCover 内部判定跳过。
@@ -108,18 +113,20 @@ class RecentPlaylistsSection extends ConsumerWidget {
                       title: pl.name,
                       subtitle: loc.discover_track_count('${pl.songCount}'),
                       coverArtId: pl.coverArt,
-                      isNowPlaying: queueOrigin?.matchesPlaylist(pl.id) ??
-                          false,
+                      isNowPlaying:
+                          queueOrigin?.matchesPlaylist(pl.id) ?? false,
+                      isPlaying: isPlaying,
+                      onTogglePlayback: () => toggleEffectivePlayback(ref),
                       onLongPress: () => showPlaylistOptionsSheet(
                         context: context,
                         playlist: pl,
                       ),
                       onPlay: () => playLocalPlaylistById(
-                            ref,
-                            pl.id,
-                            coverArtId: pl.coverArt,
-                            playlistName: pl.name,
-                          ),
+                        ref,
+                        pl.id,
+                        coverArtId: pl.coverArt,
+                        playlistName: pl.name,
+                      ),
                       onPressed: () {
                         Navigator.of(context).push<void>(
                           MusicFlowPageRoute<void>(

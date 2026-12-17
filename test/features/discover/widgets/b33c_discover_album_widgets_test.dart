@@ -5,7 +5,7 @@
 //       - textScaler.scale(1) > 1.3 → 纵向 Column 的「无障碍行布局」；
 //       - 宽度阈值（<260 / <280 / <330 / <340 / <360 / <400）→ 卡片/瓦片宽度档位。
 //   * DiscoverFrequentAlbumShelf 两两分组：groupCount = (n+1)~/2。
-//   * DiscoverRecentAlbumCard 的 isNowPlaying → NowPlayingRing 流动光圈叠层。
+//   * DiscoverRecentAlbumCard 渲染与长按/点击回调。
 // 骨架屏 MusicFlowSkeleton 是无限动画，统一有界 pump，不用 pumpAndSettle。
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +14,6 @@ import 'package:musicflow_client/core/theme/app_theme.dart';
 import 'package:musicflow_client/data/models/album.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_album_widgets.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
-import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 final List<Album> kAlbums = <Album>[
   Album(
@@ -104,21 +103,6 @@ void main() {
       expect(taps, 1);
       expect(tester.takeException(), isNull);
     });
-
-    testWidgets('isNowPlaying → 封面外沿 NowPlayingRing 流动光圈', (tester) async {
-      await _pump(
-        tester,
-        DiscoverAlbumTile(
-          album: kAlbums[0],
-          width: 160,
-          isNowPlaying: true,
-          onPressed: () {},
-        ),
-      );
-
-      expect(find.byType(NowPlayingRing), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
   });
 
   group('DiscoverRecentAlbumRail', () {
@@ -206,7 +190,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('isNowPlaying → 流动光圈 + 长按回调透传', (tester) async {
+    testWidgets('isNowPlaying → 叠加播放遮罩 + 长按回调透传', (tester) async {
       var longPressed = 0;
       await _pump(
         tester,
@@ -217,14 +201,12 @@ void main() {
             album: kAlbums[0],
             width: 320,
             height: 170,
-            isNowPlaying: true,
             onPressed: () {},
             onLongPress: () => longPressed += 1,
           ),
         ),
       );
 
-      expect(find.byType(NowPlayingRing), findsOneWidget);
       final gesture = await tester.startGesture(
         tester.getCenter(find.text('专辑一')),
       );

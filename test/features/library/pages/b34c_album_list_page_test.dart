@@ -25,6 +25,7 @@ import 'package:musicflow_client/data/repositories/music_repository.dart';
 import 'package:musicflow_client/data/repositories/playlist_repository.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 import 'package:musicflow_client/features/library/pages/album_list_page.dart';
+import 'package:musicflow_client/features/library/widgets/library_collection_components.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/api/music_provider.dart';
@@ -35,7 +36,6 @@ import 'package:musicflow_client/providers/library/library_provider.dart';
 import 'package:musicflow_client/providers/library/playlist_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
 import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
 
 import '../../player/test_player_notifier.dart';
 
@@ -70,7 +70,7 @@ class _StubDlnaCast extends DlnaCastNotifier {
 
 class _FakeMusicRepository extends MusicRepository {
   _FakeMusicRepository({this.albums = const <Album>[]})
-      : super(SubsonicApiClient(dio: Dio()));
+    : super(SubsonicApiClient(dio: Dio()));
 
   final List<Album> albums;
   int albumsPageCalls = 0;
@@ -93,13 +93,13 @@ class _FakePlaylistRepository extends PlaylistRepository {
 }
 
 Album _album(String id, String name) => Album(
-      id: id,
-      name: name,
-      artist: '歌手',
-      coverArt: null,
-      songCount: 5,
-      duration: 600,
-    );
+  id: id,
+  name: name,
+  artist: '歌手',
+  coverArt: null,
+  songCount: 5,
+  duration: 600,
+);
 
 Future<void> settle(WidgetTester tester, {int frames = 10}) async {
   for (var i = 0; i < frames; i++) {
@@ -124,7 +124,8 @@ Widget _build({
     dio: Dio(BaseOptions(baseUrl: 'https://music.example.test')),
   )..setLibrary(library);
   final container = ProviderContainer(
-    overrides: <Override>[      subsonicApiClientProvider.overrideWithValue(client),
+    overrides: <Override>[
+      subsonicApiClientProvider.overrideWithValue(client),
       activeLibraryProvider.overrideWithValue(library),
       activeAddressProvider.overrideWith(
         (ref) => ServerAddress(
@@ -143,12 +144,12 @@ Widget _build({
             const LibraryCounts(albumCount: 3, artistCount: 2, songCount: 30),
       ),
       playerProvider.overrideWith(() => player ?? _RecordingPlayer()),
-      castPeerControllerProvider.overrideWith(() => _StubCastPeer(),
-      ),
+      castPeerControllerProvider.overrideWith(() => _StubCastPeer()),
       dlnaCastProvider.overrideWith(() => _StubDlnaCast()),
     ],
   );
-  tester.view.physicalSize = const Size(900, 1600);  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(900, 1600);
+  tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(container.dispose);
@@ -179,8 +180,11 @@ void main() {
     expect(find.text('寓言'), findsOneWidget);
     expect(find.text('浮躁'), findsOneWidget);
     expect(find.byKey(const ValueKey('album-tile-al1')), findsOneWidget);
-    expect(find.textContaining('3'), findsWidgets,
-        reason: '标题下方应显示 albumsLabel（3 张专辑）');
+    expect(
+      find.textContaining('3'),
+      findsWidgets,
+      reason: '标题下方应显示 albumsLabel（3 张专辑）',
+    );
     expect(repo.albumsPageCalls, greaterThanOrEqualTo(1));
     expect(tester.takeException(), isNull);
   });
@@ -236,7 +240,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('当前播放来源是该专辑 → tile 封面叠加跳动竖条', (tester) async {
+  testWidgets('当前播放来源是该专辑 → tile 不再叠加跳动竖条', (tester) async {
     final repo = _FakeMusicRepository(albums: <Album>[_album('al1', '寓言')]);
     final player = _RecordingPlayer();
     await tester.pumpWidget(
@@ -245,12 +249,13 @@ void main() {
     // 在泵出后写入 queueOrigin：从 element 树拿 ProviderScope container。
     final element = tester.element(find.byType(AlbumListPage));
     final container = ProviderScope.containerOf(element);
-    container
-        .read(queueOriginProvider.notifier)
-        .state = const QueueOrigin(QueueOriginKind.album, 'al1');
+    container.read(queueOriginProvider.notifier).state = const QueueOrigin(
+      QueueOriginKind.album,
+      'al1',
+    );
     await settle(tester);
 
-    expect(find.byType(NowPlayingCoverOverlay), findsOneWidget);
+    expect(find.byType(MusicFlowAlbumTile), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

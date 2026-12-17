@@ -11,6 +11,7 @@ import 'package:musicflow_client/providers/player/effective_playback_provider.da
 import 'package:musicflow_client/providers/offline/offline_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
 import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
+import 'package:musicflow_client/features/library/widgets/play_all_toggle.dart';
 import 'package:musicflow_client/widgets/song_list_item.dart';
 
 /// 「已缓存音乐」页：按歌单样式展示离线缓存的歌曲，支持逐首播放与「全部播放」。
@@ -22,7 +23,12 @@ class OfflineCachedSongsPage extends ConsumerStatefulWidget {
       _OfflineCachedSongsPageState();
 }
 
-class _OfflineCachedSongsPageState extends ConsumerState<OfflineCachedSongsPage> {
+class _OfflineCachedSongsPageState
+    extends ConsumerState<OfflineCachedSongsPage> {
+  /// 离线缓存页播放队列的来源标识（用于「播放全部」按钮切换暂停/继续）。
+  static const _originId = 'collection:offline-cached-songs';
+  static const _origin = QueueOrigin(QueueOriginKind.other, _originId);
+
   List<CachedSongInfo> _songs = const [];
   // 全量转换只做一次:itemBuilder 直接下标取,避免每次 build/滚动把整张表重建 N 次。
   List<Song> _songView = const [];
@@ -66,22 +72,13 @@ class _OfflineCachedSongsPageState extends ConsumerState<OfflineCachedSongsPage>
   Future<void> _playAll() async {
     final songs = _toSongs();
     if (songs.isEmpty) return;
-    await playEffectiveQueue(
-      ref,
-      songs,
-      origin: const QueueOrigin(QueueOriginKind.other),
-    );
+    await playEffectiveQueue(ref, songs, origin: _origin);
   }
 
   Future<void> _playAt(int index) async {
     final songs = _toSongs();
     if (songs.isEmpty || index >= songs.length) return;
-    await playEffectiveQueue(
-      ref,
-      songs,
-      startIndex: index,
-      origin: const QueueOrigin(QueueOriginKind.other),
-    );
+    await playEffectiveQueue(ref, songs, startIndex: index, origin: _origin);
   }
 
   static String _formatBytes(int bytes) {
@@ -102,37 +99,63 @@ class _OfflineCachedSongsPageState extends ConsumerState<OfflineCachedSongsPage>
     final currentSongId = ref.watch(
       playerProvider.select((s) => s.currentSong?.id),
     );
+    final queueOrigin = ref.watch(queueOriginProvider);
+    final isNowPlaying = queueOrigin?.matchesCollectionId(_originId) ?? false;
+    final isPlaying = isNowPlaying
+        ? ref.watch(effectiveIsPlayingProvider)
+        : false;
 
     return MusicFlowScaffold(
       topBar: MusicFlowTopBar.back(
         context: context,
         title: loc.offline_cache_cached_songs_title,
-        subtitle: count == 0 ? null : loc.offline_cache_song_subtitle(count, _formatBytes(totalBytes)),
+        subtitle: count == 0
+            ? null
+            : loc.offline_cache_song_subtitle(count, _formatBytes(totalBytes)),
       ),
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : _songs.isEmpty
-              ? _buildEmpty(loc)
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 24),
-                  itemCount: _songs.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == 0) return _buildPlayAllHeader(loc, totalBytes);
-                    final info = _songs[index - 1];
-                    return MusicFlowSongRow(
-                      song: _songView[index - 1],
-                      index: index,
-                      isCurrent: info.songId == currentSongId,
-                      onPressed: () => unawaited(_playAt(index - 1)),
-                      onMorePressed: null,
-                      showMoreButton: false,
-                    );
-                  },
-                ),
+          ? _buildEmpty(loc)
+          : ListView.builder(
+              padding: const EdgeInsets.only(bottom: 24),
+              itemCount: _songs.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return _buildPlayAllHeader(
+                    loc,
+                    totalBytes,
+                    isNowPlaying: isNowPlaying,
+                    isPlaying: isPlaying,
+                  );
+                }
+                final info = _songs[index - 1];
+                return MusicFlowSongRow(
+                  song: _songView[index - 1],
+                  index: index,
+                  isCurrent: info.songId == currentSongId,
+                  onPressed: () => unawaited(_playAt(index - 1)),
+                  onMorePressed: null,
+                  showMoreButton: false,
+                );
+              },
+            ),
     );
   }
 
-  Widget _buildPlayAllHeader(AppLocalizations loc, int totalBytes) {
+  Widget _buildPlayAllHeader(
+    AppLocalizations loc,
+    int totalBytes, {
+    required bool isNowPlaying,
+    required bool isPlaying,
+  }) {
+    final playToggle = resolvePlayAllToggle(
+      loc: loc,
+      isNowPlaying: isNowPlaying,
+      isPlaying: isPlaying,
+      onPlay: _songs.isEmpty ? null : () => unawaited(_playAll()),
+      onTogglePlayback: () => unawaited(toggleEffectivePlayback(ref)),
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -151,9 +174,9 @@ class _OfflineCachedSongsPageState extends ConsumerState<OfflineCachedSongsPage>
             ),
           ),
           MusicFlowButton.primary(
-            label: loc.library_play_all,
-            leadingIcon: AppIcons.play,
-            onPressed: _songs.isEmpty ? null : () => unawaited(_playAll()),
+            label: playToggle.label,
+            leadingIcon: playToggle.icon,
+            onPressed: playToggle.onPressed,
           ),
         ],
       ),

@@ -30,7 +30,10 @@ class PlaylistSelectionBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(loc.library_remove_from_current_playlist, style: context.musicFlowTypography.title),
+        Text(
+          loc.library_remove_from_current_playlist,
+          style: context.musicFlowTypography.title,
+        ),
         SizedBox(height: context.musicFlowSpacing.xxs),
         Text(
           loc.library_selected_count_rationale('$selectedCount'),
@@ -41,13 +44,14 @@ class PlaylistSelectionBar extends StatelessWidget {
       ],
     );
 
-    MusicFlowButton removeButton({required bool expand}) => MusicFlowButton.destructive(
-      label: removing ? loc.library_removing : loc.library_remove_selected,
-      semanticLabel: loc.library_remove_selected_semantics,
-      leadingIcon: AppIcons.removeCircle,
-      expand: expand,
-      onPressed: removing ? null : onRemove,
-    );
+    MusicFlowButton removeButton({required bool expand}) =>
+        MusicFlowButton.destructive(
+          label: removing ? loc.library_removing : loc.library_remove_selected,
+          semanticLabel: loc.library_remove_selected_semantics,
+          leadingIcon: AppIcons.removeCircle,
+          expand: expand,
+          onPressed: removing ? null : onRemove,
+        );
 
     return MusicFlowSurface(
       level: MusicFlowSurfaceLevel.surface,
@@ -92,14 +96,10 @@ class PlaylistIdentityHeader extends StatelessWidget {
   const PlaylistIdentityHeader({
     required this.playlist,
     required this.songCount,
-    this.isNowPlaying = false,
   });
 
   final Playlist playlist;
   final int songCount;
-
-  /// 该歌单是否正在播放：封面右下角叠加半透明遮罩 + 白色跳动竖条。
-  final bool isNowPlaying;
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +120,6 @@ class PlaylistIdentityHeader extends StatelessWidget {
                 semanticLabel: loc.library_playlist_cover(playlist.name),
                 heroTag: 'playlist-cover-${playlist.id}',
                 requestSize: 480,
-                isNowPlaying: isNowPlaying,
               ),
             );
             final information = Column(
@@ -155,7 +154,9 @@ class PlaylistIdentityHeader extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      playlist.public ? loc.library_public_playlist : loc.library_private_playlist,
+                      playlist.public
+                          ? loc.library_public_playlist
+                          : loc.library_private_playlist,
                       style: context.musicFlowTypography.metadata.copyWith(
                         color: context.musicFlowColors.muted,
                       ),
@@ -234,13 +235,17 @@ class PlaylistLoadingPreview extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Text(name, style: context.musicFlowTypography.display),
+                            Text(
+                              name,
+                              style: context.musicFlowTypography.display,
+                            ),
                             SizedBox(height: context.musicFlowSpacing.sm),
                             Text(
                               loc.library_song_count('$songCount'),
-                              style: context.musicFlowTypography.metadata.copyWith(
-                                color: context.musicFlowColors.muted,
-                              ),
+                              style: context.musicFlowTypography.metadata
+                                  .copyWith(
+                                    color: context.musicFlowColors.muted,
+                                  ),
                             ),
                           ],
                         ),

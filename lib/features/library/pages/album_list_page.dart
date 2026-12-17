@@ -76,7 +76,10 @@ class _AlbumListPageState extends ConsumerState<AlbumListPage> {
     // 标题下方只显示本页对应的计数（共多少张专辑）。
     final countsText = ref
         .watch(libraryCountsProvider)
-        .maybeWhen(data: (counts) => counts.albumsLabel ?? '', orElse: () => '');
+        .maybeWhen(
+          data: (counts) => counts.albumsLabel ?? '',
+          orElse: () => '',
+        );
 
     return VisibleRemoteRetryScope(
       branchIndex: libraryBranchIndex,
@@ -145,8 +148,10 @@ class _AlbumListPageState extends ConsumerState<AlbumListPage> {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final targetExtent = textScale >= 1.6 ? 280.0 : 180.0;
-    final crossAxisCount =
-        math.max(1, (math.min(1400.0, screenWidth) / targetExtent).floor());
+    final crossAxisCount = math.max(
+      1,
+      (math.min(1400.0, screenWidth) / targetExtent).floor(),
+    );
 
     return Align(
       alignment: Alignment.topCenter,
@@ -166,14 +171,14 @@ class _AlbumListPageState extends ConsumerState<AlbumListPage> {
               left: context.musicFlowPageHorizontalPadding,
               right: context.musicFlowPageHorizontalPadding,
               top: context.musicFlowSpacing.xs,
-              bottom: context.musicFlowSpacing.xxl +
+              bottom:
+                  context.musicFlowSpacing.xxl +
                   context.musicFlowShellBottomObstruction,
             ),
             emptyTitle: loc.library_empty_albums,
             emptyDescription: loc.library_empty_albums_desc,
             emptyIcon: AppIcons.albumOutline,
-            itemBuilder: (context, index, album) =>
-                _buildTile(index, album!),
+            itemBuilder: (context, index, album) => _buildTile(index, album!),
           ),
         ),
       ),
@@ -181,12 +186,9 @@ class _AlbumListPageState extends ConsumerState<AlbumListPage> {
   }
 
   Widget _buildTile(int index, Album album) {
-    // 当前播放来源：识别正在播放的专辑（封面叠加跳动竖条）。
-    final queueOrigin = ref.watch(queueOriginProvider);
     return MusicFlowAlbumTile(
       key: ValueKey('album-tile-${album.id}'),
       album: album,
-      isNowPlaying: queueOrigin?.matchesAlbum(album.id) ?? false,
       onPressed: () {
         Navigator.of(context).push<void>(
           MusicFlowPageRoute<void>(
@@ -195,11 +197,8 @@ class _AlbumListPageState extends ConsumerState<AlbumListPage> {
           ),
         );
       },
-      onLongPress: () => showAlbumOptionsSheet(
-        context: context,
-        ref: ref,
-        album: album,
-      ),
+      onLongPress: () =>
+          showAlbumOptionsSheet(context: context, ref: ref, album: album),
     );
   }
 }

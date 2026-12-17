@@ -2,7 +2,7 @@
 //
 // 覆盖：DiscoverPlaylistTile（封面/图标分支 + 点按/长按）/ DiscoverPlaylistLoading
 // （列数随宽度与字号）/ DiscoverPlaylistCard（封面/远程封面/空封面、副标题有无、
-// loading 遮罩、正在播放外沿光圈与播放按钮共存、compact 播放按钮可点、长按）/
+// loading 遮罩、正在播放常亮暂停按钮、compact 播放按钮可点、长按）/
 // DiscoverPlaylistCardLoading。
 //
 // 封面走 CoverArtImage：地址未就绪时不发网络请求（无 Timer），用例尾部卸载树。
@@ -19,8 +19,6 @@ import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_playlist_widgets.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
-import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 Playlist _playlist({String? coverArt}) => Playlist(
   id: 'pl-1',
@@ -194,20 +192,23 @@ void main() {
       expect(longPress, 1);
     });
 
-    testWidgets('isNowPlaying：显示外沿光圈且保留播放按钮', (tester) async {
+    testWidgets('isNowPlaying：常亮暂停按钮，点按暂停当前播放', (tester) async {
+      var toggles = 0;
       await _pump(
         tester,
         DiscoverPlaylistCard(
           title: 'E',
           coverArtId: 'pl-1',
           isNowPlaying: true,
+          isPlaying: true,
           onPlay: () {},
+          onTogglePlayback: () => toggles++,
           onPressed: () {},
         ),
       );
-      expect(find.byType(NowPlayingRing), findsOneWidget);
-      expect(find.byType(NowPlayingCoverOverlay), findsNothing);
-      expect(find.byIcon(AppIcons.play), findsOneWidget);
+      expect(find.byIcon(AppIcons.pause), findsOneWidget);
+      await tester.tap(find.byIcon(AppIcons.pause));
+      expect(toggles, 1);
     });
 
     testWidgets('compact：播放按钮常驻可点，触发 onPlay', (tester) async {

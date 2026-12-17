@@ -10,11 +10,13 @@ import 'package:musicflow_client/providers/player/effective_playback_provider.da
 import 'package:musicflow_client/providers/api/music_provider.dart';
 import 'package:musicflow_client/providers/ui/navigation_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
+import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
 import 'package:musicflow_client/widgets/song_list_item.dart';
 import 'package:musicflow_client/widgets/visible_remote_retry_scope.dart';
 import 'package:musicflow_client/features/player/widgets/song_options_sheet.dart';
 import 'package:musicflow_client/features/library/widgets/album_options_sheet.dart';
 import 'package:musicflow_client/features/library/widgets/media_detail_components.dart';
+import 'package:musicflow_client/features/library/widgets/play_all_toggle.dart';
 import 'package:musicflow_client/features/library/pages/album_detail_page.dart';
 
 class ArtistDetailPage extends ConsumerStatefulWidget {
@@ -27,11 +29,9 @@ class ArtistDetailPage extends ConsumerStatefulWidget {
 }
 
 class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
-
   /// 当前播放歌曲 id：识别正在播放的歌曲行（封面叠加跳动竖条）。
-  String? get _currentSongId => ref.watch(
-    playerProvider.select((state) => state.currentSong?.id),
-  );
+  String? get _currentSongId =>
+      ref.watch(playerProvider.select((state) => state.currentSong?.id));
 
   bool _isCurrentSong(String songId) => songId == _currentSongId;
   static const int _topSongsPreviewCount = 5;
@@ -50,6 +50,13 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
     final topSongsLoadFailed = currentArtistName == null
         ? false
         : ref.watch(topSongsByArtistLoadFailedProvider(currentArtistName));
+    // 当前播放来源：识别本艺术家是否正在播放（播放按钮改为常亮暂停/继续）。
+    final queueOrigin = ref.watch(queueOriginProvider);
+    final isNowPlaying = queueOrigin?.matchesArtist(widget.artistId) ?? false;
+    final isPlaying = isNowPlaying
+        ? ref.watch(effectiveIsPlayingProvider)
+        : false;
+    final artistOrigin = QueueOrigin(QueueOriginKind.artist, widget.artistId);
 
     return VisibleRemoteRetryScope(
       branchIndex: libraryBranchIndex,
@@ -116,11 +123,18 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                         starred: artist.starred,
                         songCount: songs.length,
                         albumCount: albums.length,
+                        isNowPlaying: isNowPlaying,
+                        isPlaying: isPlaying,
+                        onTogglePlayback: () => toggleEffectivePlayback(ref),
                         onToggleStarred: () =>
                             _toggleArtistStarred(artist.id, artist.starred),
                         onPlay: songs.isEmpty
                             ? null
-                            : () => playEffectiveQueue(ref, songs),
+                            : () => playEffectiveQueue(
+                                ref,
+                                songs,
+                                origin: artistOrigin,
+                              ),
                       ),
                     ),
                     if (loadFailed)
@@ -149,7 +163,14 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                       ),
                     ),
                     if (_selectedSection == 0)
-                      ..._buildSongSlivers(artist.name, songs, topSongsAsync)
+                      ..._buildSongSlivers(
+                        artist.name,
+                        songs,
+                        topSongsAsync,
+                        isNowPlaying: isNowPlaying,
+                        isPlaying: isPlaying,
+                        artistOrigin: artistOrigin,
+                      )
                     else
                       ..._buildAlbumSlivers(albums),
                     SliverToBoxAdapter(
@@ -182,9 +203,21 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
   List<Widget> _buildSongSlivers(
     String artistName,
     List<Song> songs,
-    AsyncValue<List<Song>> topSongsAsync,
-  ) {
+    AsyncValue<List<Song>> topSongsAsync, {
+    required bool isNowPlaying,
+    required bool isPlaying,
+    required QueueOrigin artistOrigin,
+  }) {
     final loc = AppLocalizations.of(context);
+    final playToggle = resolvePlayAllToggle(
+      loc: loc,
+      isNowPlaying: isNowPlaying,
+      isPlaying: isPlaying,
+      onPlay: songs.isEmpty
+          ? null
+          : () => playEffectiveQueue(ref, songs, origin: artistOrigin),
+      onTogglePlayback: () => toggleEffectivePlayback(ref),
+    );
     final slivers = <Widget>[
       SliverToBoxAdapter(
         child: topSongsAsync.when(
@@ -205,9 +238,13 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                 children: <Widget>[
                   MusicFlowSectionHeader(
                     title: loc.library_top_songs,
-                    description: loc.library_top_songs_count('${topSongs.length}'),
+                    description: loc.library_top_songs_count(
+                      '${topSongs.length}',
+                    ),
                     actionLabel: topSongs.length > _topSongsPreviewCount
-                        ? (_showAllTopSongs ? loc.action_collapse : loc.action_show_all)
+                        ? (_showAllTopSongs
+                              ? loc.action_collapse
+                              : loc.action_show_all)
                         : null,
                     onAction: () {
                       setState(() => _showAllTopSongs = !_showAllTopSongs);
@@ -239,11 +276,11 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
       SliverToBoxAdapter(
         child: MusicFlowSectionHeader(
           title: loc.library_all_songs,
-          description: songs.isEmpty ? loc.library_no_playable_songs : loc.library_song_count('${songs.length}'),
-          actionLabel: songs.isEmpty ? null : loc.library_play_all,
-          onAction: songs.isEmpty
-              ? null
-              : () => playEffectiveQueue(ref, songs),
+          description: songs.isEmpty
+              ? loc.library_no_playable_songs
+              : loc.library_song_count('${songs.length}'),
+          actionLabel: songs.isEmpty ? null : playToggle.label,
+          onAction: songs.isEmpty ? null : playToggle.onPressed,
           padding: EdgeInsets.fromLTRB(
             context.musicFlowSpacing.md,
             context.musicFlowSpacing.lg,
@@ -293,6 +330,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
           ref,
           topSongs,
           startIndex: queueIndex < 0 ? index : queueIndex,
+          origin: QueueOrigin(QueueOriginKind.artist, widget.artistId),
         );
       },
       onLongPress: () => showSongOptionsSheet(context: context, song: song),
@@ -309,9 +347,9 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
         ref,
         songs,
         startIndex: index,
+        origin: QueueOrigin(QueueOriginKind.artist, widget.artistId),
       ),
-      onLongPress: () =>
-          showSongOptionsSheet(context: context, song: song),
+      onLongPress: () => showSongOptionsSheet(context: context, song: song),
     );
   }
 
@@ -422,13 +460,18 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
       ref.invalidate(starredProvider);
       if (mounted) {
         ToastNotifier.show(
-          nextStarred ? loc.library_favorited_artist : loc.library_unfavorited_artist,
+          nextStarred
+              ? loc.library_favorited_artist
+              : loc.library_unfavorited_artist,
           kind: MusicFlowMessageKind.success,
         );
       }
     } catch (error) {
       if (mounted) {
-        ToastNotifier.show(loc.library_operation_failed('$error'), kind: MusicFlowMessageKind.error);
+        ToastNotifier.show(
+          loc.library_operation_failed('$error'),
+          kind: MusicFlowMessageKind.error,
+        );
       }
     }
   }
@@ -472,6 +515,9 @@ class _ArtistIdentityHeader extends StatelessWidget {
     required this.albumCount,
     required this.onToggleStarred,
     required this.onPlay,
+    required this.onTogglePlayback,
+    required this.isNowPlaying,
+    required this.isPlaying,
   });
 
   final String artistName;
@@ -481,10 +527,21 @@ class _ArtistIdentityHeader extends StatelessWidget {
   final int albumCount;
   final VoidCallback onToggleStarred;
   final VoidCallback? onPlay;
+  final VoidCallback onTogglePlayback;
+  final bool isNowPlaying;
+  final bool isPlaying;
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    final playToggle = resolvePlayAllToggle(
+      loc: loc,
+      isNowPlaying: isNowPlaying,
+      isPlaying: isPlaying,
+      onPlay: onPlay,
+      onTogglePlayback: onTogglePlayback,
+      idleLabel: loc.library_play_songs,
+    );
     return MediaDetailHeaderSurface(
       coverArtId: coverArtId,
       child: Padding(
@@ -530,13 +587,15 @@ class _ArtistIdentityHeader extends StatelessWidget {
                   runSpacing: context.musicFlowSpacing.xs,
                   children: <Widget>[
                     MusicFlowButton.primary(
-                      label: loc.library_play_songs,
-                      leadingIcon: AppIcons.play,
-                      onPressed: onPlay,
+                      label: playToggle.label,
+                      leadingIcon: playToggle.icon,
+                      onPressed: playToggle.onPressed,
                     ),
                     MusicFlowIconButton(
                       icon: starred ? AppIcons.heart : AppIcons.heartOutline,
-                      label: starred ? loc.library_unfavorite_artist : loc.library_favorite_artist,
+                      label: starred
+                          ? loc.library_unfavorite_artist
+                          : loc.library_favorite_artist,
                       selected: starred,
                       onPressed: onToggleStarred,
                     ),
@@ -619,7 +678,10 @@ class _ArtistAlbumRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     return MusicFlowPressable(
-      semanticLabel: loc.library_album_count_semantics(album.name, '${album.songCount}'),
+      semanticLabel: loc.library_album_count_semantics(
+        album.name,
+        '${album.songCount}',
+      ),
       onPressed: onPressed,
       onLongPress: onLongPress,
       minimumSize: const Size(double.infinity, 104),

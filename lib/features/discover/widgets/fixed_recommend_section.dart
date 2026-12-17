@@ -6,6 +6,7 @@ import 'package:musicflow_client/core/offline/dynamic_cover_keys.dart';
 import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/providers/library/recommend_provider.dart';
+import 'package:musicflow_client/providers/player/effective_playback_provider.dart';
 import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
 import 'package:musicflow_client/features/discover/discover_page_support.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_playlist_widgets.dart';
@@ -30,13 +31,15 @@ class FixedRecommendSection extends ConsumerWidget {
     final loadFailed = ref.watch(homeCardsLoadFailedProvider);
     // 当前播放来源：识别正在播放的歌单（封面叠加跳动竖条）。
     final queueOrigin = ref.watch(queueOriginProvider);
+    // 仅在播放来源是歌单时才订阅有效播放态（避免无谓唤醒投屏/直投 provider）。
+    final isPlaying = (queueOrigin?.isPlaylist ?? false)
+        ? ref.watch(effectiveIsPlayingProvider)
+        : false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        MusicFlowSectionHeader.compact(
-          title: loc.discover_for_you,
-        ),
+        MusicFlowSectionHeader.compact(title: loc.discover_for_you),
         SizedBox(height: context.musicFlowSpacing.xxs),
         sectionAsync.when(
           skipLoadingOnRefresh: true,
@@ -57,24 +60,33 @@ class FixedRecommendSection extends ConsumerWidget {
             }
             // 固定卡 + 随机歌单合并为横向卡片行，样式与「插件推荐」完全一致：
             // 152 宽封面、playlistRailHeight 行高、HoverableHorizontalScroll 左右滑动。
-            final cards = <({String id, String name, String coverArt, int songCount, String playlistId})>[
-              for (final c in section.fixed)
-                (
-                  id: c.playlistId,
-                  name: c.playlistName.isNotEmpty ? c.playlistName : c.name,
-                  coverArt: c.coverArt ?? '',
-                  songCount: c.songCount,
-                  playlistId: c.playlistId,
-                ),
-              for (final p in section.random)
-                (
-                  id: p.id,
-                  name: p.name,
-                  coverArt: p.coverArt ?? '',
-                  songCount: p.songCount,
-                  playlistId: p.id,
-                ),
-            ];
+            final cards =
+                <
+                  ({
+                    String id,
+                    String name,
+                    String coverArt,
+                    int songCount,
+                    String playlistId,
+                  })
+                >[
+                  for (final c in section.fixed)
+                    (
+                      id: c.playlistId,
+                      name: c.playlistName.isNotEmpty ? c.playlistName : c.name,
+                      coverArt: c.coverArt ?? '',
+                      songCount: c.songCount,
+                      playlistId: c.playlistId,
+                    ),
+                  for (final p in section.random)
+                    (
+                      id: p.id,
+                      name: p.name,
+                      coverArt: p.coverArt ?? '',
+                      songCount: p.songCount,
+                      playlistId: p.id,
+                    ),
+                ];
             return HoverableHorizontalScroll(
               builder: (context, controller) => SizedBox(
                 height: playlistRailHeight(context),
@@ -97,12 +109,13 @@ class FixedRecommendSection extends ConsumerWidget {
                       isNowPlaying:
                           queueOrigin?.matchesPlaylist(card.playlistId) ??
                           false,
+                      isPlaying: isPlaying,
+                      onTogglePlayback: () => toggleEffectivePlayback(ref),
                       // 动态歌单封面每日变化：不读不写离线缓存，冷启动每次重拉。
-                      alwaysFresh:
-                          DynamicCoverKeys.isDynamicPlaylist(
-                            card.name,
-                            id: card.playlistId,
-                          ),
+                      alwaysFresh: DynamicCoverKeys.isDynamicPlaylist(
+                        card.name,
+                        id: card.playlistId,
+                      ),
                       onLongPress: () => showPlaylistOptionsSheet(
                         context: context,
                         playlist: Playlist(
@@ -114,11 +127,11 @@ class FixedRecommendSection extends ConsumerWidget {
                         ),
                       ),
                       onPlay: () => playLocalPlaylistById(
-                            ref,
-                            card.playlistId,
-                            coverArtId: card.coverArt,
-                            playlistName: card.name,
-                          ),
+                        ref,
+                        card.playlistId,
+                        coverArtId: card.coverArt,
+                        playlistName: card.name,
+                      ),
                       onPressed: () {
                         Navigator.of(context).push<void>(
                           MusicFlowPageRoute<void>(

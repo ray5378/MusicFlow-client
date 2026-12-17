@@ -6,6 +6,7 @@ import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/data/models/recommend.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/providers/library/recommend_provider.dart';
+import 'package:musicflow_client/providers/player/effective_playback_provider.dart';
 import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
 import 'package:musicflow_client/features/discover/discover_page_support.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_playlist_widgets.dart';
@@ -18,7 +19,10 @@ import 'package:musicflow_client/features/library/widgets/playlist_options_sheet
 /// 名称去掉末尾「音乐」与主项目前端保持一致。
 String localChannelTitle(AppLocalizations loc, LocalRecommendChannel channel) {
   final base = channel.name.endsWith(loc.discover_music_suffix)
-      ? channel.name.substring(0, channel.name.length - loc.discover_music_suffix.length)
+      ? channel.name.substring(
+          0,
+          channel.name.length - loc.discover_music_suffix.length,
+        )
       : channel.name;
   final tag = (channel.subtag != null && channel.subtag!.isNotEmpty)
       ? channel.subtag!
@@ -40,6 +44,10 @@ class LocalPlatformRecommendSection extends ConsumerWidget {
     final loadFailed = ref.watch(localRecommendChannelsLoadFailedProvider);
     // 当前播放来源：识别正在播放的歌单（封面叠加跳动竖条）。
     final queueOrigin = ref.watch(queueOriginProvider);
+    // 仅在播放来源是歌单时才订阅有效播放态（避免无谓唤醒投屏/直投 provider）。
+    final isPlaying = (queueOrigin?.isPlaylist ?? false)
+        ? ref.watch(effectiveIsPlayingProvider)
+        : false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -50,8 +58,7 @@ class LocalPlatformRecommendSection extends ConsumerWidget {
           skipLoadingOnRefresh: true,
           skipLoadingOnReload: true,
           data: (channels) {
-            final allPlaylists =
-                channels.expand((c) => c.playlists).toList();
+            final allPlaylists = channels.expand((c) => c.playlists).toList();
             if (allPlaylists.isEmpty) {
               // 数据驱动解耦:服务端暂无平台推荐数据时整块隐藏;仅加载失败才保留
               // 错误提示(可重试),避免空数据/失败占位堆满首屏。
@@ -109,11 +116,15 @@ class LocalPlatformRecommendSection extends ConsumerWidget {
                             return DiscoverPlaylistCard(
                               width: kPlaylistCardWidth,
                               title: pl.name,
-                              subtitle: loc.discover_track_count('${pl.songCount}'),
+                              subtitle: loc.discover_track_count(
+                                '${pl.songCount}',
+                              ),
                               coverArtId: pl.coverArt,
                               isNowPlaying:
-                                  queueOrigin?.matchesPlaylist(pl.id) ??
-                                  false,
+                                  queueOrigin?.matchesPlaylist(pl.id) ?? false,
+                              isPlaying: isPlaying,
+                              onTogglePlayback: () =>
+                                  toggleEffectivePlayback(ref),
                               onLongPress: () => showPlaylistOptionsSheet(
                                 context: context,
                                 playlist: Playlist(
@@ -125,11 +136,11 @@ class LocalPlatformRecommendSection extends ConsumerWidget {
                                 ),
                               ),
                               onPlay: () => playLocalPlaylistById(
-                            ref,
-                            pl.id,
-                            coverArtId: pl.coverArt,
-                            playlistName: pl.name,
-                          ),
+                                ref,
+                                pl.id,
+                                coverArtId: pl.coverArt,
+                                playlistName: pl.name,
+                              ),
                               onPressed: () {
                                 Navigator.of(context).push<void>(
                                   MusicFlowPageRoute<void>(

@@ -5,7 +5,6 @@ import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/data/models/album.dart';
 import 'package:musicflow_client/providers/ui/palette_provider.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/features/library/utils/library_sorting.dart';
 
@@ -13,8 +12,8 @@ Future<SongSortOption?> showMediaSongSortSheet({
   required BuildContext context,
   required SongSortOption current,
 }) {
-    final loc = AppLocalizations.of(context);
-    return showMusicFlowBottomSheet<SongSortOption>(
+  final loc = AppLocalizations.of(context);
+  return showMusicFlowBottomSheet<SongSortOption>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -126,7 +125,6 @@ class MediaDetailArtwork extends StatelessWidget {
     this.heroTag,
     this.circular = false,
     this.requestSize = 720,
-    this.isNowPlaying = false,
   });
 
   final String? coverArtId;
@@ -134,9 +132,6 @@ class MediaDetailArtwork extends StatelessWidget {
   final Object? heroTag;
   final bool circular;
   final int requestSize;
-
-  /// 当前媒体是否正在播放：封面右下角叠加半透明遮罩 + 白色跳动竖条。
-  final bool isNowPlaying;
 
   @override
   Widget build(BuildContext context) {
@@ -148,27 +143,16 @@ class MediaDetailArtwork extends StatelessWidget {
     );
     artwork = circular
         ? ClipOval(child: artwork)
-        : ClipRRect(borderRadius: context.musicFlowRadii.surface, child: artwork);
+        : ClipRRect(
+            borderRadius: context.musicFlowRadii.surface,
+            child: artwork,
+          );
 
     if (heroTag != null) {
       artwork = Hero(tag: heroTag!, child: artwork);
     }
 
-    if (!isNowPlaying) return artwork;
-
-    // 正在播放：封面右下角半透明遮罩 + 白色跳动竖条（尺寸随封面自适应）。
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final coverSize = constraints.biggest.shortestSide;
-        return Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            artwork,
-            NowPlayingCoverOverlay(size: coverSize),
-          ],
-        );
-      },
-    );
+    return artwork;
   }
 }
 
@@ -206,7 +190,9 @@ class MediaDetailSectionSwitcher extends StatelessWidget {
                   child: Ink(
                     decoration: BoxDecoration(
                       color: index == selectedIndex
-                          ? context.musicFlowColors.accent.withValues(alpha: 0.12)
+                          ? context.musicFlowColors.accent.withValues(
+                              alpha: 0.12,
+                            )
                           : Colors.transparent,
                       borderRadius: context.musicFlowRadii.control,
                     ),
@@ -272,7 +258,11 @@ class MediaDetailAlbumTile extends StatelessWidget {
             ),
           ),
           SizedBox(height: context.musicFlowSpacing.xs),
-          Text(album.name, style: context.musicFlowTypography.title, maxLines: 2),
+          Text(
+            album.name,
+            style: context.musicFlowTypography.title,
+            maxLines: 2,
+          ),
           SizedBox(height: context.musicFlowSpacing.xxs),
           Text(
             metadata,
@@ -364,7 +354,10 @@ class MediaLoadNotice extends StatelessWidget {
                 child: Text(message, style: context.musicFlowTypography.body),
               ),
               SizedBox(width: context.musicFlowSpacing.xs),
-              MusicFlowButton.ghost(label: loc.widgets_retry, onPressed: onRetry),
+              MusicFlowButton.ghost(
+                label: loc.widgets_retry,
+                onPressed: onRetry,
+              ),
             ],
           ),
         ),

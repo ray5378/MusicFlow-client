@@ -3,7 +3,6 @@ import 'dart:ui' show Tristate;
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/theme/app_theme.dart';
 import 'package:musicflow_client/data/models/song.dart';
-import 'package:musicflow_client/widgets/now_playing_ring.dart';
 import 'package:musicflow_client/widgets/song_list_item.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -62,8 +61,7 @@ void main() {
     final moreSize = tester.getSize(moreSemantics);
     expect(moreSize.width, greaterThanOrEqualTo(48));
     expect(moreSize.height, greaterThanOrEqualTo(48));
-    // 正在播放行：封面外沿展示流动光圈。
-    expect(find.byType(NowPlayingRing), findsOneWidget);
+    // 正在播放行：仅保留语义标签，不再在封面叠加竖条。
     expect(find.byIcon(AppIcons.heart), findsOneWidget);
     expect(find.byIcon(AppIcons.cloud), findsOneWidget);
     expect(find.byIcon(AppIcons.more), findsOneWidget);

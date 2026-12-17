@@ -16,6 +16,7 @@ import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/features/library/utils/library_sorting.dart';
 import 'package:musicflow_client/features/library/widgets/album_options_sheet.dart';
 import 'package:musicflow_client/features/library/widgets/media_detail_components.dart';
+import 'package:musicflow_client/features/library/widgets/play_all_toggle.dart';
 
 class AlbumDetailPage extends ConsumerStatefulWidget {
   const AlbumDetailPage({super.key, required this.albumId});
@@ -35,9 +36,12 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
     final detailAsync = ref.watch(albumDetailProvider(widget.albumId));
     final loadFailed = ref.watch(albumDetailLoadFailedProvider(widget.albumId));
     final currentAlbum = detailAsync.valueOrNull?.album;
-    // 当前播放来源：识别本专辑是否正在播放（封面叠加跳动竖条）。
+    // 当前播放来源：识别本专辑是否正在播放（播放全部按钮改为常亮暂停/继续）。
     final queueOrigin = ref.watch(queueOriginProvider);
     final isNowPlaying = queueOrigin?.matchesAlbum(widget.albumId) ?? false;
+    final isPlaying = isNowPlaying
+        ? ref.watch(effectiveIsPlayingProvider)
+        : false;
 
     return VisibleRemoteRetryScope(
       branchIndex: libraryBranchIndex,
@@ -100,6 +104,8 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                         album: album,
                         songs: songs,
                         isNowPlaying: isNowPlaying,
+                        isPlaying: isPlaying,
+                        onTogglePlayback: () => toggleEffectivePlayback(ref),
                         onPlay: songs.isEmpty
                             ? null
                             : () => playEffectiveQueue(
@@ -133,7 +139,10 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                         title: loc.library_tracks,
                         description: songs.isEmpty
                             ? loc.library_album_no_tracks
-                            : loc.library_track_count_sort('${songs.length}', _sortOption.label(loc)),
+                            : loc.library_track_count_sort(
+                                '${songs.length}',
+                                _sortOption.label(loc),
+                              ),
                         padding: EdgeInsets.fromLTRB(
                           context.musicFlowSpacing.md,
                           compact
@@ -231,13 +240,18 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
       ref.invalidate(frequentAlbumsProvider);
       if (mounted) {
         ToastNotifier.show(
-          nextStarred ? loc.library_favorited_album : loc.library_unfavorited_album,
+          nextStarred
+              ? loc.library_favorited_album
+              : loc.library_unfavorited_album,
           kind: MusicFlowMessageKind.success,
         );
       }
     } catch (error) {
       if (mounted) {
-        ToastNotifier.show(loc.library_operation_failed('$error'), kind: MusicFlowMessageKind.error);
+        ToastNotifier.show(
+          loc.library_operation_failed('$error'),
+          kind: MusicFlowMessageKind.error,
+        );
       }
     }
   }
@@ -249,16 +263,22 @@ class _AlbumIdentityHeader extends StatelessWidget {
     required this.songs,
     required this.onPlay,
     required this.onToggleStarred,
+    required this.onTogglePlayback,
     this.isNowPlaying = false,
+    this.isPlaying = false,
   });
 
   final Album album;
   final List<Song> songs;
   final VoidCallback? onPlay;
   final VoidCallback onToggleStarred;
+  final VoidCallback onTogglePlayback;
 
-  /// 该专辑是否正在播放：封面右下角叠加半透明遮罩 + 白色跳动竖条。
+  /// 该专辑是否正在播放：播放全部按钮改为常亮暂停/继续按钮。
   final bool isNowPlaying;
+
+  /// 当前有效播放目标是否处于播放中。
+  final bool isPlaying;
 
   @override
   Widget build(BuildContext context) {
@@ -267,7 +287,8 @@ class _AlbumIdentityHeader extends StatelessWidget {
       coverArtId: album.coverArt,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxWidth < context.musicFlowBreakpoints.medium;
+          final compact =
+              constraints.maxWidth < context.musicFlowBreakpoints.medium;
           final wide = constraints.maxWidth >= 680;
           final padding = compact
               ? EdgeInsets.symmetric(
@@ -284,7 +305,6 @@ class _AlbumIdentityHeader extends StatelessWidget {
                 semanticLabel: loc.discover_cover_semantics(album.name),
                 heroTag: 'album-cover-${album.id}',
                 requestSize: 480,
-                isNowPlaying: isNowPlaying,
               ),
             );
 
@@ -302,6 +322,9 @@ class _AlbumIdentityHeader extends StatelessWidget {
                     actions: _AlbumActions(
                       album: album,
                       onPlay: onPlay,
+                      onTogglePlayback: onTogglePlayback,
+                      isNowPlaying: isNowPlaying,
+                      isPlaying: isPlaying,
                       onToggleStarred: onToggleStarred,
                     ),
                   ),
@@ -321,7 +344,6 @@ class _AlbumIdentityHeader extends StatelessWidget {
                 coverArtId: album.coverArt,
                 semanticLabel: loc.discover_cover_semantics(album.name),
                 heroTag: 'album-cover-${album.id}',
-                isNowPlaying: isNowPlaying,
               ),
             ),
           );
@@ -331,6 +353,9 @@ class _AlbumIdentityHeader extends StatelessWidget {
             actions: _AlbumActions(
               album: album,
               onPlay: onPlay,
+              onTogglePlayback: onTogglePlayback,
+              isNowPlaying: isNowPlaying,
+              isPlaying: isPlaying,
               onToggleStarred: onToggleStarred,
             ),
           );
@@ -404,7 +429,9 @@ class _AlbumInformation extends StatelessWidget {
         ),
         if (artist != null && artist.isNotEmpty) ...<Widget>[
           SizedBox(
-            height: compact ? context.musicFlowSpacing.xxs : context.musicFlowSpacing.xs,
+            height: compact
+                ? context.musicFlowSpacing.xxs
+                : context.musicFlowSpacing.xs,
           ),
           Text(
             artist,
@@ -422,7 +449,9 @@ class _AlbumInformation extends StatelessWidget {
           ),
         ],
         SizedBox(
-          height: compact ? context.musicFlowSpacing.xs : context.musicFlowSpacing.sm,
+          height: compact
+              ? context.musicFlowSpacing.xs
+              : context.musicFlowSpacing.sm,
         ),
         Wrap(
           spacing: context.musicFlowSpacing.xs,
@@ -439,7 +468,9 @@ class _AlbumInformation extends StatelessWidget {
         ),
         if (actions != null) ...<Widget>[
           SizedBox(
-            height: compact ? context.musicFlowSpacing.sm : context.musicFlowSpacing.lg,
+            height: compact
+                ? context.musicFlowSpacing.sm
+                : context.musicFlowSpacing.lg,
           ),
           actions!,
         ],
@@ -453,28 +484,43 @@ class _AlbumActions extends StatelessWidget {
     required this.album,
     required this.onPlay,
     required this.onToggleStarred,
+    required this.onTogglePlayback,
+    required this.isNowPlaying,
+    required this.isPlaying,
   });
 
   final Album album;
   final VoidCallback? onPlay;
   final VoidCallback onToggleStarred;
+  final VoidCallback onTogglePlayback;
+  final bool isNowPlaying;
+  final bool isPlaying;
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    final playToggle = resolvePlayAllToggle(
+      loc: loc,
+      isNowPlaying: isNowPlaying,
+      isPlaying: isPlaying,
+      onPlay: onPlay,
+      onTogglePlayback: onTogglePlayback,
+    );
     return Wrap(
       spacing: context.musicFlowSpacing.xs,
       runSpacing: context.musicFlowSpacing.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: <Widget>[
         MusicFlowButton.primary(
-          label: loc.library_play_all,
-          leadingIcon: AppIcons.play,
-          onPressed: onPlay,
+          label: playToggle.label,
+          leadingIcon: playToggle.icon,
+          onPressed: playToggle.onPressed,
         ),
         MusicFlowIconButton(
           icon: album.starred ? AppIcons.heart : AppIcons.heartOutline,
-          label: album.starred ? loc.library_unfavorite_album : loc.library_favorite_album,
+          label: album.starred
+              ? loc.library_unfavorite_album
+              : loc.library_favorite_album,
           selected: album.starred,
           onPressed: onToggleStarred,
         ),

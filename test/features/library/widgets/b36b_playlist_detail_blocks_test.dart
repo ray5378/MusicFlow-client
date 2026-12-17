@@ -20,16 +20,15 @@ Playlist _playlist({
   int songCount = 0,
   int duration = 0,
   String? coverArt,
-}) =>
-    Playlist(
-      id: id,
-      name: name,
-      comment: comment,
-      public: public,
-      songCount: songCount,
-      duration: duration,
-      coverArt: coverArt,
-    );
+}) => Playlist(
+  id: id,
+  name: name,
+  comment: comment,
+  public: public,
+  songCount: songCount,
+  duration: duration,
+  coverArt: coverArt,
+);
 
 Future<void> _pump(
   WidgetTester tester,
@@ -82,7 +81,10 @@ void main() {
         tester.element(find.byType(PlaylistSelectionBar)),
       );
       expect(find.text(loc.library_remove_selected), findsOneWidget);
-      expect(find.text(loc.library_selected_count_rationale('3')), findsOneWidget);
+      expect(
+        find.text(loc.library_selected_count_rationale('3')),
+        findsOneWidget,
+      );
       await tester.tap(find.text(loc.library_remove_selected));
       await tester.pump();
       expect(removed, 1);
@@ -225,14 +227,10 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('isNowPlaying=true → 渲染正在播放遮罩叠加', (tester) async {
+    testWidgets('歌手头部渲染正常（不再叠加播放中竖条遮罩）', (tester) async {
       await _pump(
         tester,
-        PlaylistIdentityHeader(
-          playlist: _playlist(),
-          songCount: 1,
-          isNowPlaying: true,
-        ),
+        PlaylistIdentityHeader(playlist: _playlist(), songCount: 1),
         size: const Size(900, 900),
       );
       expect(tester.takeException(), isNull);

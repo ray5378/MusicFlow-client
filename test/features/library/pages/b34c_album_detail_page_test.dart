@@ -39,7 +39,6 @@ import 'package:musicflow_client/providers/library/library_provider.dart';
 import 'package:musicflow_client/providers/library/playlist_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
 import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
 
 import '../../player/test_player_notifier.dart';
 
@@ -94,21 +93,21 @@ class _FakePlaylistRepository extends PlaylistRepository {
 const String kAlbumId = 'al-1';
 
 Album _album({bool starred = false}) => Album(
-      id: kAlbumId,
-      name: '寓言',
-      artist: '王菲',
-      coverArt: null,
-      songCount: 2,
-      duration: 500,
-      year: 2000,
-      genre: '流行',
-      starred: starred,
-    );
+  id: kAlbumId,
+  name: '寓言',
+  artist: '王菲',
+  coverArt: null,
+  songCount: 2,
+  duration: 500,
+  year: 2000,
+  genre: '流行',
+  starred: starred,
+);
 
 List<Song> _songs() => <Song>[
-      Song(id: 's1', title: '寒武纪', artist: '王菲', duration: 260),
-      Song(id: 's2', title: '新房客', artist: '王菲', duration: 210),
-    ];
+  Song(id: 's1', title: '寒武纪', artist: '王菲', duration: 260),
+  Song(id: 's2', title: '新房客', artist: '王菲', duration: 210),
+];
 
 Future<void> settle(WidgetTester tester, {int frames = 10}) async {
   for (var i = 0; i < frames; i++) {
@@ -119,12 +118,9 @@ Future<void> settle(WidgetTester tester, {int frames = 10}) async {
 late AppLocalizations loc;
 
 class _Harness {
-  _Harness({
-    this.detail,
-    this.detailError,
-    this.detailNeverCompletes = false,
-  }) : musicRepository = _FakeMusicRepository(),
-       player = _RecordingPlayer();
+  _Harness({this.detail, this.detailError, this.detailNeverCompletes = false})
+    : musicRepository = _FakeMusicRepository(),
+      player = _RecordingPlayer();
 
   final AlbumDetail? detail;
   final Object? detailError;
@@ -242,7 +238,9 @@ void main() {
   });
 
   testWidgets('有数据：渲染专辑名/歌手/元信息与歌曲列表', (tester) async {
-    final h = _Harness(detail: AlbumDetail(album: _album(), songs: _songs()));
+    final h = _Harness(
+      detail: AlbumDetail(album: _album(), songs: _songs()),
+    );
     await tester.pumpWidget(h.build(tester));
     await settle(tester);
 
@@ -256,7 +254,9 @@ void main() {
   });
 
   testWidgets('播放全部 → 整队起播 + 来源标记为 album', (tester) async {
-    final h = _Harness(detail: AlbumDetail(album: _album(), songs: _songs()));
+    final h = _Harness(
+      detail: AlbumDetail(album: _album(), songs: _songs()),
+    );
     await tester.pumpWidget(h.build(tester));
     await settle(tester);
 
@@ -267,16 +267,15 @@ void main() {
       <String>['s1', 's2'],
     ]);
     expect(h.player.playQueueStartIndices, <int>[0]);
-    expect(
-      h.container.read(queueOriginProvider)!.kind.name,
-      'album',
-    );
+    expect(h.container.read(queueOriginProvider)!.kind.name, 'album');
     expect(h.container.read(queueOriginProvider)!.id, kAlbumId);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('点第 2 首歌行 → 按索引起播', (tester) async {
-    final h = _Harness(detail: AlbumDetail(album: _album(), songs: _songs()));
+    final h = _Harness(
+      detail: AlbumDetail(album: _album(), songs: _songs()),
+    );
     await tester.pumpWidget(h.build(tester));
     await settle(tester);
 
@@ -288,16 +287,16 @@ void main() {
   });
 
   testWidgets('收藏切换成功 → 仓库收到取反值 + 成功 toast', (tester) async {
-    final h = _Harness(detail: AlbumDetail(album: _album(), songs: _songs()));
+    final h = _Harness(
+      detail: AlbumDetail(album: _album(), songs: _songs()),
+    );
     await tester.pumpWidget(h.build(tester));
     await settle(tester);
 
     await tester.tap(find.bySemanticsLabel(loc.library_favorite_album));
     await settle(tester, frames: 8);
 
-    expect(h.musicRepository.starredCalls, <(String, bool)>[
-      (kAlbumId, true),
-    ]);
+    expect(h.musicRepository.starredCalls, <(String, bool)>[(kAlbumId, true)]);
     expect(
       find.text(loc.library_favorited_album),
       findsOneWidget,
@@ -307,7 +306,9 @@ void main() {
   });
 
   testWidgets('收藏切换失败 → 仓库被调用且不崩溃', (tester) async {
-    final h = _Harness(detail: AlbumDetail(album: _album(), songs: _songs()));
+    final h = _Harness(
+      detail: AlbumDetail(album: _album(), songs: _songs()),
+    );
     h.musicRepository.setStarredError = StateError('offline');
     await tester.pumpWidget(h.build(tester));
     await settle(tester);
@@ -320,12 +321,13 @@ void main() {
   });
 
   testWidgets('loadFailed=true（缓存回退）→ 数据仍在 + 缓存提示条', (tester) async {
-    final h = _Harness(detail: AlbumDetail(album: _album(), songs: _songs()));
+    final h = _Harness(
+      detail: AlbumDetail(album: _album(), songs: _songs()),
+    );
     await tester.pumpWidget(h.build(tester));
     await settle(tester);
-    h.container
-        .read(albumDetailLoadFailedProvider(kAlbumId).notifier)
-        .state = true;
+    h.container.read(albumDetailLoadFailedProvider(kAlbumId).notifier).state =
+        true;
     await settle(tester);
 
     expect(find.text('寒武纪'), findsOneWidget, reason: '缓存内容仍展示');
@@ -333,20 +335,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('当前播放来源是该专辑 → 封面叠加跳动竖条', (tester) async {
-    final h = _Harness(detail: AlbumDetail(album: _album(), songs: _songs()));
+  testWidgets('当前播放来源是该专辑且播放中 → 播放全部变常亮暂停按钮', (tester) async {
+    final h = _Harness(
+      detail: AlbumDetail(album: _album(), songs: _songs()),
+    );
     await tester.pumpWidget(h.build(tester));
     await settle(tester);
-    h.container.read(queueOriginProvider.notifier).state =
-        QueueOrigin(QueueOriginKind.album, kAlbumId);
+    h.container.read(queueOriginProvider.notifier).state = QueueOrigin(
+      QueueOriginKind.album,
+      kAlbumId,
+    );
+    h.player.state = h.player.state.copyWith(isPlaying: true);
     await settle(tester);
 
-    expect(find.byType(NowPlayingCoverOverlay), findsOneWidget);
+    expect(find.text(loc.player_pause), findsOneWidget);
+    expect(find.byIcon(AppIcons.pause), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('排序弹窗可打开（有数据时排序按钮可用）', (tester) async {
-    final h = _Harness(detail: AlbumDetail(album: _album(), songs: _songs()));
+    final h = _Harness(
+      detail: AlbumDetail(album: _album(), songs: _songs()),
+    );
     await tester.pumpWidget(h.build(tester));
     await settle(tester);
 

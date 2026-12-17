@@ -7,7 +7,6 @@ import 'package:musicflow_client/data/models/album.dart';
 import 'package:musicflow_client/data/models/artist.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
-import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 class MusicFlowAlbumTile extends StatelessWidget {
   const MusicFlowAlbumTile({
@@ -16,16 +15,12 @@ class MusicFlowAlbumTile extends StatelessWidget {
     required this.onPressed,
     this.onLongPress,
     this.allowFullText = false,
-    this.isNowPlaying = false,
   });
 
   final Album album;
   final VoidCallback onPressed;
   final VoidCallback? onLongPress;
   final bool allowFullText;
-
-  /// 该专辑是否正在播放：封面外沿显示流动光圈（辉光呼吸 + 旋转流光）。
-  final bool isNowPlaying;
 
   @override
   Widget build(BuildContext context) {
@@ -51,10 +46,8 @@ class MusicFlowAlbumTile extends StatelessWidget {
           children: <Widget>[
             AspectRatio(
               aspectRatio: 1,
-              // Clip.none：光圈外沿与辉光溢出封面，不能被 Stack 裁切。
               child: Stack(
                 fit: StackFit.expand,
-                clipBehavior: Clip.none,
                 children: <Widget>[
                   ClipRRect(
                     borderRadius: context.musicFlowRadii.control,
@@ -85,23 +78,6 @@ class MusicFlowAlbumTile extends StatelessWidget {
                             color: context.musicFlowColors.error,
                           ),
                         ),
-                      ),
-                    ),
-                  // 正在播放：封面外沿流动光圈（辉光呼吸 + 旋转流光），
-                  // 与歌单卡片/歌曲行/队列共用 NowPlayingRingOverlay 挂载。
-                  if (isNowPlaying)
-                    Positioned.fill(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final coverSize = constraints.biggest.shortestSide;
-                          return Center(
-                            child: NowPlayingRingOverlay(
-                              size: coverSize,
-                              borderRadius:
-                                  context.musicFlowRadii.control.topLeft.x,
-                            ),
-                          );
-                        },
                       ),
                     ),
                 ],

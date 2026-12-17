@@ -34,7 +34,6 @@ import 'package:musicflow_client/features/library/widgets/library_collection_com
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
-import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 Album _album({
   String id = 'al-1',
@@ -132,20 +131,15 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('starred → 收藏心形角标；isNowPlaying → 封面外沿流动光圈', (tester) async {
+    testWidgets('starred → 收藏心形角标', (tester) async {
       await tester.pumpWidget(
         scoped(
-          MusicFlowAlbumTile(
-            album: _album(starred: true),
-            isNowPlaying: true,
-            onPressed: () {},
-          ),
+          MusicFlowAlbumTile(album: _album(starred: true), onPressed: () {}),
         ),
       );
       await settle(tester);
 
       expect(find.byIcon(AppIcons.heart), findsOneWidget);
-      expect(find.byType(NowPlayingRing), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

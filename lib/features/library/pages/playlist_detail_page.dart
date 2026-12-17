@@ -27,6 +27,7 @@ import 'package:musicflow_client/features/library/utils/library_sorting.dart';
 import 'package:musicflow_client/features/library/widgets/media_detail_components.dart';
 import 'package:musicflow_client/features/library/widgets/playlist_manage_dialogs.dart';
 import 'package:musicflow_client/features/library/widgets/playlist_options_sheet.dart';
+import 'package:musicflow_client/features/library/widgets/play_all_toggle.dart';
 
 /// 歌单详情 —— 窗口化分页加载(对齐主项目前端 useInfiniteList / 音乐库页):
 /// - 头部元数据走轻量接口([PlaylistRepository.getPlaylistMeta]),不再一次性拉全部曲目;
@@ -71,15 +72,18 @@ List<PlaylistSongEntry> _sortPlaylistEntries(
 
   final pinyinOf = createSharedPinyinResolver();
   entries.sort((left, right) {
-    final comparison =
-        compareSongsForSortCached(left.song, right.song, option, pinyinOf);
+    final comparison = compareSongsForSortCached(
+      left.song,
+      right.song,
+      option,
+      pinyinOf,
+    );
     return comparison == 0
         ? left.originalIndex.compareTo(right.originalIndex)
         : comparison;
   });
   return entries;
 }
-
 
 class PlaylistDetailPage extends ConsumerStatefulWidget {
   const PlaylistDetailPage({
@@ -224,8 +228,9 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     final loc = AppLocalizations.of(context);
     // 监听歌单内容快照:外部刷新(惰性重建/其他端修改)导致内容变化时,
     // 在选歌状态下自动清空过期选择,避免用过期索引移除错误的歌曲。
-    final currentPlaylist =
-        ref.watch(playlistDetailProvider(widget.playlistId)).valueOrNull;
+    final currentPlaylist = ref
+        .watch(playlistDetailProvider(widget.playlistId))
+        .valueOrNull;
     _scheduleSelectionResetIfStale(currentPlaylist);
 
     final displayMeta = _displayMeta;
@@ -244,7 +249,9 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
             actions: <Widget>[
               MusicFlowIconButton(
                 icon: allSongsSelected ? AppIcons.clearAll : AppIcons.selectAll,
-                label: allSongsSelected ? loc.library_deselect_all : loc.library_select_all,
+                label: allSongsSelected
+                    ? loc.library_deselect_all
+                    : loc.library_select_all,
                 selected: allSongsSelected,
                 onPressed: currentSongCount == 0 || _isRemovingSongs
                     ? null
@@ -309,10 +316,13 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
 
   Widget _body(Playlist? displayMeta) {
     final loc = AppLocalizations.of(context);
-    // 当前播放来源：识别本歌单是否正在播放（封面叠加跳动竖条）。
+    // 当前播放来源：识别本歌单是否正在播放（「播放全部」按钮改为常亮暂停/继续）。
     final queueOrigin = ref.watch(queueOriginProvider);
-    final isNowPlaying = queueOrigin?.matchesPlaylist(widget.playlistId) ??
-        false;
+    final isNowPlaying =
+        queueOrigin?.matchesPlaylist(widget.playlistId) ?? false;
+    final isPlaying = isNowPlaying
+        ? ref.watch(effectiveIsPlayingProvider)
+        : false;
     if (displayMeta == null) {
       if (_metaFailed) {
         return MusicFlowErrorState(
@@ -338,6 +348,13 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
 
     final playlist = displayMeta;
     final currentSongCount = _totalCount;
+    final playToggle = resolvePlayAllToggle(
+      loc: loc,
+      isNowPlaying: isNowPlaying,
+      isPlaying: isPlaying,
+      onPlay: currentSongCount == 0 ? null : () => unawaited(_playAll()),
+      onTogglePlayback: () => unawaited(toggleEffectivePlayback(ref)),
+    );
 
     return Align(
       alignment: Alignment.topCenter,
@@ -351,7 +368,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                 child: PlaylistIdentityHeader(
                   playlist: playlist,
                   songCount: currentSongCount,
-                  isNowPlaying: isNowPlaying,
                 ),
               ),
               if (_songList.hasError && currentSongCount == 0)
@@ -376,15 +392,16 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                       ? loc.library_select_songs_to_remove
                       : currentSongCount == 0
                       ? loc.library_playlist_no_songs
-                      : loc.library_track_count_sort('$currentSongCount', _sortOption.label(loc)),
+                      : loc.library_track_count_sort(
+                          '$currentSongCount',
+                          _sortOption.label(loc),
+                        ),
                   trailing: MusicFlowButton.primary(
-                    label: loc.library_play_all,
-                    leadingIcon: AppIcons.play,
+                    label: playToggle.label,
+                    leadingIcon: playToggle.icon,
                     // 播放全部按钮缩小为默认高度的 2/3。
                     height: context.musicFlowInteraction.buttonHeight * (2 / 3),
-                    onPressed: currentSongCount == 0
-                        ? null
-                        : () => unawaited(_playAll()),
+                    onPressed: playToggle.onPressed,
                   ),
                   padding: EdgeInsets.fromLTRB(
                     context.musicFlowSpacing.md,
@@ -434,7 +451,9 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                   key: const ValueKey<String>('playlist-detail-bottom-spacer'),
                   height:
                       context.musicFlowSpacing.xxl +
-                      (_selectionMode ? 0 : context.musicFlowShellBottomObstruction),
+                      (_selectionMode
+                          ? 0
+                          : context.musicFlowShellBottomObstruction),
                 ),
               ),
             ],
@@ -589,7 +608,9 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       );
       if (added <= 0 || !mounted) return;
       ToastNotifier.show(
-        AppLocalizations.of(context).playlist_matched_appended(added.toString()),
+        AppLocalizations.of(
+          context,
+        ).playlist_matched_appended(added.toString()),
         kind: MusicFlowMessageKind.success,
       );
     } catch (_) {
@@ -856,7 +877,9 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       } else if (error is SubsonicException) {
         final message = error.message.trim();
         NetworkErrorNotifier.show(
-          message.isEmpty ? loc.library_remove_server_refused : loc.library_remove_failed(message),
+          message.isEmpty
+              ? loc.library_remove_server_refused
+              : loc.library_remove_failed(message),
         );
       } else {
         NetworkErrorNotifier.show(loc.library_remove_failed_network);
@@ -890,8 +913,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
           _selectionRevision != selectionRevision) {
         return;
       }
-      final latest =
-          ref.read(playlistDetailProvider(playlistId)).valueOrNull;
+      final latest = ref.read(playlistDetailProvider(playlistId)).valueOrNull;
       if (latest == null || _playlistRevision(latest) == selectionRevision) {
         return;
       }
@@ -1005,7 +1027,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       context: context,
       playlistName: playlist.name,
     );
-    if (confirmed != true || !mounted) return; // [D-009] bool? 三态：null(外部 pop)/false 都不删
+    if (confirmed != true || !mounted)
+      return; // [D-009] bool? 三态：null(外部 pop)/false 都不删
 
     try {
       await ref.read(ensureActiveAddressProvider.future);
@@ -1023,4 +1046,3 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     }
   }
 }
-
