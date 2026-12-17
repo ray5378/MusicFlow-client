@@ -2,6 +2,18 @@
 
 本文件记录各版本的主要变更。版本号遵循语义化版本，仅在打 `vX.Y.Z` tag 时由 CI 构建并发布（产物：Android APK / Windows 安装包）。
 
+## [5.17.32]
+
+### Fix
+
+- 流加载看门狗阈值对齐服务端 15s 同步换源链：`kStreamLoadIdleCeilingMs` 10s → 25s
+  （15s 换源 + 8s 整曲缓冲首字节等待 + 1.5s 契约余量 = 24.5s），
+  `kStreamLoadNoProgressCeilingMs` 30s → 45s（15s 换源 + 8s 头等待 + 15s ffmpeg 首字节 = 38s + 7s 余量），
+  避免慢源换源期间被客户端看门狗抢先判死跳歌。
+- 新增服务端镜像常量 `kServerStreamFallbackSyncBudgetMs`（15000）与
+  `kServerFfmpegFirstByteTimeoutMs`（15000），并在 `b50g_watchdog_queue_policy_test.dart`
+  增加两条跨仓契约守卫（镜像值一致、idle/loading 档覆盖 15s 换源链）。
+
 ## [5.17.31]
 
 ### Fix
