@@ -71,4 +71,26 @@ void main() {
     expect(back.comment, 'live');
     expect(back.hasLyrics, isTrue);
   });
+
+  test('savedPathValue：剥离 l:/w:/s: 内部源前缀，显示音乐源内真实路径', () {
+    final local = Song(
+      id: 'local-1',
+      title: 'FAYA',
+      path: 'l:dl-648358bf667f:/MUSIC/LOSSLESS/FAYA.flac',
+    );
+    expect(savedPathValue(local), '/MUSIC/LOSSLESS/FAYA.flac');
+
+    final dav = Song(
+      id: 'dav-1',
+      title: 'T',
+      path: 'w:src-1:https://dav.local/music/a.flac',
+    );
+    expect(savedPathValue(dav), 'https://dav.local/music/a.flac');
+
+    final smb = Song(id: 'smb-1', title: 'T', path: 's:src-2:Share/Music/a.flac');
+    expect(savedPathValue(smb), 'Share/Music/a.flac');
+
+    final plain = Song(id: 'p-1', title: 'T', path: '/MUSIC/a.flac');
+    expect(savedPathValue(plain), '/MUSIC/a.flac');
+  });
 }

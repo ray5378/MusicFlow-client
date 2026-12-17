@@ -38,14 +38,22 @@ String platformDisplayName(String? slug, AppLocalizations loc) {
   }
 }
 
-/// WebDAV 路径形如 `w:<sourceId>:<href>`；UI 层剥掉前缀只显示真实路径/href。
+/// 源内路径前缀：本地 `l:<sourceId>:<绝对路径>`、WebDAV `w:<sourceId>:<href>`、
+/// SMB `s:<sourceId>:<共享内路径>`；UI 层剥掉内部前缀只显示音乐源里的真实路径。
 ///
 /// 注意：[Song.path] 字段本身语义不改，剥前缀**仅在展示层**做。
-/// 非 WebDAV（或不匹配）的路径原样返回。
-String stripWebdavPrefix(String path) {
-  final match = RegExp(r'^w:([^:]*):(.*)$', dotAll: true).firstMatch(path);
-  return match == null ? path : (match.group(2) ?? '');
+/// 无前缀 / 不匹配的路径原样返回。
+String stripSourcePrefix(String path) {
+  final match = RegExp(
+    r'^(?:l|w|s):[^:]*(?::(.*))?$',
+    dotAll: true,
+  ).firstMatch(path);
+  if (match == null) return path;
+  return match.group(1) ?? '';
 }
+
+/// 兼容旧调用名；语义等同 [stripSourcePrefix]。
+String stripWebdavPrefix(String path) => stripSourcePrefix(path);
 
 /// 是否为平台(web)歌曲：与主项目判定一致（[Song.isWeb] 或 [Song.rowType] == 'web'）。
 bool isPlatformSong(Song song) => song.isWeb == true || song.rowType == 'web';
@@ -83,5 +91,5 @@ String platformSongSourceValue(Song song, AppLocalizations loc) {
   return plugin.isNotEmpty ? plugin : platform;
 }
 
-/// 「保存路径」行的值（本地 / WebDAV）：剥掉 `w:<源id>:` 前缀的真实路径。
-String savedPathValue(Song song) => stripWebdavPrefix((song.path ?? '').trim());
+/// 「保存路径」行的值（本地 / WebDAV / SMB）：剥掉 `l:/w:/s:<源id>:` 前缀的真实路径。
+String savedPathValue(Song song) => stripSourcePrefix((song.path ?? '').trim());
