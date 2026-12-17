@@ -292,9 +292,11 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
   /// 是可区分的两种形态。若对 idle 也沿用长等待，0 秒卡死看门狗会被无限期搁置
   /// → 播放永久冻结在 0 秒。
   ///
-  /// 取 10s：与 Android(ExoPlayer 连接超时 30s) 同数量级但更激进，尽快自愈。
-  /// 跨仓契约：必须严格大于服务端首字节等待 [kServerStreamBufferHeadWaitMs]（默认 8s）
-  /// 并留 ≥[kStreamLoadHeadWaitAlignmentMarginMs] 余量，否则会抢在服务端合法缓冲窗口内判死。
+  /// 取 25s：覆盖服务端同步首字节链路最坏「换源 [kServerStreamFallbackSyncBudgetMs]
+  /// (15s) + 整曲缓冲首字节等待 [kServerStreamBufferHeadWaitMs](8s) + 余量」，
+  /// 仍远小于 loading 档与兜底档，能在真卡死时尽快自愈。
+  /// 跨仓契约：必须 ≥ 换源预算 + 头等待 + [kStreamLoadHeadWaitAlignmentMarginMs]，
+  /// 否则会抢在服务端合法换源/缓冲窗口内判死。
   @visibleForTesting
   @override
   int debugStreamLoadIdleStuckCeilingMs = kStreamLoadIdleCeilingMs;
@@ -308,8 +310,8 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
   /// 沿用 30min 兜底，就会**永久卡死**（用户实测：歌单第一首卡在开始、手动切歌才
   /// 恢复；第一首无预取、只能冷抓）。
   ///
-  /// 取 30s：合法冷启动最坏 ≈ membuf 18s 硬顶 + ffmpeg 起播，实测正常冷抓首字节
-  /// 5-8s；30s 不会误杀慢歌，又能救 loading 卡死。超界同样清在途标记，交给既有
+  /// 取 45s：合法冷启动最坏 = 同步换源 15s + 头等待 8s + ffmpeg 首字节 15s = 38s，
+  /// 取 45s（+7s 余量）不误杀慢歌，又能救 loading 卡死。超界同样清在途标记，交给既有
   /// 升级链（reload → 判死歌 → 跳下一首）。
   ///
   /// ⚠ 判别**只看位置零前进**（`sourcePlayerPos <= 1.5s`），**不看** `duration == 0`：

@@ -84,15 +84,29 @@ StreamLoadStuckLevel classifyStreamLoadStuck({
 /// 本镜像取**已知档 8000**（= 服务端可能的最长合法等待）；改服务端常量必须同步改这里。
 const int kServerStreamBufferHeadWaitMs = 8000;
 
+/// 服务端**同步首字节链路**的换源总预算（ms）——权威定义见服务端
+/// `backend/src/services/source/online/streamFallback.ts` 的
+/// `FALLBACK_TOTAL_BUDGET_DEFAULT_MS`（2026-12-17 起同步/后台统一 15s）。
+/// /rest/stream、/rest/stream-remote 在回响应头之前就要先跑完换源（空直链/失效直链行），
+/// 因此客户端「平台未接管音源(idle)」一档的判死上界必须把这一段也计入：
+///   idle 上界 ≥ 换源 15s + 头等待 8s + 余量 1.5s = 24.5s。
+const int kServerStreamFallbackSyncBudgetMs = 15000;
+
+/// 服务端 ffmpeg 首字节超时（ms）——权威定义见服务端 `routes/rest/index.ts` 的
+/// `FIRST_BYTE_TIMEOUT_MS` 默认 15_000。同步链路在回响应头前还会等它，
+/// 故 loading 档须覆盖「换源 + 头等待 + ffmpeg 首字节」= 38s。
+const int kServerFfmpegFirstByteTimeoutMs = 15000;
+
 /// 「平台未接管音源(idle)」档的判死上界默认值（ms）——宿主可经
 /// `debugStreamLoadIdleStuckCeilingMs` 覆写。
-/// 约束：> [kServerStreamBufferHeadWaitMs]，且余量 ≥ [kStreamLoadHeadWaitAlignmentMarginMs]。
-const int kStreamLoadIdleCeilingMs = 10000;
+/// 约束：≥ [kServerStreamFallbackSyncBudgetMs] + [kServerStreamBufferHeadWaitMs]
+/// + [kStreamLoadHeadWaitAlignmentMarginMs]（= 24.5s，取 25s）。
+const int kStreamLoadIdleCeilingMs = 25000;
 
 /// 「平台已接管音源但位置零前进(loading)」档的判死上界默认值（ms）。
-/// 该档须容纳「首字节等待 + ffmpeg 起播」的合法冷启动（实测 5~8s），故远大于
-/// [kServerStreamBufferHeadWaitMs]。
-const int kStreamLoadNoProgressCeilingMs = 30000;
+/// 该档须容纳「换源 15s + 首字节等待 8s + ffmpeg 起播 15s」的最坏合法冷启动
+/// （实测正常 5~8s），取 45s（38s + 7s 余量）。
+const int kStreamLoadNoProgressCeilingMs = 45000;
 
 /// 兜底上界默认值（ms）：不命中前两档时的安全网，保证在途标记不会永久为真。
 const int kStreamLoadFallbackCeilingMs = 1800000;

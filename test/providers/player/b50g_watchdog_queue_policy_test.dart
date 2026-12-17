@@ -488,6 +488,22 @@ void main() {
       expect(kServerStreamBufferHeadWaitMs, 8000);
     });
 
+    test('镜像值 = 服务端同步换源预算 15000 / ffmpeg 首字节超时 15000（2026-12-17 统一 15s）', () {
+      expect(kServerStreamFallbackSyncBudgetMs, 15000);
+      expect(kServerFfmpegFirstByteTimeoutMs, 15000);
+    });
+
+    test('idle 判死上界 ≥ 同步换源预算 + 头等待 + 契约余量', () {
+      expect(
+        kStreamLoadIdleCeilingMs,
+        greaterThanOrEqualTo(
+          kServerStreamFallbackSyncBudgetMs +
+              kServerStreamBufferHeadWaitMs +
+              kStreamLoadHeadWaitAlignmentMarginMs,
+        ),
+      );
+    });
+
     test('idle 判死上界 - 服务端首字节等待 ≥ 契约余量下界', () {
       expect(
         kStreamLoadIdleCeilingMs - kServerStreamBufferHeadWaitMs,
@@ -499,15 +515,19 @@ void main() {
       expect(kStreamLoadIdleCeilingMs, greaterThan(kServerStreamBufferHeadWaitMs));
     });
 
-    test('loading 档上界须容纳「首字节等待 + ffmpeg 起播」，远大于 idle 档', () {
+    test('loading 档上界须容纳「同步换源 + 首字节等待 + ffmpeg 起播」，远大于 idle 档', () {
       expect(
         kStreamLoadNoProgressCeilingMs,
         greaterThan(kStreamLoadIdleCeilingMs),
       );
-      // 冷启动合法最坏 ≈ 首字节等待 + 起播；30s 需明显高于 8s 头等待。
+      // 冷启动合法最坏 = 换源 15s + 头等待 8s + ffmpeg 首字节 15s = 38s。
       expect(
         kStreamLoadNoProgressCeilingMs,
-        greaterThan(kServerStreamBufferHeadWaitMs * 2),
+        greaterThanOrEqualTo(
+          kServerStreamFallbackSyncBudgetMs +
+              kServerStreamBufferHeadWaitMs +
+              kServerFfmpegFirstByteTimeoutMs,
+        ),
       );
     });
 
