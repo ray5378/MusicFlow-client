@@ -5,7 +5,7 @@ import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/features/player/widgets/play_queue_sheet.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
+import 'package:musicflow_client/widgets/now_playing_ring.dart';
 import 'package:musicflow_client/widgets/song_list_item.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,9 +35,9 @@ void main() {
   }) {
     return ProviderScope(
       child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
         theme: AppTheme.dark(),
         builder: (context, child) {
           final media = MediaQuery.of(context);
@@ -94,8 +94,8 @@ void main() {
     expect(find.byType(CoverArtImage), findsNWidgets(2));
     expect(find.bySemanticsLabel(RegExp('正在播放')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('试听')), findsOneWidget);
-    // 当前行封面内展示「跳动竖条」播放指示器（替代旧的角标 equalizer）。
-    expect(find.byType(NowPlayingCoverOverlay), findsOneWidget);
+    // 当前行封面外沿展示流动光圈。
+    expect(find.byType(NowPlayingRing), findsOneWidget);
     expect(find.text('2'), findsNothing);
     final covers = tester.widgetList<CoverArtImage>(find.byType(CoverArtImage));
     expect(isTrustedCoverUrlRef(covers.last.coverArtId), isTrue);
@@ -129,7 +129,7 @@ void main() {
     expect(opened, <int>[1]);
 
     await tester.drag(find.byType(ListView), const Offset(0, 600));
-    // 当前行封面含无限循环的跳动竖条动画，pumpAndSettle 永不稳定，改用固定时长 pump。
+    // 当前行封面含无限循环的流光/呼吸动画，pumpAndSettle 永不稳定，改用固定时长 pump。
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.longPress(find.text(songs.first.title));
@@ -146,7 +146,9 @@ void main() {
   testWidgets('queue content consumes the panel media color scope', (
     tester,
   ) async {
-    final visuals = MusicFlowMediaVisuals.fallback(seed: const Color(0xFFBFD7EA));
+    final visuals = MusicFlowMediaVisuals.fallback(
+      seed: const Color(0xFFBFD7EA),
+    );
     await tester.pumpWidget(
       buildSubject(
         state: PlayerState(
@@ -163,7 +165,9 @@ void main() {
     );
     await tester.pump();
 
-    final surface = tester.widget<MusicFlowSurface>(find.byType(MusicFlowSurface).first);
+    final surface = tester.widget<MusicFlowSurface>(
+      find.byType(MusicFlowSurface).first,
+    );
     final currentTitle = tester.widget<Text>(find.text(songs.first.title));
     expect(surface.color, visuals.panelSurface);
     // 当前曲目标题走 media scope 内的 colors.accent(相对 panelSurface 做对比保底),
@@ -223,7 +227,7 @@ void main() {
       );
       // 居中链:initState postFrame → 比例法粗估 jumpTo → refine → ensureVisible
       // (disableAnimations 下动画归零但仍需多帧调度)。
-      // 当前行封面含无限循环跳动竖条动画,pumpAndSettle 永不稳定,用固定时长 pump。
+      // 当前行封面含无限循环流光/呼吸动画,pumpAndSettle 永不稳定,用固定时长 pump。
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));

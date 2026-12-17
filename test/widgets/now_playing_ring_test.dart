@@ -95,22 +95,90 @@ void main() {
       expect(tester.hasRunningAnimations, isTrue);
     });
 
-    testWidgets('运行期切换 appVisibility：动画随可见性停/启', (tester) async {
-      await _pump(tester);
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(NowPlayingRing)),
+    testWidgets('宿主紧约束钳位画布：painter 恒以画布中心为环心（对齐封面）', (tester) async {
+      // 回归：v5.17.33 painter 用 LTWH 偏移假设画布 = frameSide，宿主
+      // Positioned.fill/StackFit.expand 把画布钳回封面尺寸时光圈左上偏移
+      // 且右/下侧被裁。修复后 painter 以画布中心定位，钳位不失对齐。
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appVisibilityProvider.overrideWith((ref) => true)],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: Center(
+                // 紧约束把 NowPlayingRing 内部 frameSide 方框钳回 160。
+                child: SizedBox.square(
+                  dimension: 160,
+                  child: NowPlayingRing(size: 160, borderRadius: 16),
+                ),
+              ),
+            ),
+          ),
+        ),
       );
-      expect(_painter(tester).staticMode, isFalse);
-
-      container.read(appVisibilityProvider.notifier).state = false;
       await tester.pump();
-      expect(_painter(tester).staticMode, isTrue);
-      expect(tester.hasRunningAnimations, isFalse);
 
-      container.read(appVisibilityProvider.notifier).state = true;
-      await tester.pump();
-      expect(_painter(tester).staticMode, isFalse);
-      expect(tester.hasRunningAnimations, isTrue);
+      final paint = tester.widget<CustomPaint>(
+        find.descendant(
+          of: find.byType(NowPlayingRing),
+          matching: find.byType(CustomPaint),
+        ),
+      );
+      expect(
+        tester.getSize(
+          find.descendant(
+            of: find.byType(NowPlayingRing),
+            matching: find.byType(CustomPaint),
+          ),
+        ),
+        Size.square(160),
+      );
+      expect((paint.painter! as NowPlayingRingPainter).coverSize, 160);
     });
+  });
+
+  group('NowPlayingRingOverlay', () {
+    testWidgets('visible=false 不渲染光圈；visible=true 挂载光圈', (tester) async {
+      Widget host(bool visible) => ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: Center(
+              child: NowPlayingRingOverlay(
+                size: 160,
+                borderRadius: 16,
+                visible: visible,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(host(false));
+      await tester.pump();
+      expect(find.byType(NowPlayingRing), findsNothing);
+
+      await tester.pumpWidget(host(true));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(NowPlayingRing), findsOneWidget);
+    });
+  });
+
+  testWidgets('运行期切换 appVisibility：动画随可见性停/启', (tester) async {
+    await _pump(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(NowPlayingRing)),
+    );
+    expect(_painter(tester).staticMode, isFalse);
+
+    container.read(appVisibilityProvider.notifier).state = false;
+    await tester.pump();
+    expect(_painter(tester).staticMode, isTrue);
+    expect(tester.hasRunningAnimations, isFalse);
+
+    container.read(appVisibilityProvider.notifier).state = true;
+    await tester.pump();
+    expect(_painter(tester).staticMode, isFalse);
+    expect(tester.hasRunningAnimations, isTrue);
   });
 }

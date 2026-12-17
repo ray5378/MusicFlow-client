@@ -268,62 +268,13 @@ class DiscoverPlaylistCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    // 正在播放：封面外沿流动光圈（替代封面右下角三条竖线）。
-                    // AnimatedSwitcher：进入 240ms 淡入 + 0.97→1.0 轻缩放，
-                    // 退出 200ms 淡出；非播放态只挂 SizedBox.shrink，
-                    // 不常驻任何 AnimationController。
+                    // 正在播放：封面外沿流动光圈（辉光呼吸 + 旋转流光），
+                    // 与专辑卡片/歌曲行/队列共用 NowPlayingRingOverlay 挂载。
                     Positioned.fill(
-                      child: IgnorePointer(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 240),
-                          reverseDuration: const Duration(milliseconds: 200),
-                          layoutBuilder:
-                              (
-                                Widget? currentChild,
-                                List<Widget> previousChildren,
-                              ) {
-                                return Stack(
-                                  clipBehavior: Clip.none,
-                                  alignment: Alignment.center,
-                                  children: <Widget>[
-                                    ...previousChildren,
-                                    if (currentChild != null) currentChild,
-                                  ],
-                                );
-                              },
-                          transitionBuilder:
-                              (Widget child, Animation<double> animation) {
-                                final scale =
-                                    Tween<double>(
-                                      begin: 0.97,
-                                      end: 1.0,
-                                    ).animate(
-                                      CurvedAnimation(
-                                        parent: animation,
-                                        curve: Curves.easeOutCubic,
-                                      ),
-                                    );
-                                return FadeTransition(
-                                  opacity: animation,
-                                  child: ScaleTransition(
-                                    scale: scale,
-                                    child: child,
-                                  ),
-                                );
-                              },
-                          child: isNowPlaying
-                              ? NowPlayingRing(
-                                  key: const ValueKey<String>(
-                                    'now-playing-ring',
-                                  ),
-                                  size: width,
-                                  borderRadius:
-                                      context.musicFlowRadii.surface.topLeft.x,
-                                )
-                              : const SizedBox.shrink(
-                                  key: ValueKey<String>('no-now-playing-ring'),
-                                ),
-                        ),
+                      child: NowPlayingRingOverlay(
+                        size: width,
+                        borderRadius: context.musicFlowRadii.surface.topLeft.x,
+                        visible: isNowPlaying,
                       ),
                     ),
                   ],

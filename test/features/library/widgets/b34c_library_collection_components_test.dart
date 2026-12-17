@@ -34,29 +34,24 @@ import 'package:musicflow_client/features/library/widgets/library_collection_com
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
+import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 Album _album({
   String id = 'al-1',
   String? artist = '王菲',
   bool starred = false,
-}) =>
-    Album(
-      id: id,
-      name: '寓言',
-      artist: artist,
-      coverArt: null,
-      songCount: 10,
-      duration: 3600,
-      starred: starred,
-    );
+}) => Album(
+  id: id,
+  name: '寓言',
+  artist: artist,
+  coverArt: null,
+  songCount: 10,
+  duration: 3600,
+  starred: starred,
+);
 
-Artist _artist({int? albumCount, String? coverArt}) => Artist(
-      id: 'ar-1',
-      name: '王菲',
-      albumCount: albumCount,
-      coverArt: coverArt,
-    );
+Artist _artist({int? albumCount, String? coverArt}) =>
+    Artist(id: 'ar-1', name: '王菲', albumCount: albumCount, coverArt: coverArt);
 
 Future<void> settle(WidgetTester tester, {int frames = 8}) async {
   for (var i = 0; i < frames; i++) {
@@ -71,12 +66,7 @@ Widget host(Widget child) {
     locale: const Locale('zh'),
     theme: AppTheme.light(),
     home: Scaffold(
-      body: SingleChildScrollView(
-        child: SizedBox(
-          width: 800,
-          child: child,
-        ),
-      ),
+      body: SingleChildScrollView(child: SizedBox(width: 800, child: child)),
     ),
   );
 }
@@ -126,12 +116,9 @@ void main() {
     testWidgets('渲染专辑名与歌手，点击触发 onPressed', (tester) async {
       enlargeView(tester);
       var taps = 0;
-      await tester.pumpWidget(scoped(
-        MusicFlowAlbumTile(
-          album: _album(),
-          onPressed: () => taps++,
-        ),
-      ));
+      await tester.pumpWidget(
+        scoped(MusicFlowAlbumTile(album: _album(), onPressed: () => taps++)),
+      );
       await settle(tester);
 
       expect(find.text('寓言'), findsOneWidget);
@@ -145,33 +132,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('starred → 收藏心形角标；isNowPlaying → 跳动竖条遮罩',
-        (tester) async {
-      await tester.pumpWidget(scoped(
-        MusicFlowAlbumTile(
-          album: _album(starred: true),
-          isNowPlaying: true,
-          onPressed: () {},
+    testWidgets('starred → 收藏心形角标；isNowPlaying → 封面外沿流动光圈', (tester) async {
+      await tester.pumpWidget(
+        scoped(
+          MusicFlowAlbumTile(
+            album: _album(starred: true),
+            isNowPlaying: true,
+            onPressed: () {},
+          ),
         ),
-      ));
+      );
       await settle(tester);
 
       expect(find.byIcon(AppIcons.heart), findsOneWidget);
-      expect(find.byType(NowPlayingCoverOverlay), findsOneWidget);
+      expect(find.byType(NowPlayingRing), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('长按触发 onLongPress；artist 为 null 不渲染歌手文本',
-        (tester) async {
+    testWidgets('长按触发 onLongPress；artist 为 null 不渲染歌手文本', (tester) async {
       enlargeView(tester);
       var longPresses = 0;
-      await tester.pumpWidget(scoped(
-        MusicFlowAlbumTile(
-          album: _album(artist: null),
-          onPressed: () {},
-          onLongPress: () => longPresses++,
+      await tester.pumpWidget(
+        scoped(
+          MusicFlowAlbumTile(
+            album: _album(artist: null),
+            onPressed: () {},
+            onLongPress: () => longPresses++,
+          ),
         ),
-      ));
+      );
       await settle(tester);
 
       expect(find.text('王菲'), findsNothing);
@@ -185,12 +174,14 @@ void main() {
   group('MusicFlowAlbumRow', () {
     testWidgets('行渲染 + 收藏尾标 + 点击回调', (tester) async {
       var taps = 0;
-      await tester.pumpWidget(scoped(
-        MusicFlowAlbumRow(
-          album: _album(starred: true),
-          onPressed: () => taps++,
+      await tester.pumpWidget(
+        scoped(
+          MusicFlowAlbumRow(
+            album: _album(starred: true),
+            onPressed: () => taps++,
+          ),
         ),
-      ));
+      );
       await settle(tester);
 
       expect(find.text('寓言'), findsOneWidget);
@@ -205,14 +196,16 @@ void main() {
     });
 
     testWidgets('artist=null 与 allowFullText=false 均可渲染', (tester) async {
-      await tester.pumpWidget(scoped(
-        MusicFlowAlbumRow(
-          album: _album(artist: null),
-          allowFullText: false,
-          contentPadding: const EdgeInsets.all(8),
-          onPressed: () {},
+      await tester.pumpWidget(
+        scoped(
+          MusicFlowAlbumRow(
+            album: _album(artist: null),
+            allowFullText: false,
+            contentPadding: const EdgeInsets.all(8),
+            onPressed: () {},
+          ),
         ),
-      ));
+      );
       await settle(tester);
 
       expect(find.text('寓言'), findsOneWidget);
@@ -225,18 +218,19 @@ void main() {
     testWidgets('名称 + 专辑数 + 点击/长按回调', (tester) async {
       var taps = 0;
       var longPresses = 0;
-      await tester.pumpWidget(scoped(
-        MusicFlowArtistRow(
-          artist: _artist(albumCount: 5),
-          onPressed: () => taps++,
-          onLongPress: () => longPresses++,
+      await tester.pumpWidget(
+        scoped(
+          MusicFlowArtistRow(
+            artist: _artist(albumCount: 5),
+            onPressed: () => taps++,
+            onLongPress: () => longPresses++,
+          ),
         ),
-      ));
+      );
       await settle(tester);
 
       expect(find.text('王菲'), findsOneWidget);
-      expect(find.textContaining('5'), findsOneWidget,
-          reason: '专辑数标签应渲染数字 5');
+      expect(find.textContaining('5'), findsOneWidget, reason: '专辑数标签应渲染数字 5');
       // coverArt 为空 → 人像占位图标。
       expect(find.byIcon(AppIcons.profile), findsOneWidget);
 
@@ -250,12 +244,9 @@ void main() {
     });
 
     testWidgets('albumCount=null 不渲染专辑数', (tester) async {
-      await tester.pumpWidget(scoped(
-        MusicFlowArtistRow(
-          artist: _artist(),
-          onPressed: () {},
-        ),
-      ));
+      await tester.pumpWidget(
+        scoped(MusicFlowArtistRow(artist: _artist(), onPressed: () {})),
+      );
       await settle(tester);
 
       expect(find.text('王菲'), findsOneWidget);
@@ -263,38 +254,39 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('有 coverArt 时渲染 CoverArtImage（未就绪地址 → 骨架占位）',
-        (tester) async {
-      await tester.pumpWidget(scoped(
-        MusicFlowArtistRow(
-          artist: _artist(coverArt: 'ar-1-cover'),
-          onPressed: () {},
+    testWidgets('有 coverArt 时渲染 CoverArtImage（未就绪地址 → 骨架占位）', (tester) async {
+      await tester.pumpWidget(
+        scoped(
+          MusicFlowArtistRow(
+            artist: _artist(coverArt: 'ar-1-cover'),
+            onPressed: () {},
+          ),
         ),
-      ));
+      );
       await settle(tester);
 
       expect(find.byType(CoverArtImage), findsOneWidget);
-      expect(find.byType(MusicFlowSkeleton), findsOneWidget,
-          reason: '地址未就绪 → 加载骨架占位');
+      expect(
+        find.byType(MusicFlowSkeleton),
+        findsOneWidget,
+        reason: '地址未就绪 → 加载骨架占位',
+      );
       expect(tester.takeException(), isNull);
     });
   });
 
   group('MusicFlowLibrarySectionLabel', () {
     testWidgets('渲染标签文本且带 header 语义', (tester) async {
-      await tester.pumpWidget(scoped(
-        const MusicFlowLibrarySectionLabel(label: '全部专辑'),
-      ));
+      await tester.pumpWidget(
+        scoped(const MusicFlowLibrarySectionLabel(label: '全部专辑')),
+      );
       await settle(tester);
 
       expect(find.text('全部专辑'), findsOneWidget);
       final text = tester.widget<Text>(find.text('全部专辑'));
       expect(text.semanticsLabel, isNull);
       expect(
-        find.ancestor(
-          of: find.text('全部专辑'),
-          matching: find.byType(Semantics),
-        ),
+        find.ancestor(of: find.text('全部专辑'), matching: find.byType(Semantics)),
         findsWidgets,
       );
       expect(tester.takeException(), isNull);
@@ -320,13 +312,15 @@ void main() {
     }
 
     testWidgets('enabled=false 直接以不可见态构建', (tester) async {
-      await tester.pumpWidget(railHost(
-        enabled: false,
-        child: ListView.builder(
-          itemCount: 30,
-          itemBuilder: (context, index) => Text('行$index'),
+      await tester.pumpWidget(
+        railHost(
+          enabled: false,
+          child: ListView.builder(
+            itemCount: 30,
+            itemBuilder: (context, index) => Text('行$index'),
+          ),
         ),
-      ));
+      );
       await settle(tester);
 
       expect(find.text('visible=false'), findsOneWidget);
@@ -334,15 +328,15 @@ void main() {
     });
 
     testWidgets('滚动 → 轨道显出；静止 1200ms 后自动隐藏', (tester) async {
-      await tester.pumpWidget(railHost(
-        child: ListView.builder(
-          itemCount: 60,
-          itemBuilder: (context, index) => SizedBox(
-            height: 40,
-            child: Text('条目$index'),
+      await tester.pumpWidget(
+        railHost(
+          child: ListView.builder(
+            itemCount: 60,
+            itemBuilder: (context, index) =>
+                SizedBox(height: 40, child: Text('条目$index')),
           ),
         ),
-      ));
+      );
       await settle(tester);
       expect(find.text('visible=false'), findsOneWidget);
 
@@ -362,15 +356,15 @@ void main() {
     });
 
     testWidgets('右缘 40px 内按压 → 显出；非右缘按压不显出', (tester) async {
-      await tester.pumpWidget(railHost(
-        child: ListView.builder(
-          itemCount: 60,
-          itemBuilder: (context, index) => SizedBox(
-            height: 40,
-            child: Text('条目$index'),
+      await tester.pumpWidget(
+        railHost(
+          child: ListView.builder(
+            itemCount: 60,
+            itemBuilder: (context, index) =>
+                SizedBox(height: 40, child: Text('条目$index')),
           ),
         ),
-      ));
+      );
       await settle(tester);
 
       // 视口宽 800，右缘激活带 = [760, 800]。
@@ -388,11 +382,7 @@ void main() {
       expect(find.text('visible=false'), findsOneWidget);
       final gesture2 = await tester.startGesture(const Offset(400, 200));
       await tester.pump();
-      expect(
-        find.text('visible=false'),
-        findsOneWidget,
-        reason: '非右缘按压不触发显出',
-      );
+      expect(find.text('visible=false'), findsOneWidget, reason: '非右缘按压不触发显出');
       await gesture2.up();
       await tester.pump();
       expect(tester.takeException(), isNull);
@@ -400,14 +390,15 @@ void main() {
   });
 
   group('MusicFlowMediaListSkeleton', () {
-    testWidgets('有界高度走 ListView 分支，渲染 count 行（行骨架两段线）',
-        (tester) async {
-      await tester.pumpWidget(scoped(
-        const SizedBox(
-          height: 500,
-          child: MusicFlowMediaListSkeleton(count: 3),
+    testWidgets('有界高度走 ListView 分支，渲染 count 行（行骨架两段线）', (tester) async {
+      await tester.pumpWidget(
+        scoped(
+          const SizedBox(
+            height: 500,
+            child: MusicFlowMediaListSkeleton(count: 3),
+          ),
         ),
-      ));
+      );
       await settle(tester);
 
       // 每行 2 条 line 骨架 + 1 个方块骨架。
@@ -419,24 +410,26 @@ void main() {
     });
 
     testWidgets('无界高度走 Column 分支（不崩）', (tester) async {
-      await tester.pumpWidget(scoped(
-        Column(
-          children: const <Widget>[
-            MusicFlowMediaListSkeleton(count: 2),
-          ],
+      await tester.pumpWidget(
+        scoped(
+          Column(
+            children: const <Widget>[MusicFlowMediaListSkeleton(count: 2)],
+          ),
         ),
-      ));
+      );
       await settle(tester);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('circle=true 用圆形骨架', (tester) async {
-      await tester.pumpWidget(scoped(
-        const SizedBox(
-          height: 500,
-          child: MusicFlowMediaListSkeleton(circle: true, count: 2),
+      await tester.pumpWidget(
+        scoped(
+          const SizedBox(
+            height: 500,
+            child: MusicFlowMediaListSkeleton(circle: true, count: 2),
+          ),
         ),
-      ));
+      );
       await settle(tester);
 
       final skeleton = tester.widgetList<MusicFlowSkeleton>(
@@ -453,12 +446,14 @@ void main() {
 
   group('MusicFlowAlbumGridSkeleton', () {
     testWidgets('渲染 count 个网格骨架单元', (tester) async {
-      await tester.pumpWidget(scoped(
-        const SizedBox(
-          height: 600,
-          child: MusicFlowAlbumGridSkeleton(count: 4),
+      await tester.pumpWidget(
+        scoped(
+          const SizedBox(
+            height: 600,
+            child: MusicFlowAlbumGridSkeleton(count: 4),
+          ),
         ),
-      ));
+      );
       await settle(tester);
 
       expect(find.byType(MusicFlowSkeleton), findsWidgets);

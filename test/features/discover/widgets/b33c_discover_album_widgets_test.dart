@@ -5,7 +5,7 @@
 //       - textScaler.scale(1) > 1.3 → 纵向 Column 的「无障碍行布局」；
 //       - 宽度阈值（<260 / <280 / <330 / <340 / <360 / <400）→ 卡片/瓦片宽度档位。
 //   * DiscoverFrequentAlbumShelf 两两分组：groupCount = (n+1)~/2。
-//   * DiscoverRecentAlbumCard 的 isNowPlaying → NowPlayingCoverOverlay 叠层。
+//   * DiscoverRecentAlbumCard 的 isNowPlaying → NowPlayingRing 流动光圈叠层。
 // 骨架屏 MusicFlowSkeleton 是无限动画，统一有界 pump，不用 pumpAndSettle。
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,12 +14,33 @@ import 'package:musicflow_client/core/theme/app_theme.dart';
 import 'package:musicflow_client/data/models/album.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_album_widgets.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
+import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 final List<Album> kAlbums = <Album>[
-  Album(id: 'al1', name: '专辑一', artist: '艺术家甲', artistId: 'ar1', songCount: 10, duration: 600),
-  Album(id: 'al2', name: '专辑二', artist: '艺术家乙', artistId: 'ar2', songCount: 3, duration: 200),
-  Album(id: 'al3', name: '专辑三', artist: '', artistId: 'ar3', songCount: 0, duration: 0),
+  Album(
+    id: 'al1',
+    name: '专辑一',
+    artist: '艺术家甲',
+    artistId: 'ar1',
+    songCount: 10,
+    duration: 600,
+  ),
+  Album(
+    id: 'al2',
+    name: '专辑二',
+    artist: '艺术家乙',
+    artistId: 'ar2',
+    songCount: 3,
+    duration: 200,
+  ),
+  Album(
+    id: 'al3',
+    name: '专辑三',
+    artist: '',
+    artistId: 'ar3',
+    songCount: 0,
+    duration: 0,
+  ),
 ];
 
 Future<AppLocalizations> _pump(
@@ -46,15 +67,9 @@ Future<AppLocalizations> _pump(
       },
       home: ProviderScope(
         child: MediaQuery(
-          data: MediaQueryData(
-            size: size,
-            textScaler: textScaler,
-          ),
+          data: MediaQueryData(size: size, textScaler: textScaler),
           child: Scaffold(
-            body: Align(
-              alignment: Alignment.topLeft,
-              child: child,
-            ),
+            body: Align(alignment: Alignment.topLeft, child: child),
           ),
         ),
       ),
@@ -90,7 +105,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('isNowPlaying → 封面叠 NowPlayingCoverOverlay', (tester) async {
+    testWidgets('isNowPlaying → 封面外沿 NowPlayingRing 流动光圈', (tester) async {
       await _pump(
         tester,
         DiscoverAlbumTile(
@@ -101,7 +116,7 @@ void main() {
         ),
       );
 
-      expect(find.byType(NowPlayingCoverOverlay), findsOneWidget);
+      expect(find.byType(NowPlayingRing), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -118,7 +133,10 @@ void main() {
         size: const Size(800, 900),
       );
 
-      expect(find.byKey(const Key('discover-recent-spotlight')), findsOneWidget);
+      expect(
+        find.byKey(const Key('discover-recent-spotlight')),
+        findsOneWidget,
+      );
       expect(find.text('专辑一'), findsOneWidget);
       expect(find.textContaining('艺术家甲'), findsOneWidget);
       await tester.tap(find.text('专辑一').first);
@@ -130,14 +148,14 @@ void main() {
     testWidgets('窄视口(<260) → 卡片宽度取视口全宽档位', (tester) async {
       await _pump(
         tester,
-        DiscoverRecentAlbumRail(
-          albums: kAlbums,
-          onAlbumPressed: (Album a) {},
-        ),
+        DiscoverRecentAlbumRail(albums: kAlbums, onAlbumPressed: (Album a) {}),
         size: const Size(220, 900),
       );
 
-      expect(find.byKey(const Key('discover-recent-spotlight')), findsOneWidget);
+      expect(
+        find.byKey(const Key('discover-recent-spotlight')),
+        findsOneWidget,
+      );
       expect(find.text('专辑一'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -145,16 +163,16 @@ void main() {
     testWidgets('大字号(textScaler 2.0) → 纵向无障碍行布局', (tester) async {
       await _pump(
         tester,
-        DiscoverRecentAlbumRail(
-          albums: kAlbums,
-          onAlbumPressed: (Album a) {},
-        ),
+        DiscoverRecentAlbumRail(albums: kAlbums, onAlbumPressed: (Album a) {}),
         size: const Size(800, 1400),
         textScaler: const TextScaler.linear(2.0),
       );
 
       // [D-007 已修复] spotlight 分支使用独立 key。
-      expect(find.byKey(const Key('discover-recent-spotlight-spot')), findsOneWidget);
+      expect(
+        find.byKey(const Key('discover-recent-spotlight-spot')),
+        findsOneWidget,
+      );
       // 行布局：三张专辑各占一行，专辑名都直接可见。
       expect(find.text('专辑一'), findsOneWidget);
       expect(find.text('专辑二'), findsOneWidget);
@@ -188,7 +206,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('isNowPlaying → 叠加播放遮罩 + 长按回调透传', (tester) async {
+    testWidgets('isNowPlaying → 流动光圈 + 长按回调透传', (tester) async {
       var longPressed = 0;
       await _pump(
         tester,
@@ -206,7 +224,7 @@ void main() {
         ),
       );
 
-      expect(find.byType(NowPlayingCoverOverlay), findsOneWidget);
+      expect(find.byType(NowPlayingRing), findsOneWidget);
       final gesture = await tester.startGesture(
         tester.getCenter(find.text('专辑一')),
       );
@@ -241,20 +259,14 @@ void main() {
     testWidgets('窄视口(<400) → 小档瓦片 + 大字号走行布局', (tester) async {
       await _pump(
         tester,
-        DiscoverAlbumRail(
-          albums: kAlbums,
-          onAlbumPressed: (Album a) {},
-        ),
+        DiscoverAlbumRail(albums: kAlbums, onAlbumPressed: (Album a) {}),
         size: const Size(360, 900),
       );
       expect(find.byKey(const Key('discover-newest-rail')), findsOneWidget);
 
       await _pump(
         tester,
-        DiscoverAlbumRail(
-          albums: kAlbums,
-          onAlbumPressed: (Album a) {},
-        ),
+        DiscoverAlbumRail(albums: kAlbums, onAlbumPressed: (Album a) {}),
         size: const Size(800, 1600),
         textScaler: const TextScaler.linear(2.0),
       );

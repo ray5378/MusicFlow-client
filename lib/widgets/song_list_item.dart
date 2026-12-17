@@ -6,7 +6,7 @@ import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/music_flow_artwork.dart';
 import 'package:musicflow_client/widgets/music_flow_metadata_line.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
+import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 enum MusicFlowSongRowVariant { albumTrack, standard, topRank }
 
@@ -92,8 +92,9 @@ class MusicFlowSongRow extends StatelessWidget {
     final selectionAction = onToggleSelected ?? onPressed;
     final mainAction = selectionMode ? selectionAction : onPressed;
     final mainLongPress = selectionMode ? selectionAction : onLongPress;
-    final moreAction =
-        selectionMode || !showMoreButton ? null : onMorePressed ?? onLongPress;
+    final moreAction = selectionMode || !showMoreButton
+        ? null
+        : onMorePressed ?? onLongPress;
     final semanticLabel = selectionMode
         ? <String>[
             song.title,
@@ -117,8 +118,8 @@ class MusicFlowSongRow extends StatelessWidget {
     final Color rowColor = highlightCurrent
         ? context.musicFlowColors.accent.withValues(alpha: 0.12)
         : selectionMode && selected
-              ? context.musicFlowColors.accent.withValues(alpha: 0.1)
-              : Colors.transparent;
+        ? context.musicFlowColors.accent.withValues(alpha: 0.1)
+        : Colors.transparent;
     final main = hasMainAction
         ? MusicFlowPressable(
             semanticLabel: semanticLabel,
@@ -181,7 +182,9 @@ class MusicFlowSongRow extends StatelessWidget {
             SizedBox(width: context.musicFlowSpacing.xs),
             MusicFlowIconButton(
               icon: AppIcons.more,
-              label: moreSemanticLabel ?? loc.widgets_song_more_semantics(song.title),
+              label:
+                  moreSemanticLabel ??
+                  loc.widgets_song_more_semantics(song.title),
               onPressed: moreAction,
             ),
           ],
@@ -200,9 +203,15 @@ class MusicFlowSongRow extends StatelessWidget {
     final relaxMetadata = textScale > 1.3 && metadataMaxLines > 1;
     final statusMarkers = <Widget>[
       if (_favorite)
-        _SongStatusMarker(icon: AppIcons.heart, label: loc.widgets_song_favorite),
+        _SongStatusMarker(
+          icon: AppIcons.heart,
+          label: loc.widgets_song_favorite,
+        ),
       if (_preview)
-        _SongStatusMarker(icon: AppIcons.cloud, label: loc.widgets_song_preview),
+        _SongStatusMarker(
+          icon: AppIcons.cloud,
+          label: loc.widgets_song_preview,
+        ),
     ];
 
     // 标题与元信息用 Flexible 包裹:行本身处于有界高度(如首页随机歌曲的
@@ -301,15 +310,15 @@ class MusicFlowSongRow extends StatelessWidget {
                       borderRadius: context.musicFlowRadii.detail,
                     ),
             ),
-            // 正在播放：封面中央叠加半透明遮罩 + 白色跳动竖条（网易云风格）。
-            // 队列等小封面直接正中间展示；大封面场景由上层组件另行处理。
+            // 正在播放：封面外沿流动光圈（辉光呼吸 + 旋转流光）。
+            // 歌曲行与队列小封面（48px）同走此处；Stack 已 Clip.none，
+            // 光圈外沿与辉光溢出封面不被裁切。
             if (isCurrent)
               Positioned.fill(
-                child: ClipRRect(
-                  borderRadius: context.musicFlowRadii.detail,
-                  child: NowPlayingCoverOverlay(
+                child: Center(
+                  child: NowPlayingRingOverlay(
                     size: coverSize,
-                    alignment: Alignment.center,
+                    borderRadius: context.musicFlowRadii.detail.topLeft.x,
                   ),
                 ),
               ),

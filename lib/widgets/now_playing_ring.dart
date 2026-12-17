@@ -23,8 +23,7 @@ import 'package:musicflow_client/providers/ui/app_visibility_provider.dart';
 /// - 仅在 [isRenderingActiveProvider] 为真且未禁用动效时 `repeat()`；
 /// - 外层 [RepaintBoundary] 隔离重绘，[IgnorePointer] 不拦截点击。
 ///
-/// 挂载约定：只在 `isNowPlaying == true` 的卡片上挂载（由调用方条件构建），
-/// 组件本身不感知播放状态。
+/// 组件不感知播放状态；带进出动效的统一挂载入口见 [NowPlayingRingOverlay]。
 class NowPlayingRing extends ConsumerStatefulWidget {
   const NowPlayingRing({
     super.key,
@@ -116,7 +115,6 @@ class _NowPlayingRingState extends ConsumerState<NowPlayingRing>
           child: CustomPaint(
             painter: NowPlayingRingPainter(
               coverSize: widget.size,
-              framePadding: framePadding,
               borderRadius: widget.borderRadius,
               color: accent,
               staticMode: !shouldAnimate,
@@ -131,10 +129,14 @@ class _NowPlayingRingState extends ConsumerState<NowPlayingRing>
 
 /// 光圈绘制器：一次 drawRRect 画辉光 + 一次 drawRRect 画亮弧；
 /// 静态降级只画一圈 1.5px 描边。
+///
+/// 定位契约：环恒以「画布几何中心」为中心绘制。宿主即使被紧约束钳位
+/// （如 Positioned.fill / StackFit.expand 把画布压回封面原尺寸），环心
+/// 仍与封面中心重合，不会偏移；外沿与辉光溢出画布的部分由宿主 Stack
+/// 的 `clipBehavior: Clip.none` 放行。
 class NowPlayingRingPainter extends CustomPainter {
   NowPlayingRingPainter({
     required this.coverSize,
-    required this.framePadding,
     required this.borderRadius,
     required this.color,
     required this.staticMode,
@@ -142,7 +144,6 @@ class NowPlayingRingPainter extends CustomPainter {
   }) : super(repaint: progress);
 
   final double coverSize;
-  final double framePadding;
   final double borderRadius;
   final Color color;
 
@@ -170,18 +171,17 @@ class NowPlayingRingPainter extends CustomPainter {
   double get strokeWidth => NowPlayingRing.strokeWidthFor(coverSize);
 
   /// 以亮弧线宽计算的同心圆角矩形（静态描边共用同一中心线）。
-  RRect _ringRRect() {
+  /// 恒以画布中心为环心（见类文档「定位契约」）。
+  RRect _ringRRect(Size size) {
     final stroke = strokeWidth;
     final outset = NowPlayingRing.gap + stroke;
-    final glowPad = framePadding - outset;
-    final outer = Rect.fromLTWH(
-      glowPad,
-      glowPad,
-      coverSize + outset * 2,
-      coverSize + outset * 2,
+    final rect = Rect.fromCenter(
+      center: size.center(Offset.zero),
+      width: coverSize + outset * 2,
+      height: coverSize + outset * 2,
     );
     return RRect.fromRectAndRadius(
-      outer.deflate(stroke / 2),
+      rect.deflate(stroke / 2),
       Radius.circular(borderRadius + NowPlayingRing.gap + stroke / 2),
     );
   }
@@ -206,7 +206,7 @@ class NowPlayingRingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rrect = _ringRRect();
+    final rrect = _ringRRect(size);
 
     if (staticMode) {
       canvas.drawRRect(
@@ -254,9 +254,75 @@ class NowPlayingRingPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant NowPlayingRingPainter oldDelegate) =>
       oldDelegate.coverSize != coverSize ||
-      oldDelegate.framePadding != framePadding ||
       oldDelegate.borderRadius != borderRadius ||
       oldDelegate.color != color ||
       oldDelegate.staticMode != staticMode ||
       oldDelegate.progress != progress;
+}
+
+/// 播放中光圈的统一挂载入口：[IgnorePointer] + [AnimatedSwitcher]
+/// （进入 240ms 淡入 + 0.97→1.0 轻缩放，退出 200ms 淡出；[visible] 为
+/// false 时只挂 [SizedBox.shrink]，不常驻任何 [AnimationController]）。
+///
+/// 挂载方式：放进封面 [Stack]（`Positioned.fill` + `Center` 或直接
+/// `Center`），宿主 Stack 必须 `clipBehavior: Clip.none`，否则光圈外沿
+/// 与辉光会被裁切。歌单卡片 / 专辑卡片 / 歌曲行 / 队列小封面共用。
+class NowPlayingRingOverlay extends StatelessWidget {
+  const NowPlayingRingOverlay({
+    super.key,
+    required this.size,
+    required this.borderRadius,
+    this.color,
+    this.visible = true,
+  });
+
+  /// 封面边长（逻辑像素），与 [NowPlayingRing.size] 同义。
+  final double size;
+
+  /// 封面圆角半径；光圈圆角 = 封面圆角 + 留缝 + 线宽。
+  final double borderRadius;
+
+  /// 强调色；默认取主题 `musicFlowColors.accent`。
+  final Color? color;
+
+  /// 是否正在播放；false 时不渲染光圈。
+  final bool visible;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 240),
+        reverseDuration: const Duration(milliseconds: 200),
+        layoutBuilder: (Widget? currentChild, List<Widget> previousChildren) {
+          return Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              ...previousChildren,
+              if (currentChild != null) currentChild,
+            ],
+          );
+        },
+        transitionBuilder: (Widget child, Animation<double> animation) {
+          final scale = Tween<double>(begin: 0.97, end: 1.0).animate(
+            CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+          );
+          return FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(scale: scale, child: child),
+          );
+        },
+        child: visible
+            ? NowPlayingRing(
+                key: const ValueKey<String>('now-playing-ring'),
+                size: size,
+                borderRadius: borderRadius,
+                color: color,
+              )
+            : const SizedBox.shrink(
+                key: ValueKey<String>('no-now-playing-ring'),
+              ),
+      ),
+    );
+  }
 }

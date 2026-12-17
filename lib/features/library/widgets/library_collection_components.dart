@@ -7,7 +7,7 @@ import 'package:musicflow_client/data/models/album.dart';
 import 'package:musicflow_client/data/models/artist.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
+import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 class MusicFlowAlbumTile extends StatelessWidget {
   const MusicFlowAlbumTile({
@@ -24,7 +24,7 @@ class MusicFlowAlbumTile extends StatelessWidget {
   final VoidCallback? onLongPress;
   final bool allowFullText;
 
-  /// 该专辑是否正在播放：封面右下角叠加半透明遮罩 + 白色跳动竖条。
+  /// 该专辑是否正在播放：封面外沿显示流动光圈（辉光呼吸 + 旋转流光）。
   final bool isNowPlaying;
 
   @override
@@ -51,8 +51,10 @@ class MusicFlowAlbumTile extends StatelessWidget {
           children: <Widget>[
             AspectRatio(
               aspectRatio: 1,
+              // Clip.none：光圈外沿与辉光溢出封面，不能被 Stack 裁切。
               child: Stack(
                 fit: StackFit.expand,
+                clipBehavior: Clip.none,
                 children: <Widget>[
                   ClipRRect(
                     borderRadius: context.musicFlowRadii.control,
@@ -85,13 +87,22 @@ class MusicFlowAlbumTile extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // 正在播放：封面右下角半透明遮罩 + 白色跳动竖条。
+                  // 正在播放：封面外沿流动光圈（辉光呼吸 + 旋转流光），
+                  // 与歌单卡片/歌曲行/队列共用 NowPlayingRingOverlay 挂载。
                   if (isNowPlaying)
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final coverSize = constraints.biggest.shortestSide;
-                        return NowPlayingCoverOverlay(size: coverSize);
-                      },
+                    Positioned.fill(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final coverSize = constraints.biggest.shortestSide;
+                          return Center(
+                            child: NowPlayingRingOverlay(
+                              size: coverSize,
+                              borderRadius:
+                                  context.musicFlowRadii.control.topLeft.x,
+                            ),
+                          );
+                        },
+                      ),
                     ),
                 ],
               ),
@@ -205,7 +216,11 @@ class MusicFlowAlbumRow extends StatelessWidget {
             ),
             SizedBox(width: context.musicFlowSpacing.xs),
             if (album.starred)
-              Icon(AppIcons.heart, size: 18, color: context.musicFlowColors.error),
+              Icon(
+                AppIcons.heart,
+                size: 18,
+                color: context.musicFlowColors.error,
+              ),
             SizedBox(width: context.musicFlowSpacing.xs),
             Icon(
               AppIcons.chevronRight,
@@ -337,7 +352,9 @@ class MusicFlowLibrarySectionLabel extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: context.musicFlowColors.canvas,
-          border: Border(bottom: BorderSide(color: context.musicFlowColors.divider)),
+          border: Border(
+            bottom: BorderSide(color: context.musicFlowColors.divider),
+          ),
         ),
         child: Padding(
           padding: EdgeInsetsDirectional.fromSTEB(
@@ -465,7 +482,11 @@ class _MusicFlowAzIndexRevealState extends State<MusicFlowAzIndexReveal> {
 }
 
 class MusicFlowMediaListSkeleton extends StatelessWidget {
-  const MusicFlowMediaListSkeleton({super.key, this.circle = false, this.count = 8});
+  const MusicFlowMediaListSkeleton({
+    super.key,
+    this.circle = false,
+    this.count = 8,
+  });
 
   final bool circle;
   final int count;
@@ -493,7 +514,10 @@ class MusicFlowMediaListSkeleton extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  MusicFlowSkeleton.line(width: 168 + (index % 3) * 24, height: 16),
+                  MusicFlowSkeleton.line(
+                    width: 168 + (index % 3) * 24,
+                    height: 16,
+                  ),
                   SizedBox(height: context.musicFlowSpacing.xs),
                   MusicFlowSkeleton.line(width: 88 + (index % 2) * 32),
                 ],

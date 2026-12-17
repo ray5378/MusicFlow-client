@@ -3,7 +3,7 @@ import 'dart:ui' show Tristate;
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/theme/app_theme.dart';
 import 'package:musicflow_client/data/models/song.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
+import 'package:musicflow_client/widgets/now_playing_ring.dart';
 import 'package:musicflow_client/widgets/song_list_item.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -20,63 +20,62 @@ void main() {
     isPreview: true,
   );
 
-  testWidgets(
-    'song row exposes current, favorite, preview, and more states',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(320, 800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      var playCount = 0;
-      var moreCount = 0;
+  testWidgets('song row exposes current, favorite, preview, and more states', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var playCount = 0;
+    var moreCount = 0;
 
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            theme: AppTheme.light(),
-            locale: const Locale('zh', 'CN'),
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: Scaffold(
-              body: MediaQuery(
-                data: const MediaQueryData(
-                  size: Size(320, 800),
-                  textScaler: TextScaler.linear(2),
-                ),
-                child: MusicFlowSongRow(
-                  song: song,
-                  isCurrent: true,
-                  onPressed: () => playCount += 1,
-                  onMorePressed: () => moreCount += 1,
-                ),
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 800),
+                textScaler: TextScaler.linear(2),
+              ),
+              child: MusicFlowSongRow(
+                song: song,
+                isCurrent: true,
+                onPressed: () => playCount += 1,
+                onMorePressed: () => moreCount += 1,
               ),
             ),
           ),
         ),
-      );
-      await tester.pump();
+      ),
+    );
+    await tester.pump();
 
-      final rowSemantics = find.bySemanticsLabel(RegExp('正在播放.*已收藏.*试听'));
-      final moreSemantics = find.bySemanticsLabel('${song.title}，更多操作');
+    final rowSemantics = find.bySemanticsLabel(RegExp('正在播放.*已收藏.*试听'));
+    final moreSemantics = find.bySemanticsLabel('${song.title}，更多操作');
 
-      expect(rowSemantics, findsOneWidget);
-      expect(moreSemantics, findsOneWidget);
-      final moreSize = tester.getSize(moreSemantics);
-      expect(moreSize.width, greaterThanOrEqualTo(48));
-      expect(moreSize.height, greaterThanOrEqualTo(48));
-      // 正在播放行：封面内展示「跳动竖条」播放指示器（替代旧的角标 equalizer）。
-      expect(find.byType(NowPlayingCoverOverlay), findsOneWidget);
-      expect(find.byIcon(AppIcons.heart), findsOneWidget);
-      expect(find.byIcon(AppIcons.cloud), findsOneWidget);
-      expect(find.byIcon(AppIcons.more), findsOneWidget);
-      final title = tester.widget<Text>(find.text(song.title));
-      expect(title.maxLines, isNull);
-      expect(title.overflow, TextOverflow.visible);
-      expect(tester.takeException(), isNull);
+    expect(rowSemantics, findsOneWidget);
+    expect(moreSemantics, findsOneWidget);
+    final moreSize = tester.getSize(moreSemantics);
+    expect(moreSize.width, greaterThanOrEqualTo(48));
+    expect(moreSize.height, greaterThanOrEqualTo(48));
+    // 正在播放行：封面外沿展示流动光圈。
+    expect(find.byType(NowPlayingRing), findsOneWidget);
+    expect(find.byIcon(AppIcons.heart), findsOneWidget);
+    expect(find.byIcon(AppIcons.cloud), findsOneWidget);
+    expect(find.byIcon(AppIcons.more), findsOneWidget);
+    final title = tester.widget<Text>(find.text(song.title));
+    expect(title.maxLines, isNull);
+    expect(title.overflow, TextOverflow.visible);
+    expect(tester.takeException(), isNull);
 
-      await tester.tap(rowSemantics);
-      await tester.tap(moreSemantics);
-      expect((playCount, moreCount), (1, 1));
-    },
-  );
+    await tester.tap(rowSemantics);
+    await tester.tap(moreSemantics);
+    expect((playCount, moreCount), (1, 1));
+  });
 
   testWidgets('legacy row maps its long-press menu to a visible more target', (
     tester,
