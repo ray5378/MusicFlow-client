@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/utils/song_quality.dart';
 import 'package:musicflow_client/data/models/song.dart';
+import 'package:musicflow_client/providers/ui/app_visibility_provider.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/music_flow_artwork.dart';
 import 'package:musicflow_client/widgets/music_flow_metadata_line.dart';
@@ -606,16 +608,20 @@ class _SongRowMoreButtonState extends State<_SongRowMoreButton> {
 }
 
 /// MF 正在播放跳动条：三根黄色竖条（8/14/8 基准高度、2px 间距）交错起伏。
-class _PlayingBars extends StatefulWidget {
+///
+/// 连续动画门控（GPU 智能按需渲染防线）：窗口不可见 / 失焦 / 最小化
+/// （`isRenderingActiveProvider`）或系统减少动效时停止 ticker，渲染静态条；
+/// 重绘用 [RepaintBoundary] 隔离，不连带整行与列表。
+class _PlayingBars extends ConsumerStatefulWidget {
   const _PlayingBars({super.key, required this.color});
 
   final Color color;
 
   @override
-  State<_PlayingBars> createState() => _PlayingBarsState();
+  ConsumerState<_PlayingBars> createState() => _PlayingBarsState();
 }
 
-class _PlayingBarsState extends State<_PlayingBars>
+class _PlayingBarsState extends ConsumerState<_PlayingBars>
     with SingleTickerProviderStateMixin {
   static const Duration _cycle = Duration(milliseconds: 900);
   static const List<double> _phases = <double>[0.0, 0.33, 0.66];
@@ -628,16 +634,6 @@ class _PlayingBarsState extends State<_PlayingBars>
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this, duration: _cycle);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (context.musicFlowReduceMotion) {
-      if (_controller.isAnimating) _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
   }
 
   @override
@@ -678,20 +674,32 @@ class _PlayingBarsState extends State<_PlayingBars>
 
   @override
   Widget build(BuildContext context) {
-    if (context.musicFlowReduceMotion) {
-      return _buildRow((index) => (index == 1 ? 14.0 : 8.0));
+    final animate =
+        !context.musicFlowReduceMotion && ref.watch(isRenderingActiveProvider);
+    if (animate) {
+      if (!_controller.isAnimating) _controller.repeat();
+    } else if (_controller.isAnimating) {
+      _controller.stop();
     }
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final t = _controller.value;
-        return _buildRow((index) {
-          final wave = 0.5 + 0.5 * math.sin((t + _phases[index]) * 2 * math.pi);
-          return _minHeights[index] +
-              (_maxHeights[index] - _minHeights[index]) * wave;
-        });
-      },
-    );
+
+    final Widget bars;
+    if (!animate) {
+      bars = _buildRow((index) => index == 1 ? 14.0 : 8.0);
+    } else {
+      bars = AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = _controller.value;
+          return _buildRow((index) {
+            final wave =
+                0.5 + 0.5 * math.sin((t + _phases[index]) * 2 * math.pi);
+            return _minHeights[index] +
+                (_maxHeights[index] - _minHeights[index]) * wave;
+          });
+        },
+      );
+    }
+    return RepaintBoundary(child: bars);
   }
 }
 
