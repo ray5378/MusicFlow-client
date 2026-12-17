@@ -3,7 +3,7 @@ import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/utils/cover_ref_security.dart';
 import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
-import 'package:musicflow_client/widgets/now_playing_bars.dart';
+import 'package:musicflow_client/widgets/now_playing_ring.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 
 class DiscoverPlaylistTile extends StatelessWidget {
@@ -24,7 +24,8 @@ class DiscoverPlaylistTile extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 72),
       child: MusicFlowPressable(
-        semanticLabel: '${playlist.name}，'
+        semanticLabel:
+            '${playlist.name}，'
             '${loc.discover_track_count('${playlist.songCount}')}',
         onPressed: onPressed,
         onLongPress: onLongPress,
@@ -42,14 +43,16 @@ class DiscoverPlaylistTile extends StatelessWidget {
                   borderRadius: context.musicFlowRadii.control,
                   // 与其它库一致使用 CoverArtImage 封面加载规范：
                   // coverArt 非空(如 pl-<id>)显示封面，否则回退歌单图标。
-                  child: playlist.coverArt != null &&
-                          playlist.coverArt!.isNotEmpty
+                  child:
+                      playlist.coverArt != null && playlist.coverArt!.isNotEmpty
                       ? CoverArtImage(
                           coverArtId: playlist.coverArt,
                           size: context.musicFlowInteraction.minimumTouchTarget,
                           requestSize: 160,
                           fit: BoxFit.cover,
-                          semanticLabel: loc.discover_cover_semantics(playlist.name),
+                          semanticLabel: loc.discover_cover_semantics(
+                            playlist.name,
+                          ),
                         )
                       : Center(
                           child: Icon(
@@ -174,7 +177,7 @@ class DiscoverPlaylistCard extends StatelessWidget {
   final bool loading;
   final double width;
 
-  /// 该歌单是否正在播放：封面右下角叠加半透明遮罩 + 白色跳动竖条。
+  /// 该歌单是否正在播放：封面外沿显示流动光圈，语义标签追加「正在播放」。
   final bool isNowPlaying;
 
   /// 动态歌单（今日漫游/每日推荐/本地推荐/随机歌曲）封面每日变化，传 true
@@ -196,6 +199,7 @@ class DiscoverPlaylistCard extends StatelessWidget {
     final semanticLabel = <String>[
       title,
       if (subtitle != null && subtitle!.isNotEmpty) subtitle!,
+      if (isNowPlaying) loc.widgets_song_now_playing,
     ].join('，');
 
     return SizedBox(
@@ -213,51 +217,116 @@ class DiscoverPlaylistCard extends StatelessWidget {
             children: <Widget>[
               AspectRatio(
                 aspectRatio: 1,
-                child: ClipRRect(
-                  borderRadius: context.musicFlowRadii.surface,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      coverRef != null
-                          ? CoverArtImage(
-                              coverArtId: coverRef,
-                              size: width,
-                              requestSize: 320,
-                              fit: BoxFit.cover,
-                              alwaysFresh: alwaysFresh,
-                              semanticLabel: loc.discover_cover_semantics(title),
-                            )
-                          : Container(
-                              color: context.musicFlowColors.surface,
-                              child: Center(
-                                child: Icon(
-                                  AppIcons.playlist,
-                                  size: width * 0.3,
-                                  color: context.musicFlowColors.accent,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    Positioned.fill(
+                      child: ClipRRect(
+                        borderRadius: context.musicFlowRadii.surface,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            coverRef != null
+                                ? CoverArtImage(
+                                    coverArtId: coverRef,
+                                    size: width,
+                                    requestSize: 320,
+                                    fit: BoxFit.cover,
+                                    alwaysFresh: alwaysFresh,
+                                    semanticLabel: loc.discover_cover_semantics(
+                                      title,
+                                    ),
+                                  )
+                                : Container(
+                                    color: context.musicFlowColors.surface,
+                                    child: Center(
+                                      child: Icon(
+                                        AppIcons.playlist,
+                                        size: width * 0.3,
+                                        color: context.musicFlowColors.accent,
+                                      ),
+                                    ),
+                                  ),
+                            if (loading)
+                              Container(
+                                color: Colors.black45,
+                                child: const Center(
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 3,
+                                  ),
                                 ),
                               ),
-                            ),
-                      if (loading)
-                        Container(
-                          color: Colors.black45,
-                          child: const Center(
-                            child: CircularProgressIndicator(strokeWidth: 3),
-                          ),
+                            // 封面右下角半透明播放按钮（移动端常驻，桌面端悬停显示）。
+                            // 正在播放时同样保留：播放中标记改由封面外沿光圈承担，
+                            // 按钮不再与竖条重叠，恢复常驻的「播放」入口。
+                            if (onPlay != null)
+                              _PlaylistCoverPlayButton(
+                                coverSize: width,
+                                onPlay: onPlay!,
+                              ),
+                          ],
                         ),
-                      // 正在播放：封面右下角半透明遮罩 + 白色跳动竖条。
-                      if (isNowPlaying)
-                        NowPlayingCoverOverlay(size: width),
-                      // 封面右下角半透明播放按钮。
-                      // 正在播放时自动隐藏,避免与 NowPlayingCoverOverlay 重叠
-                      // (两者都锚定在右下角)。播放中已有跳动竖条指示,不需要再
-                      // 显示「播放」入口(v3.4.61)。
-                      if (onPlay != null && !isNowPlaying)
-                        _PlaylistCoverPlayButton(
-                          coverSize: width,
-                          onPlay: onPlay!,
+                      ),
+                    ),
+                    // 正在播放：封面外沿流动光圈（替代封面右下角三条竖线）。
+                    // AnimatedSwitcher：进入 240ms 淡入 + 0.97→1.0 轻缩放，
+                    // 退出 200ms 淡出；非播放态只挂 SizedBox.shrink，
+                    // 不常驻任何 AnimationController。
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 240),
+                          reverseDuration: const Duration(milliseconds: 200),
+                          layoutBuilder:
+                              (
+                                Widget? currentChild,
+                                List<Widget> previousChildren,
+                              ) {
+                                return Stack(
+                                  clipBehavior: Clip.none,
+                                  alignment: Alignment.center,
+                                  children: <Widget>[
+                                    ...previousChildren,
+                                    if (currentChild != null) currentChild,
+                                  ],
+                                );
+                              },
+                          transitionBuilder:
+                              (Widget child, Animation<double> animation) {
+                                final scale =
+                                    Tween<double>(
+                                      begin: 0.97,
+                                      end: 1.0,
+                                    ).animate(
+                                      CurvedAnimation(
+                                        parent: animation,
+                                        curve: Curves.easeOutCubic,
+                                      ),
+                                    );
+                                return FadeTransition(
+                                  opacity: animation,
+                                  child: ScaleTransition(
+                                    scale: scale,
+                                    child: child,
+                                  ),
+                                );
+                              },
+                          child: isNowPlaying
+                              ? NowPlayingRing(
+                                  key: const ValueKey<String>(
+                                    'now-playing-ring',
+                                  ),
+                                  size: width,
+                                  borderRadius:
+                                      context.musicFlowRadii.surface.topLeft.x,
+                                )
+                              : const SizedBox.shrink(
+                                  key: ValueKey<String>('no-now-playing-ring'),
+                                ),
                         ),
-                    ],
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               SizedBox(height: context.musicFlowSpacing.xs),
@@ -372,4 +441,3 @@ class _PlaylistCoverPlayButtonState extends State<_PlaylistCoverPlayButton> {
     );
   }
 }
-

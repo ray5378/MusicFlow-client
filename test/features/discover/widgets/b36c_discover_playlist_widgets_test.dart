@@ -2,7 +2,7 @@
 //
 // 覆盖：DiscoverPlaylistTile（封面/图标分支 + 点按/长按）/ DiscoverPlaylistLoading
 // （列数随宽度与字号）/ DiscoverPlaylistCard（封面/远程封面/空封面、副标题有无、
-// loading 遮罩、正在播放遮罩与播放按钮互斥、compact 播放按钮可点、长按）/
+// loading 遮罩、正在播放外沿光圈与播放按钮共存、compact 播放按钮可点、长按）/
 // DiscoverPlaylistCardLoading。
 //
 // 封面走 CoverArtImage：地址未就绪时不发网络请求（无 Timer），用例尾部卸载树。
@@ -20,14 +20,15 @@ import 'package:musicflow_client/features/discover/widgets/discover_playlist_wid
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
 import 'package:musicflow_client/widgets/now_playing_bars.dart';
+import 'package:musicflow_client/widgets/now_playing_ring.dart';
 
 Playlist _playlist({String? coverArt}) => Playlist(
-      id: 'pl-1',
-      name: '晨间歌单',
-      songCount: 12,
-      duration: 3600,
-      coverArt: coverArt,
-    );
+  id: 'pl-1',
+  name: '晨间歌单',
+  songCount: 12,
+  duration: 3600,
+  coverArt: coverArt,
+);
 
 Future<void> _pump(
   WidgetTester tester,
@@ -51,9 +52,7 @@ Future<void> _pump(
           child: c!,
         ),
         home: Scaffold(
-          body: Center(
-            child: SingleChildScrollView(child: child),
-          ),
+          body: Center(child: SingleChildScrollView(child: child)),
         ),
       ),
     ),
@@ -67,10 +66,7 @@ void main() {
       var taps = 0;
       await _pump(
         tester,
-        DiscoverPlaylistTile(
-          playlist: _playlist(),
-          onPressed: () => taps++,
-        ),
+        DiscoverPlaylistTile(playlist: _playlist(), onPressed: () => taps++),
       );
       expect(find.text('晨间歌单'), findsOneWidget);
       expect(find.byIcon(AppIcons.playlist), findsOneWidget);
@@ -133,10 +129,7 @@ void main() {
       var taps = 0;
       await _pump(
         tester,
-        DiscoverPlaylistCard(
-          title: '推荐歌单',
-          onPressed: () => taps++,
-        ),
+        DiscoverPlaylistCard(title: '推荐歌单', onPressed: () => taps++),
       );
       expect(find.text('推荐歌单'), findsOneWidget);
       expect(find.byIcon(AppIcons.playlist), findsOneWidget);
@@ -201,7 +194,7 @@ void main() {
       expect(longPress, 1);
     });
 
-    testWidgets('isNowPlaying：显示跳动竖条遮罩且隐藏播放按钮', (tester) async {
+    testWidgets('isNowPlaying：显示外沿光圈且保留播放按钮', (tester) async {
       await _pump(
         tester,
         DiscoverPlaylistCard(
@@ -212,8 +205,9 @@ void main() {
           onPressed: () {},
         ),
       );
-      expect(find.byType(NowPlayingCoverOverlay), findsOneWidget);
-      expect(find.byIcon(AppIcons.play), findsNothing);
+      expect(find.byType(NowPlayingRing), findsOneWidget);
+      expect(find.byType(NowPlayingCoverOverlay), findsNothing);
+      expect(find.byIcon(AppIcons.play), findsOneWidget);
     });
 
     testWidgets('compact：播放按钮常驻可点，触发 onPlay', (tester) async {
