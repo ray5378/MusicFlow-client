@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -8,9 +9,25 @@ import 'package:musicflow_client/core/utils/server_url_security.dart';
 
 /// 全局重连器单发探测的硬超时。
 ///
-/// 1 秒一次的冷启动重连档必须靠它：用 [AddressPool.probeAddress] 的 10s
-/// 超时会让 1s 档退化成「串行挂死」（上一个还没超时，下一个 tick 永远排不上）。
+/// 1 秒一次的冷启动重连档必须靠它：用 [AddressPool.probeAddress] 的
+/// [kProbeAddressTimeout] 超时会让 1s 档退化成「串行挂死」（上一个还没超时，
+/// 下一个 tick 永远排不上）。
 const Duration kReconnectProbeTimeout = Duration(seconds: 2);
+
+/// 单地址健康探测超时（PF-13 / startup 文档 Opt-6）：10s → 2.5s。
+/// 局域网足够（实测 ping 普遍 <100ms）；真弱网误判 failed 由
+/// requiredConsecutiveFails（连续 2 次）宽容兜底，不会立刻切线。
+const Duration kProbeAddressTimeout = Duration(milliseconds: 2500);
+
+/// 启动全量探测延后间隔（PF-13 / startup 文档 Opt-5）：让首帧与首屏请求
+/// 先走，避免 probeAll 与首屏抢连接（BOOT 实测 peer_registered 距
+/// auth_ready 约 2.7s，连接竞争是主要嫌疑之一）。测试环境（FLUTTER_TEST）
+/// 恒为 0，保持既有同步语义与用例计数稳定。
+const Duration kStartupProbeAllDelay = Duration(milliseconds: 800);
+
+/// 是否运行在 flutter test 环境（探测延后在测试里退化为立即执行）。
+bool get _runningInFlutterTest =>
+    Platform.environment.containsKey('FLUTTER_TEST');
 
 /// 地址池：管理一个音乐库的多个地址
 class AddressPool {
@@ -173,7 +190,7 @@ class AddressPool {
     // 探测结果会自动切换到其它可用线路。
     if (_activeAddress == null && _addresses.isNotEmpty) {
       _restoreActiveAddressFromPool();
-      probeAll();
+      _scheduleStartupProbeAll();
     }
   }
 
@@ -218,6 +235,18 @@ class AddressPool {
   bool get isProbing => _probeAllFuture != null;
 
   /// 启动时全量探测，选择最优可达地址
+  /// 启动后台全量探测的调度入口（Opt-5）：延后 [kStartupProbeAllDelay] 再发起，
+  /// 让首帧与首屏请求先走；测试环境立即执行保持既有用例语义。
+  void _scheduleStartupProbeAll() {
+    if (_runningInFlutterTest) {
+      probeAll();
+      return;
+    }
+    unawaited(
+      Future<void>.delayed(kStartupProbeAllDelay).then((_) => probeAll()),
+    );
+  }
+
   Future<ServerAddress?> probeAll() async {
     final inFlight = _probeAllFuture;
     if (inFlight != null) {
@@ -308,11 +337,11 @@ class AddressPool {
             uri.toString(),
             options: Options(
               validateStatus: (status) => status != null && status < 500,
-              sendTimeout: const Duration(seconds: 10),
-              receiveTimeout: const Duration(seconds: 10),
+              sendTimeout: kProbeAddressTimeout,
+              receiveTimeout: kProbeAddressTimeout,
             ),
           )
-          .timeout(const Duration(seconds: 10));
+          .timeout(kProbeAddressTimeout);
 
       final latency = DateTime.now().difference(start).inMilliseconds;
       final contentLength =
@@ -372,7 +401,8 @@ class AddressPool {
   Future<bool> probeOnceForReconnect({
     Duration timeout = kReconnectProbeTimeout,
   }) async {
-    final target = _activeAddress ??
+    final target =
+        _activeAddress ??
         _getNextAvailable() ??
         (_addresses.isNotEmpty ? _addresses.first : null);
     if (target == null) return false;
@@ -399,10 +429,7 @@ class AddressPool {
       }
       final latency = DateTime.now().difference(start).inMilliseconds;
       _applyProbeResult(
-        target.copyWith(
-          status: ServerAddressStatus.ok,
-          lastLatencyMs: latency,
-        ),
+        target.copyWith(status: ServerAddressStatus.ok, lastLatencyMs: latency),
       );
       Logger.infoWithTag(
         _tag,
@@ -574,7 +601,8 @@ class AddressPool {
   /// 测试的 pending-timer 判定失败（同令牌桶当初的理由）。
   Future<void> probeActiveThrottled() async {
     if (_onDemandProbeInFlight) return;
-    final target = _activeAddress ??
+    final target =
+        _activeAddress ??
         _getNextAvailable() ??
         (_addresses.isNotEmpty ? _addresses.first : null);
     if (target == null) return;
@@ -588,11 +616,7 @@ class AddressPool {
     } catch (e) {
       // 探测自身已把异常吞成 failed；这里兜住「归类之外」的错误，避免从
       // 后台路径裸抛进 zone 变成未捕获异常。
-      Logger.warnWithTag(
-        _tag,
-        'on-demand probe threw for ${target.label}',
-        e,
-      );
+      Logger.warnWithTag(_tag, 'on-demand probe threw for ${target.label}', e);
     } finally {
       _onDemandProbeInFlight = false;
     }
@@ -611,11 +635,9 @@ class AddressPool {
   /// 让「预算分档 / 判死」这两条判据在替身上恒为 false，等于把判据变成不可测。
   /// 二者内容一致（[addresses] 就是 `_addresses` 的只读视图）。
   bool hasHealthyBackup({String? excludeId}) => addresses.any(
-        (a) =>
-            a.id != excludeId &&
-            !a.isLocked &&
-            a.status == ServerAddressStatus.ok,
-      );
+    (a) =>
+        a.id != excludeId && !a.isLocked && a.status == ServerAddressStatus.ok,
+  );
 
   /// 标记某地址「本次请求失败」。
   ///
