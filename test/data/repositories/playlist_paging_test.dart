@@ -196,6 +196,70 @@ void main() {
     });
   });
 
+  group('fetchRemainingPlaylistTracks（PF-6 候选② 续拉调度）', () {
+    test('首页已满 total：不发起任何请求', () async {
+      final requested = <int>[];
+      final songs = await fetchRemainingPlaylistTracks<String>(
+        fetchPage: (page, pageSize) async {
+          requested.add(page);
+          return (items: <String>[], total: 3);
+        },
+        firstPageCount: 3,
+        total: 3,
+      );
+      expect(requested, <int>[]);
+      expect(songs, <String>[]);
+    });
+
+    test('首页为空：不发起任何请求', () async {
+      final songs = await fetchRemainingPlaylistTracks<String>(
+        fetchPage: (page, pageSize) async {
+          throw StateError('should not fetch');
+        },
+        firstPageCount: 0,
+        total: 100,
+      );
+      expect(songs, <String>[]);
+    });
+
+    test('剩余页按批并行发起，按页码顺序拼接，累计达到 total 停止', () async {
+      final requested = <int>[];
+      final songs = await fetchRemainingPlaylistTracks<String>(
+        pageSize: 2,
+        maxParallel: 2,
+        firstPageCount: 2,
+        total: 10,
+        fetchPage: (page, pageSize) async {
+          requested.add(page);
+          return (items: <String>['p$page-a', 'p$page-b'], total: 10);
+        },
+      );
+      // total=10、pageSize=2 → 共 5 页；首页已带 2 条 → 续拉第 2..5 页。
+      expect(requested, <int>[2, 3, 4, 5]);
+      expect(songs.length, 8);
+      expect(songs.first, 'p2-a');
+      expect(songs.last, 'p5-b');
+    });
+
+    test('剩余页遇到空页即停止拼接', () async {
+      final requested = <int>[];
+      final songs = await fetchRemainingPlaylistTracks<String>(
+        pageSize: 2,
+        maxParallel: 2,
+        firstPageCount: 2,
+        total: 10,
+        fetchPage: (page, pageSize) async {
+          requested.add(page);
+          if (page == 3) return (items: <String>[], total: 10);
+          return (items: <String>['p$page'], total: 10);
+        },
+      );
+      // 第 3 页空（与全量版一致：视为已取完）→ 停止调度，第 4 页不再请求。
+      expect(requested, <int>[2, 3]);
+      expect(songs, <String>['p2']);
+    });
+  });
+
   group('PlaylistRepository 走原始文本路径', () {
     late MockSubsonicApiClient api;
     late PlaylistRepository repo;

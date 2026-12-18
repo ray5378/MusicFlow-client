@@ -19,6 +19,7 @@ import 'package:musicflow_client/core/theme/app_theme.dart';
 import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/data/models/server_address.dart';
 import 'package:musicflow_client/data/models/song.dart';
+import 'package:musicflow_client/data/repositories/playlist_paging.dart';
 import 'package:musicflow_client/data/repositories/playlist_repository.dart';
 import 'package:musicflow_client/features/library/pages/playlist_detail_page.dart';
 import 'package:musicflow_client/features/library/widgets/media_detail_components.dart';
@@ -65,6 +66,15 @@ class _B32aPlayer extends TestPlayerNotifier {
   void addAllToQueue(List<Song> songs) {
     addedToQueue.addAll(songs);
   }
+
+  // TestPlayerNotifier 的 noSuchMethod 会把未覆写方法静默吞成 null，
+  // PF-6 候选② 的续拉补队尾走 appendToQueue，必须真实落 state。
+  @override
+  Future<void> appendToQueue(List<Song> songs) async {
+    if (songs.isEmpty) return;
+    addedToQueue.addAll(songs);
+    state = state.copyWith(queue: <Song>[...state.queue, ...songs]);
+  }
 }
 
 class _B32aPlaylistRepository extends Mock implements PlaylistRepository {}
@@ -78,14 +88,14 @@ class _B32aDlna extends DlnaCastNotifier {
 }
 
 Song _song(String id, String title, int duration) => Song(
-      id: id,
-      title: title,
-      artist: '夜航西飞',
-      album: '专辑一',
-      albumId: 'al-1',
-      track: 1,
-      duration: duration,
-    );
+  id: id,
+  title: title,
+  artist: '夜航西飞',
+  album: '专辑一',
+  albumId: 'al-1',
+  track: 1,
+  duration: duration,
+);
 
 /// 时长互不相同，便于验证排序。
 final _playlistSongs = <Song>[
@@ -94,13 +104,18 @@ final _playlistSongs = <Song>[
   _song('s-3', '起航', 300),
 ];
 
+/// PF-6 候选② 续拉页夹具：大歌单（total=205 > 一页 200）第 2 页的剩余曲目。
+final _playlistTailSongs = List<Song>.generate(202, (int i) {
+  return _song('t-$i', '补齐 ${i + 1}', 100 + i);
+});
+
 Playlist _meta({int songCount = 3, List<Song>? songs}) => Playlist(
-      id: 'pl-1',
-      name: '夜间通勤',
-      songCount: songCount,
-      duration: 600,
-      songs: songs,
-    );
+  id: 'pl-1',
+  name: '夜间通勤',
+  songCount: songCount,
+  duration: 600,
+  songs: songs,
+);
 
 Future<void> _settle(WidgetTester tester, {int frames = 8}) async {
   for (var i = 0; i < frames; i++) {
@@ -109,13 +124,13 @@ Future<void> _settle(WidgetTester tester, {int frames = 8}) async {
 }
 
 Finder _row(String title) => find.ancestor(
-      of: find.text(title),
-      matching: find.byType(MusicFlowPressable),
-    );
+  of: find.text(title),
+  matching: find.byType(MusicFlowPressable),
+);
 
 Finder _pressable(String label) => find.byWidgetPredicate(
-      (w) => w is MusicFlowPressable && w.semanticLabel == label,
-    );
+  (w) => w is MusicFlowPressable && w.semanticLabel == label,
+);
 
 MusicFlowPressable _pressableWidget(WidgetTester tester, Finder finder) =>
     tester.widget<MusicFlowPressable>(finder.first);
@@ -139,14 +154,17 @@ void main() {
     ).thenReturn('https://example.test/cover?id=x');
     repo = _B32aPlaylistRepository();
     when(() => repo.getPlaylistMeta('pl-1')).thenAnswer((_) async => _meta());
-    when(() => repo.getPlaylistTracksPage('pl-1', any(), any()))
-        .thenAnswer((_) async => (items: _playlistSongs, total: 3));
-    when(() => repo.getAllPlaylistSongs('pl-1'))
-        .thenAnswer((_) async => _playlistSongs);
+    when(
+      () => repo.getPlaylistTracksPage('pl-1', any(), any()),
+    ).thenAnswer((_) async => (items: _playlistSongs, total: 3));
+    when(
+      () => repo.getAllPlaylistSongs('pl-1'),
+    ).thenAnswer((_) async => _playlistSongs);
     // 自动匹配触发失败 → autoMatchAndAppendPlaylist 静默返回 0，
     // 避免其内部轮询 Timer 在 FakeAsync 下悬挂。
-    when(() => repo.triggerPlaylistAutoMatch(any()))
-        .thenThrow(StateError('auto match disabled'));
+    when(
+      () => repo.triggerPlaylistAutoMatch(any()),
+    ).thenThrow(StateError('auto match disabled'));
   });
 
   // playlistDetailProvider 的快照（闭包捕获变量，用例中可热替换）。
@@ -165,8 +183,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
 
-    final activePlayer =
-        playerOverride ?? _B32aPlayer(PlayerState());
+    final activePlayer = playerOverride ?? _B32aPlayer(PlayerState());
     final container = ProviderContainer(
       overrides: <Override>[
         connectivityMonitorProvider.overrideWithValue(
@@ -174,8 +191,7 @@ void main() {
         ),
         subsonicApiClientProvider.overrideWithValue(api),
         playerProvider.overrideWith(() => activePlayer),
-        castPeerControllerProvider.overrideWith(() => _B32aCastPeer(),
-        ),
+        castPeerControllerProvider.overrideWith(() => _B32aCastPeer()),
         dlnaCastProvider.overrideWith(() => _B32aDlna()),
         playlistRepositoryProvider.overrideWith(
           (ref) => repoFn == null ? repo : repoFn(),
@@ -268,13 +284,10 @@ void main() {
   });
 
   testWidgets('歌单详情:元数据加载中且有预载参数 → 用占位元数据直接渲染完整列表', (tester) async {
-    when(() => repo.getPlaylistMeta('pl-1'))
-        .thenAnswer((_) => Completer<Playlist?>().future);
-    await pumpPage(
-      tester,
-      initialName: '预载歌单',
-      initialSongCount: 9,
-    );
+    when(
+      () => repo.getPlaylistMeta('pl-1'),
+    ).thenAnswer((_) => Completer<Playlist?>().future);
+    await pumpPage(tester, initialName: '预载歌单', initialSongCount: 9);
     await _settle(tester);
 
     // [D-候选] _body 的 PlaylistLoadingPreview 分支不可达：
@@ -288,8 +301,9 @@ void main() {
   });
 
   testWidgets('歌单详情:元数据加载中且无预载参数 → 默认详情加载态', (tester) async {
-    when(() => repo.getPlaylistMeta('pl-1'))
-        .thenAnswer((_) => Completer<Playlist?>().future);
+    when(
+      () => repo.getPlaylistMeta('pl-1'),
+    ).thenAnswer((_) => Completer<Playlist?>().future);
     await pumpPage(tester);
     await _settle(tester);
 
@@ -321,10 +335,12 @@ void main() {
   });
 
   testWidgets('歌单详情:空歌单显示空态且「播放全部」禁用', (tester) async {
-    when(() => repo.getPlaylistMeta('pl-1'))
-        .thenAnswer((_) async => _meta(songCount: 0));
-    when(() => repo.getPlaylistTracksPage('pl-1', any(), any()))
-        .thenAnswer((_) async => (items: <Song>[], total: 0));
+    when(
+      () => repo.getPlaylistMeta('pl-1'),
+    ).thenAnswer((_) async => _meta(songCount: 0));
+    when(
+      () => repo.getPlaylistTracksPage('pl-1', any(), any()),
+    ).thenAnswer((_) async => (items: <Song>[], total: 0));
     await pumpPage(tester);
     await _settle(tester);
 
@@ -353,13 +369,50 @@ void main() {
     await tester.tap(find.text(loc.library_play_all));
     await _settle(tester);
 
-    verify(() => repo.getAllPlaylistSongs('pl-1'))
-        .called(greaterThanOrEqualTo(1));
+    // PF-6 候选②：播放全部只拉首页起播（total=3 ≤ 一页，无需续拉）。
+    // （首页调用 ≥1 次：详情页列表窗口化本身也会拉第 1 页。）
+    verify(
+      () => repo.getPlaylistTracksPage('pl-1', 1, kPlaylistTracksPageSize),
+    ).called(greaterThanOrEqualTo(1));
+    verifyNever(
+      () => repo.getPlaylistTracksPage('pl-1', 2, kPlaylistTracksPageSize),
+    );
     expect(recPlayer.playQueueLengths, <int>[3]);
     expect(recPlayer.playQueueStartIndexes, <int>[0]);
     expect(recPlayer.queueTitles, <String>['归途']);
     final origin = container.read(queueOriginProvider);
     expect(origin, isNotNull);
+    expect(origin!.matchesPlaylist('pl-1'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌单详情:大歌单播放全部 → 首页先起播,续拉剩余页补到队尾', (tester) async {
+    when(
+      () => repo.getPlaylistTracksPage('pl-1', 1, kPlaylistTracksPageSize),
+    ).thenAnswer((_) async => (items: _playlistSongs, total: 205));
+    when(
+      () => repo.getPlaylistTracksPage('pl-1', 2, kPlaylistTracksPageSize),
+    ).thenAnswer((_) async => (items: _playlistTailSongs, total: 205));
+    final (recPlayer, container) = await pumpPage(tester);
+    await _settle(tester);
+
+    final loc = AppLocalizations.of(
+      tester.element(find.byType(PlaylistDetailPage)),
+    );
+    await tester.tap(find.text(loc.library_play_all));
+    await _settle(tester, frames: 24);
+
+    // 起播只带首页 3 首；后台续拉第 2 页后按歌单序补到队尾。
+    expect(recPlayer.playQueueLengths, <int>[3]);
+    expect(recPlayer.playQueueStartIndexes, <int>[0]);
+    expect(recPlayer.state.queue.length, 205);
+    expect(recPlayer.state.queue.take(3).map((s) => s.title).toList(), <String>[
+      '归途',
+      '灯塔',
+      '起航',
+    ]);
+    expect(recPlayer.state.queue.last.id, 't-201');
+    final origin = container.read(queueOriginProvider);
     expect(origin!.matchesPlaylist('pl-1'), isTrue);
     expect(tester.takeException(), isNull);
   });
@@ -373,16 +426,18 @@ void main() {
 
     expect(recPlayer.playQueueStartIndexes, <int>[1]);
     expect(recPlayer.queueTitles, <String>['灯塔']);
-    expect(
-      recPlayer.state.queue.map((s) => s.title).toList(),
-      <String>['归途', '灯塔', '起航'],
-    );
+    expect(recPlayer.state.queue.map((s) => s.title).toList(), <String>[
+      '归途',
+      '灯塔',
+      '起航',
+    ]);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('歌单详情:起播拉全量失败 → 回退单曲起播该行', (tester) async {
-    when(() => repo.getAllPlaylistSongs('pl-1'))
-        .thenThrow(StateError('all songs down'));
+    when(
+      () => repo.getAllPlaylistSongs('pl-1'),
+    ).thenThrow(StateError('all songs down'));
     final (recPlayer, _) = await pumpPage(tester);
     await _settle(tester);
 
@@ -453,10 +508,12 @@ void main() {
     final loc = AppLocalizations.of(
       tester.element(find.byType(PlaylistDetailPage)),
     );
-    when(() => repo.updatePlaylist(
-          playlistId: 'pl-1',
-          songIndexesToRemove: any(named: 'songIndexesToRemove'),
-        )).thenAnswer((_) async {});
+    when(
+      () => repo.updatePlaylist(
+        playlistId: 'pl-1',
+        songIndexesToRemove: any(named: 'songIndexesToRemove'),
+      ),
+    ).thenAnswer((_) async {});
 
     await tester.tap(_pressable(loc.library_manage_playlist_songs));
     await _settle(tester);
@@ -472,10 +529,12 @@ void main() {
     await tester.tap(find.text(loc.common_remove));
     await _settle(tester);
 
-    verify(() => repo.updatePlaylist(
-          playlistId: 'pl-1',
-          songIndexesToRemove: <int>[2, 0],
-        )).called(1);
+    verify(
+      () => repo.updatePlaylist(
+        playlistId: 'pl-1',
+        songIndexesToRemove: <int>[2, 0],
+      ),
+    ).called(1);
     // 移除成功后选择模式退出、列表与元数据重载。
     expect(_pressable(loc.library_manage_playlist_songs), findsOneWidget);
     expect(find.byType(PlaylistSelectionBar), findsNothing);
@@ -489,10 +548,12 @@ void main() {
     final loc = AppLocalizations.of(
       tester.element(find.byType(PlaylistDetailPage)),
     );
-    when(() => repo.updatePlaylist(
-          playlistId: 'pl-1',
-          songIndexesToRemove: any(named: 'songIndexesToRemove'),
-        )).thenAnswer((_) async {});
+    when(
+      () => repo.updatePlaylist(
+        playlistId: 'pl-1',
+        songIndexesToRemove: any(named: 'songIndexesToRemove'),
+      ),
+    ).thenAnswer((_) async {});
 
     await tester.tap(_pressable(loc.widgets_song_more_semantics('灯塔')));
     await _settle(tester);
@@ -501,10 +562,12 @@ void main() {
     await tester.tap(find.text(loc.library_remove_from_playlist));
     await _settle(tester);
 
-    verify(() => repo.updatePlaylist(
-          playlistId: 'pl-1',
-          songIndexesToRemove: <int>[1],
-        )).called(1);
+    verify(
+      () => repo.updatePlaylist(
+        playlistId: 'pl-1',
+        songIndexesToRemove: <int>[1],
+      ),
+    ).called(1);
     expect(tester.takeException(), isNull);
   });
 
@@ -515,9 +578,9 @@ void main() {
     final loc = AppLocalizations.of(
       tester.element(find.byType(PlaylistDetailPage)),
     );
-    await tester.tap(_pressable(
-      loc.library_song_sort_option(loc.song_sort_default_order),
-    ));
+    await tester.tap(
+      _pressable(loc.library_song_sort_option(loc.song_sort_default_order)),
+    );
     await _settle(tester);
     expect(find.byType(MusicFlowBottomSheet), findsOneWidget);
 
@@ -533,9 +596,9 @@ void main() {
     expect(dy['归途']! < dy['灯塔']!, isTrue, reason: '时长降序应把归途排在灯塔之前');
 
     // 恢复默认排序回到窗口化列表。
-    await tester.tap(_pressable(
-      loc.library_song_sort_option(loc.song_sort_duration_desc),
-    ));
+    await tester.tap(
+      _pressable(loc.library_song_sort_option(loc.song_sort_duration_desc)),
+    );
     await _settle(tester);
     await tester.tap(find.text(loc.song_sort_default_order));
     await _settle(tester);
@@ -564,10 +627,11 @@ void main() {
     await tester.tap(find.text(loc.library_add_to_queue));
     await _settle(tester);
 
-    expect(
-      recPlayer.addedToQueue.map((s) => s.title).toList(),
-      <String>['归途', '灯塔', '起航'],
-    );
+    expect(recPlayer.addedToQueue.map((s) => s.title).toList(), <String>[
+      '归途',
+      '灯塔',
+      '起航',
+    ]);
     expect(tester.takeException(), isNull);
   });
 
@@ -617,9 +681,7 @@ void main() {
   testWidgets('歌单详情:当前播放行带高亮标记', (tester) async {
     await pumpPage(
       tester,
-      playerOverride: _B32aPlayer(
-        PlayerState(currentSong: _playlistSongs[1]),
-      ),
+      playerOverride: _B32aPlayer(PlayerState(currentSong: _playlistSongs[1])),
     );
     await _settle(tester);
 
@@ -630,12 +692,12 @@ void main() {
 
   testWidgets('歌单详情:曲目分页拉取失败且元数据有数量 → 显示重试按钮,修复后恢复', (tester) async {
     var fail = true;
-    when(() => repo.getPlaylistTracksPage('pl-1', any(), any())).thenAnswer(
-      (_) async {
-        if (fail) throw StateError('page down');
-        return (items: _playlistSongs, total: 3);
-      },
-    );
+    when(() => repo.getPlaylistTracksPage('pl-1', any(), any())).thenAnswer((
+      _,
+    ) async {
+      if (fail) throw StateError('page down');
+      return (items: _playlistSongs, total: 3);
+    });
     await pumpPage(tester);
     await _settle(tester);
 
@@ -716,9 +778,8 @@ void main() {
     expect(find.text(loc.library_selected_count('1')), findsOneWidget);
 
     // 之后的真实外部刷新仍然触发清空过期选择。
-    snapshot = () => _meta(
-      songs: <Song>[..._playlistSongs, _song('s-4', '新歌', 240)],
-    );
+    snapshot = () =>
+        _meta(songs: <Song>[..._playlistSongs, _song('s-4', '新歌', 240)]);
     container.invalidate(playlistDetailProvider('pl-1'));
     await _settle(tester);
     expect(find.byType(PlaylistSelectionBar), findsNothing);

@@ -12,6 +12,7 @@ import 'package:musicflow_client/core/utils/network_error_notifier.dart';
 import 'package:musicflow_client/core/utils/toast_notifier.dart';
 import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/data/models/song.dart';
+import 'package:musicflow_client/data/repositories/playlist_paging.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/player/effective_playback_provider.dart';
@@ -581,20 +582,63 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     final repository = ref.read(playlistRepositoryProvider);
     if (repository == null) return;
     try {
-      final all = await repository.getAllPlaylistSongs(widget.playlistId);
+      // PF-6 候选②：大歌单「播放全部」不再等全量拉完 —— 首页（≤200 首）
+      // 先起播，剩余页后台续拉、增量补到队尾。4000 首歌单的起播等待从
+      // ~20 页（5 批）压到 1 页；shuffleRandomStart 只对首屏随机，
+      // 续拉部分按歌单序接在队尾（与随机推送续批同款语义）。
+      final first = await repository.getPlaylistTracksPage(
+        widget.playlistId,
+        1,
+        kPlaylistTracksPageSize,
+      );
       if (!mounted) return;
+      if (first.items.isEmpty) return;
       await playEffectiveQueue(
         ref,
-        all,
+        first.items,
         startIndex: 0,
         shuffleRandomStart: true,
         origin: QueueOrigin(QueueOriginKind.playlist, widget.playlistId),
       );
-      // 起播之后再补「后台自动匹配 + 队尾补齐」:不在此处等待,接上就继续听。
-      if (mounted) unawaited(_autoMatchAndAppend(all));
+      // 起播之后：后台续拉剩余页 → 补队尾 → 接原有「自动匹配 + 队尾补齐」
+      // （基准用已进队列的全量，避免自动匹配把续拉部分当成新歌重复追加）。
+      if (mounted) unawaited(_continueFetchAppendAndAutoMatch(first));
     } catch (_) {
       if (mounted) NetworkErrorNotifier.show(loc.library_play_failed_network);
     }
+  }
+
+  /// 起播后 fire-and-forget：后台续拉首页之后的剩余页并补到队尾，
+  /// 然后接原有自动匹配。续拉失败静默（首屏 200 首已起播，不打扰听歌）。
+  Future<void> _continueFetchAppendAndAutoMatch(
+    ({List<Song> items, int total}) first,
+  ) async {
+    var started = first.items;
+    try {
+      final repository = ref.read(playlistRepositoryProvider);
+      if (repository != null) {
+        final rest = await fetchRemainingPlaylistTracks<Song>(
+          fetchPage: (page, pageSize) => repository.getPlaylistTracksPage(
+            widget.playlistId,
+            page,
+            pageSize,
+          ),
+          firstPageCount: first.items.length,
+          total: first.total,
+        );
+        final seenIds = first.items.map((s) => s.id).toSet();
+        final fresh = rest.where((s) => !seenIds.contains(s.id)).toList();
+        if (fresh.isNotEmpty) {
+          // 只增长队尾：当前曲与它之前的顺序完全不受影响（与自动匹配同款）。
+          await ref.read(playerProvider.notifier).appendToQueue(fresh);
+          started = <Song>[...first.items, ...fresh];
+        }
+      }
+    } catch (_) {
+      // 后台续拉失败不打扰正在听的人。
+    }
+    if (!mounted) return;
+    unawaited(_autoMatchAndAppend(started));
   }
 
   /// 起播后 fire-and-forget 的「自动匹配 + 队尾补齐」。
