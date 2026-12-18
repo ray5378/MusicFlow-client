@@ -37,8 +37,9 @@ new_features="$(git log --pretty=format:%s --no-merges "$range" 2>/dev/null \
 fixes="$(git log --pretty=format:%s --no-merges "$range" 2>/dev/null \
   | grep -E '^fix' | sed -E 's/^fix(\([^)]*\))?[!]?:[[:space:]]*/- /' || true)"
 others="$(git log --pretty=format:%s --no-merges "$range" 2>/dev/null \
-  | grep -Eiv '^(feat|fix|chore|docs|refactor|test|style|ci|build|perf|revert)(\(|:| )' \
-  | sed -E 's/^/- /' || true)"
+  | grep -Eiv '^(feat|fix)(\(|:| )' \
+  | sed -E 's/^(chore|docs|refactor|test|style|ci|build|perf|revert|merge)(\([^)]*\))?[!:][[:space:]]*/- /' \
+  | sed -E '/^-/!s/^/- /' || true)"
 
 emit_notes() {
   printf '## MusicFlow Client %s\n\n' "${current_tag#v}"
