@@ -1,0 +1,37 @@
+# fast-anything workload 配置（PF-2 基准套件）。
+# 说明：Dart 走 --whole 整命令对比；bench 的 stdout 只放确定性校验值，
+# 耗时行走 stderr，不参与 stdout 比对。详见 docs/性能优化任务清单.md。
+
+[[workload]]
+name = "cache-codec"
+run = ["bash", "tool/bench/run_bench.sh", "cache_codec_bench.dart"]
+warmup = 1
+timeout = "120s"
+
+[[workload]]
+name = "page-parse"
+run = ["bash", "tool/bench/run_bench.sh", "page_parse_bench.dart"]
+warmup = 1
+timeout = "120s"
+
+[[workload]]
+name = "search-paging"
+run = ["bash", "tool/bench/run_bench.sh", "search_paging_bench.dart"]
+warmup = 1
+timeout = "120s"
+
+[[workload]]
+name = "queue-payload"
+run = ["bash", "tool/bench/run_bench.sh", "queue_payload_bench.dart"]
+warmup = 1
+timeout = "120s"
+
+[checks]
+build = ["/opt/flutter/bin/dart", "analyze", "tool/bench"]
+test = ["/opt/flutter/bin/flutter", "test", "--no-pub", "test/data/repositories"]
+
+[proof]
+runs = 7
+max_runs = 21
+min_gain = "3%"
+max_memory_growth = "15%"
