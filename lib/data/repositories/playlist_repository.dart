@@ -42,20 +42,16 @@ class PlaylistRepository {
     String query = '',
     bool favoriteOnly = false,
   }) async {
-    final data =
-        await _apiClient.getRaw(
-              '/rest/api/v1/playlists',
-              queryParameters: <String, String>{
-                'page': page.toString(),
-                'pageSize': pageSize.toString(),
-                if (query.isNotEmpty) 'query': query,
-                if (favoriteOnly) 'favorite': '1',
-              },
-            )
-            as Map<String, dynamic>;
-    final items = _parsePlaylists(
-      (data['items'] ?? data['playlists']) as List? ?? [],
-    );
+    final data = await _apiClient.getRaw(
+      '/rest/api/v1/playlists',
+      queryParameters: <String, String>{
+        'page': page.toString(),
+        'pageSize': pageSize.toString(),
+        if (query.isNotEmpty) 'query': query,
+        if (favoriteOnly) 'favorite': '1',
+      },
+    ) as Map<String, dynamic>;
+    final items = _parsePlaylists((data['items'] ?? data['playlists']) as List? ?? []);
     final total = (data['total'] as num?)?.toInt() ?? items.length;
     return (items: items, total: total);
   }
@@ -89,12 +85,10 @@ class PlaylistRepository {
   /// 收藏 / 取消收藏歌单:POST /rest/api/v1/playlists/:id/favorite。
   /// 返回服务端处理结果,失败抛异常由上层统一提示。
   Future<bool> setPlaylistFavorite(String playlistId, bool favorite) async {
-    final data =
-        await _apiClient.postRaw(
-              '/rest/api/v1/playlists/$playlistId/favorite',
-              data: <String, dynamic>{'favorite': favorite},
-            )
-            as Map<String, dynamic>;
+    final data = await _apiClient.postRaw(
+      '/rest/api/v1/playlists/$playlistId/favorite',
+      data: <String, dynamic>{'favorite': favorite},
+    ) as Map<String, dynamic>;
     return data['success'] == true;
   }
 
@@ -104,15 +98,13 @@ class PlaylistRepository {
     int page,
     int pageSize,
   ) async {
-    final data =
-        await _apiClient.getRaw(
-              '/rest/api/v1/playlists/$playlistId/tracks',
-              queryParameters: <String, String>{
-                'page': page.toString(),
-                'pageSize': pageSize.toString(),
-              },
-            )
-            as Map<String, dynamic>;
+    final data = await _apiClient.getRaw(
+      '/rest/api/v1/playlists/$playlistId/tracks',
+      queryParameters: <String, String>{
+        'page': page.toString(),
+        'pageSize': pageSize.toString(),
+      },
+    ) as Map<String, dynamic>;
 
     // 兼容两种返回:直接 entries 数组 或 {items,total}。
     Object? rawItems = data['entries'] ?? data['items'];
@@ -130,8 +122,7 @@ class PlaylistRepository {
       );
     }
     final list = parsed.items;
-    final total =
-        (data['total'] as num?)?.toInt() ??
+    final total = (data['total'] as num?)?.toInt() ??
         (data['matched'] as num?)?.toInt() ??
         list.length;
     return (items: list, total: total);
@@ -141,12 +132,10 @@ class PlaylistRepository {
   /// 只取响应里的 playlist 元数据(name/songCount/duration/coverArt/public/owner),
   /// 避免为打开歌单头部而一次性拉取全部曲目(对齐音乐库页的窗口化加载)。
   Future<Playlist?> getPlaylistMeta(String playlistId) async {
-    final data =
-        await _apiClient.getRaw(
-              '/rest/api/v1/playlists/$playlistId/tracks',
-              queryParameters: <String, String>{'page': '1', 'pageSize': '1'},
-            )
-            as Map<String, dynamic>;
+    final data = await _apiClient.getRaw(
+      '/rest/api/v1/playlists/$playlistId/tracks',
+      queryParameters: <String, String>{'page': '1', 'pageSize': '1'},
+    ) as Map<String, dynamic>;
     final meta = data['playlist'] as Map<String, dynamic>?;
     if (meta == null) return null;
     return Playlist.fromJson(meta);
@@ -198,17 +187,12 @@ class PlaylistRepository {
   /// 进度由调用方重新拉歌单观察 —— 因此这里绝不 await 匹配本身。
   Future<bool> triggerPlaylistAutoMatch(String playlistId) async {
     try {
-      final data =
-          await _apiClient.postRaw(
-                '/rest/api/v1/playlist/$playlistId/auto-match',
-              )
-              as Map<String, dynamic>;
+      final data = await _apiClient.postRaw(
+        '/rest/api/v1/playlist/$playlistId/auto-match',
+      ) as Map<String, dynamic>;
       return data['started'] == true || data['success'] == true;
     } catch (e) {
-      Logger.warnWithTag(
-        'AUTO-MATCH',
-        'auto-match trigger failed for playlist $playlistId: $e',
-      );
+      Logger.warnWithTag('AUTO-MATCH', 'auto-match trigger failed for playlist $playlistId: $e');
       return false;
     }
   }
