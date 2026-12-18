@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 
 import 'package:musicflow_client/core/utils/logger.dart';
@@ -20,7 +21,8 @@ import 'package:musicflow_client/data/sources/json_file_store.dart';
 ///
 /// PF-3：大 payload 的编解码与模型重建统一移出主线程，避免冷启动读全库
 /// 缓存（15 万首 ≈ 75MB，decode ≈ 1.5s + fromJson ≈ 0.4s）时 UI 长卡顿：
-/// - 读：原始文本超过 [isolateReadThresholdChars] 时在 isolate 内完成
+/// - 读：缓存文件超过 [isolateReadThresholdBytes] 时，isolate 内直接读文件
+///   （只跨 isolate 传路径，不把大文本先读进主线程再拷贝过去）并完成
 ///   `jsonDecode + 逐条 fromJson`，结果（模型列表）通过 Isolate.exit 零拷贝
 ///   转回主线程；小缓存维持主线程解析，避免 isolate 调度开销。
 /// - 写：条目数达到 [isolateWriteThresholdItems] 时把 `toJson + jsonEncode`
@@ -30,8 +32,9 @@ class MetadataCacheRepository {
   static const String _prefix = 'metadata_cache_v1';
   static const String _lastLibraryKey = 'metadata_cache_v1_last_library';
 
-  /// 读取阈值：缓存原始 JSON 字符数超过 1 MiB 才走 isolate。
-  static const int isolateReadThresholdChars = 1024 * 1024;
+  /// 读取阈值：缓存文件字节数超过 1 MiB 才走 isolate（UTF-8 下字节数 ≥
+  /// 字符数，按字节判定只会更保守地提前进 isolate，不改变阈值量级）。
+  static const int isolateReadThresholdBytes = 1024 * 1024;
 
   /// 写入阈值：条目数达到 1000 条才走 isolate。
   static const int isolateWriteThresholdItems = 1000;
@@ -70,22 +73,39 @@ class MetadataCacheRepository {
     Logger.debugWithTag(_tag, 'cache saved libraryId=$libraryId scope=$scope');
   }
 
-  /// 读盘 + 解析。大 payload 在 isolate 内完成 decode + 模型重建；
-  /// 小缓存直接在主线程解析。JSON 损坏时只告警并返回 null（与历史行为一致）。
+  /// 读盘 + 解析。大缓存把「读文件 + decode + 模型重建」整体放进 isolate
+  /// （只跨 isolate 传路径，不再把整份大文本拷回主线程）；小缓存直接在
+  /// 主线程读 + 解析。JSON 损坏时只告警并返回 null（与历史行为一致）。
   Future<T?> _readParsed<T>(
     String libraryId,
     String scope,
     _CacheDecodeResult<T> Function(String raw) parse,
   ) async {
-    final raw = await JsonFileStore.instance.readString(_key(libraryId, scope));
-    if (raw == null || raw.isEmpty) {
+    final stat = await JsonFileStore.instance.resolveFileStat(
+      _key(libraryId, scope),
+    );
+    if (stat == null) {
       Logger.debugWithTag(_tag, 'cache miss libraryId=$libraryId scope=$scope');
       return null;
     }
     Logger.debugWithTag(_tag, 'cache hit libraryId=$libraryId scope=$scope');
-    final result = raw.length > isolateReadThresholdChars
-        ? await Isolate.run(() => parse(raw))
-        : parse(raw);
+    final _CacheDecodeResult<T> result;
+    if (stat.bytes > isolateReadThresholdBytes) {
+      final path = stat.path;
+      result = await Isolate.run(() => _parseCacheFile(path, parse));
+    } else {
+      final raw = await JsonFileStore.instance.readString(
+        _key(libraryId, scope),
+      );
+      if (raw == null || raw.isEmpty) {
+        Logger.debugWithTag(
+          _tag,
+          'cache miss libraryId=$libraryId scope=$scope',
+        );
+        return null;
+      }
+      result = parse(raw);
+    }
     if (result.corrupted) {
       Logger.warnWithTag(
         _tag,
@@ -518,6 +538,23 @@ Map<String, dynamic>? _tryDecodeCacheObject(String raw) {
   } catch (_) {
     return null;
   }
+}
+
+/// isolate 侧读取入口：只传文件路径，「读文件 + decode + 解析」都在
+/// isolate 内完成，避免大文本跨 isolate 拷贝；结果经 Isolate.exit 零拷贝
+/// 转回主线程。读文件失败与 JSON 损坏同等对待（corrupted → 主线程统一
+/// 告警并返回 null），解析函数本身保持原有严格/容忍语义。
+_CacheDecodeResult<T> _parseCacheFile<T>(
+  String path,
+  _CacheDecodeResult<T> Function(String raw) parse,
+) {
+  final String raw;
+  try {
+    raw = File(path).readAsStringSync();
+  } catch (_) {
+    return _CacheDecodeResult<T>.corrupted();
+  }
+  return parse(raw);
 }
 
 /// 通用容忍性解析：跳过损坏/不兼容的单个条目，一条坏数据不再让整组

@@ -71,6 +71,23 @@ class JsonFileStore {
     }
   }
 
+  /// 解析键对应缓存文件的路径与字节数（不读取内容）。
+  ///
+  /// 供大缓存读路径把「读文件」整体移进 isolate：只跨 isolate 传路径，
+  /// 避免把整份大文本先读进主线程再拷贝过去。文件不存在或 stat 失败
+  /// 返回 null（容错不抛）。
+  Future<({String path, int bytes})?> resolveFileStat(String key) async {
+    try {
+      final dir = await _resolveDir();
+      final file = _fileFor(dir, key);
+      if (!file.existsSync()) return null;
+      return (path: file.path, bytes: file.lengthSync());
+    } catch (e) {
+      Logger.warnWithTag(_logTag, 'stat failed key=$key', e);
+      return null;
+    }
+  }
+
   /// 原子写入键内容。同键写入串行化（避免并发乱序导致旧值覆盖新值）。
   /// 失败只记日志不抛出——缓存/会话类数据宁可下次重写，不能反噬播放链路。
   Future<void> writeString(String key, String content) async {

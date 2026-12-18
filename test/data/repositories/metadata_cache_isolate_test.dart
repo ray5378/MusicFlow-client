@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// PF-3：大元数据缓存读写移出主线程（isolate 分支）回归测试。
 ///
-/// 阈值由 [MetadataCacheRepository.isolateReadThresholdChars]（1MiB）与
+/// 阈值由 [MetadataCacheRepository.isolateReadThresholdBytes]（1MiB）与
 /// [MetadataCacheRepository.isolateWriteThresholdItems]（1000 条）控制；
 /// 下面用「1000 首带长 comment 的歌曲」让写路径（>=1000 条）和读路径
 /// （原始文本 >1MiB）同时命中 isolate，断言往返数据逐字段一致。
@@ -68,7 +68,7 @@ void main() {
     final raw = await JsonFileStore.instance.readString(key('all_songs'));
     expect(
       raw!.length,
-      greaterThan(MetadataCacheRepository.isolateReadThresholdChars),
+      greaterThan(MetadataCacheRepository.isolateReadThresholdBytes),
     );
 
     final got = await repo.getAllSongs(lib);
@@ -94,7 +94,7 @@ void main() {
     });
     expect(
       payload.length,
-      greaterThan(MetadataCacheRepository.isolateReadThresholdChars),
+      greaterThan(MetadataCacheRepository.isolateReadThresholdBytes),
     );
     await writeRaw('home_random_songs', payload);
 
@@ -109,7 +109,7 @@ void main() {
     final broken = '{"songs":[${'{"id":"a"' * 120000}';
     expect(
       broken.length,
-      greaterThan(MetadataCacheRepository.isolateReadThresholdChars),
+      greaterThan(MetadataCacheRepository.isolateReadThresholdBytes),
     );
     await writeRaw('all_songs', broken);
 
@@ -133,7 +133,7 @@ void main() {
     );
     expect(
       raw!.length,
-      greaterThan(MetadataCacheRepository.isolateReadThresholdChars),
+      greaterThan(MetadataCacheRepository.isolateReadThresholdBytes),
     );
 
     final got = await repo.getPlaylistDetail(lib, 'big-list');
@@ -167,7 +167,7 @@ void main() {
     );
     expect(
       raw!.length,
-      greaterThan(MetadataCacheRepository.isolateReadThresholdChars),
+      greaterThan(MetadataCacheRepository.isolateReadThresholdBytes),
     );
 
     final got = await repo.getArtistDetail(lib, 'big-artist');
@@ -199,7 +199,7 @@ void main() {
     final raw = await JsonFileStore.instance.readString(key('starred'));
     expect(
       raw!.length,
-      greaterThan(MetadataCacheRepository.isolateReadThresholdChars),
+      greaterThan(MetadataCacheRepository.isolateReadThresholdBytes),
     );
 
     final got = await repo.getStarred(lib);
