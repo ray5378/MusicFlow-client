@@ -113,37 +113,43 @@ void main() {
 
     test('累加与多库隔离；bytes<=0 / 空 libraryId 忽略', () async {
       await LocalStorage.addMobileCacheSavedBytes(
-          libraryId: 'lib1', bytes: 100);
-      await LocalStorage.addMobileCacheSavedBytes(
-          libraryId: 'lib1', bytes: 50);
-      await LocalStorage.addMobileCacheSavedBytes(
-          libraryId: 'lib2', bytes: 7);
-      expect(await LocalStorage.getMobileCacheSavedBytes(libraryId: 'lib1'),
-          150);
+        libraryId: 'lib1',
+        bytes: 100,
+      );
+      await LocalStorage.addMobileCacheSavedBytes(libraryId: 'lib1', bytes: 50);
+      await LocalStorage.addMobileCacheSavedBytes(libraryId: 'lib2', bytes: 7);
+      expect(
+        await LocalStorage.getMobileCacheSavedBytes(libraryId: 'lib1'),
+        150,
+      );
       expect(await LocalStorage.getMobileCacheSavedBytes(libraryId: 'lib2'), 7);
 
-      await LocalStorage.addMobileCacheSavedBytes(
-          libraryId: 'lib1', bytes: 0);
-      await LocalStorage.addMobileCacheSavedBytes(
-          libraryId: 'lib1', bytes: -5);
+      await LocalStorage.addMobileCacheSavedBytes(libraryId: 'lib1', bytes: 0);
+      await LocalStorage.addMobileCacheSavedBytes(libraryId: 'lib1', bytes: -5);
       await LocalStorage.addMobileCacheSavedBytes(libraryId: '  ', bytes: 99);
-      expect(await LocalStorage.getMobileCacheSavedBytes(libraryId: 'lib1'),
-          150);
+      expect(
+        await LocalStorage.getMobileCacheSavedBytes(libraryId: 'lib1'),
+        150,
+      );
     });
 
     test('脏数据（非 JSON）→ 读 0 且后续累加仍正常', () async {
       await raw({'mobile_cache_saved_bytes_by_library_v1': 'not-json'});
       expect(await LocalStorage.getMobileCacheSavedBytes(libraryId: 'lib1'), 0);
-      await LocalStorage.addMobileCacheSavedBytes(
-          libraryId: 'lib1', bytes: 20);
-      expect(await LocalStorage.getMobileCacheSavedBytes(libraryId: 'lib1'),
-          20);
+      await LocalStorage.addMobileCacheSavedBytes(libraryId: 'lib1', bytes: 20);
+      expect(
+        await LocalStorage.getMobileCacheSavedBytes(libraryId: 'lib1'),
+        20,
+      );
     });
 
     test('值为字符串/浮点/负数时按 _parsePositiveInt 语义解析', () async {
       await raw({
-        'mobile_cache_saved_bytes_by_library_v1':
-            jsonEncode({'s': '55', 'd': 12.9, 'n': -3}),
+        'mobile_cache_saved_bytes_by_library_v1': jsonEncode({
+          's': '55',
+          'd': 12.9,
+          'n': -3,
+        }),
       });
       expect(await LocalStorage.getMobileCacheSavedBytes(libraryId: 's'), 55);
       expect(await LocalStorage.getMobileCacheSavedBytes(libraryId: 'd'), 12);
@@ -172,6 +178,36 @@ void main() {
       expect(await LocalStorage.getPlaybackSession(), isNull);
     });
 
+    test('大队列（>=500 条）走 isolate 编码/解码路径往返一致（PF-11）', () async {
+      final queue = <Map<String, dynamic>>[
+        for (var i = 0; i < 600; i++)
+          <String, dynamic>{
+            'id': 's$i',
+            'title': '歌曲 $i',
+            'artist': '艺术家',
+            'album': '专辑',
+            'duration': 180 + i,
+          },
+      ];
+      final session = <String, dynamic>{
+        'version': 1,
+        'queue': queue,
+        'currentIndex': 3,
+        'currentSongId': 's3',
+        'positionMs': 42000,
+        'isPlaying': true,
+        'updatedAt': 1700000000000,
+      };
+      await LocalStorage.savePlaybackSession(session);
+      final read = await LocalStorage.getPlaybackSession();
+      expect(read, isNotNull);
+      expect((read!['queue'] as List).length, 600);
+      expect(read['currentIndex'], 3);
+      expect(read['currentSongId'], 's3');
+      expect(read['positionMs'], 42000);
+      expect(read['isPlaying'], true);
+    });
+
     test('非 Map / 损坏 JSON → null 不抛异常', () async {
       await JsonFileStore.instance.writeString('playback_session_v1', '[1,2]');
       expect(await LocalStorage.getPlaybackSession(), isNull);
@@ -194,8 +230,10 @@ void main() {
     test('损坏数据回落 0.8', () async {
       await JsonFileStore.instance.writeString('player_volume', 'not-json');
       expect(await LocalStorage.getPlayerVolume(), 0.8);
-      await JsonFileStore.instance
-          .writeString('player_volume', jsonEncode({'v': 'NaN'}));
+      await JsonFileStore.instance.writeString(
+        'player_volume',
+        jsonEncode({'v': 'NaN'}),
+      );
       expect(await LocalStorage.getPlayerVolume(), 0.8);
     });
   });
@@ -203,11 +241,13 @@ void main() {
   group('首页分区布局', () {
     test('未设置返回 null；保存读回；清除后 null', () async {
       expect(await LocalStorage.getHomeSectionLayout(), isNull);
-      await LocalStorage.saveHomeSectionLayout(const HomeSectionLayout(
-        order: ['a', 'b'],
-        hidden: ['c'],
-        miniPlayerVisible: false,
-      ));
+      await LocalStorage.saveHomeSectionLayout(
+        const HomeSectionLayout(
+          order: ['a', 'b'],
+          hidden: ['c'],
+          miniPlayerVisible: false,
+        ),
+      );
       final layout = await LocalStorage.getHomeSectionLayout();
       expect(layout, isNotNull);
       expect(layout!.order, ['a', 'b']);
@@ -268,13 +308,12 @@ void main() {
       final loaded = await LocalStorage.getServerConfig();
       expect(loaded, isNotNull);
       expect(loaded!.username, 'bob');
-      expect(loaded.password, isNull,
-          reason: '明文凭据应被迁移清洗，钥匙串不可用时读回为空');
+      expect(loaded.password, isNull, reason: '明文凭据应被迁移清洗，钥匙串不可用时读回为空');
 
       // prefs 中不再残留明文。
       final prefs = await SharedPreferences.getInstance();
-      final stored = jsonDecode(prefs.getString('server_config')!)
-          as Map<String, dynamic>;
+      final stored =
+          jsonDecode(prefs.getString('server_config')!) as Map<String, dynamic>;
       expect(stored['password'], isNull);
     });
   });

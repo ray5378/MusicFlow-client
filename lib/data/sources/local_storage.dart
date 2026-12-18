@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:path_provider/path_provider.dart';
@@ -12,6 +13,14 @@ import 'package:musicflow_client/data/models/home_section_layout.dart';
 import 'package:musicflow_client/data/models/search_history.dart';
 import 'package:musicflow_client/data/sources/json_file_store.dart';
 import 'package:musicflow_client/data/sources/prefs_gate.dart';
+
+/// 播放会话队列达到该条数时，落盘 `jsonEncode` 交给后台 isolate（PF-11）。
+/// 实测 1000 首 encode ≈ 16ms、4000 首 ≈ 63ms，都超 16ms 帧预算；500 条以下
+/// 就地编码（isolate 调度开销不划算）。
+const int kPlaybackSessionIsolateEncodeMinQueueItems = 500;
+
+/// 播放会话原始文本达到该字符数时，恢复 `jsonDecode` 交给后台 isolate（PF-11）。
+const int kPlaybackSessionIsolateDecodeMinChars = 50000;
 
 /// 本地存储封装（SharedPreferences）
 class LocalStorage {
@@ -36,12 +45,14 @@ class LocalStorage {
   static const String _keyStatusLyricsEnabled = 'status_lyrics_enabled';
   static const String _keyOfflineCacheSize = 'offline_cache_size';
   static const String _keyOfflineCacheEnabled = 'offline_cache_enabled';
-  static const String _keyLyricsScrollDwellSeconds = 'lyrics_scroll_dwell_seconds';
+  static const String _keyLyricsScrollDwellSeconds =
+      'lyrics_scroll_dwell_seconds';
   static const String _keyLoggingEnabled = 'logging_enabled';
   static const String _keySearchHistory = 'search_history_v1';
   static const String _keyHomeSectionLayout = 'home_section_layout_v1';
   static const String _keyClientId = 'mf_client_id';
   static const String _keyPlaybackRate = 'playback_rate';
+
   /// v5.11 仅学习音频用的旧键:升级后首次读取回退到它,避免用户已选倍速丢失。
   static const String _keyLegacyStudyRate = 'study_rate';
   static const String _keyCategoryNavOrder = 'category_nav_order_v1';
@@ -105,7 +116,6 @@ class LocalStorage {
     final prefs = await getPrefs();
     await prefs.setBool(_keyStatusLyricsEnabled, value);
   }
-
 
   /// 读取离线缓存总容量档位名（未设置返回 null，由调用方回落到默认 2G）。
   static Future<String?> getOfflineCacheSizeName() async {
@@ -212,10 +222,7 @@ class LocalStorage {
   /// 保存首页分区用户布局（覆盖写，小 JSON，符合 prefs「只放小设置」约束）。
   static Future<void> saveHomeSectionLayout(HomeSectionLayout layout) async {
     final prefs = await getPrefs();
-    await prefs.setString(
-      _keyHomeSectionLayout,
-      jsonEncode(layout.toJson()),
-    );
+    await prefs.setString(_keyHomeSectionLayout, jsonEncode(layout.toJson()));
     Logger.infoWithTag(_logTag, 'home section layout saved');
   }
 
@@ -374,7 +381,10 @@ class LocalStorage {
         // 旧版持久化枚举名(repeatAll/repeatOne)→ 线上值(all/one)。
         // 缺了这步映射,老用户升级后播放模式会被重置成默认值。
         final mapped = mode == 'repeatAll' ? 'all' : 'one';
-        Logger.debugWithTag(_logTag, 'playback mode migrated: $mode -> $mapped');
+        Logger.debugWithTag(
+          _logTag,
+          'playback mode migrated: $mode -> $mapped',
+        );
         return mapped;
       default:
         Logger.warnWithTag(_logTag, 'invalid playback mode in storage: $mode');
@@ -421,7 +431,10 @@ class LocalStorage {
       Logger.debugWithTag(_logTag, 'defaultControlCurrentClient=$value');
       return value;
     } catch (e) {
-      Logger.debugWithTag(_logTag, 'read defaultControlCurrentClient failed: $e');
+      Logger.debugWithTag(
+        _logTag,
+        'read defaultControlCurrentClient failed: $e',
+      );
       return false;
     }
   }
@@ -430,10 +443,7 @@ class LocalStorage {
   static Future<void> setDefaultControlCurrentClient(bool value) async {
     final prefs = await getPrefs();
     await prefs.setBool(_keyDefaultControlCurrentClient, value);
-    Logger.infoWithTag(
-      _logTag,
-      'defaultControlCurrentClient updated: $value',
-    );
+    Logger.infoWithTag(_logTag, 'defaultControlCurrentClient updated: $value');
   }
 
   /// 保存播放会话（队列 + 索引 + 进度 + 播放状态）。
@@ -441,11 +451,17 @@ class LocalStorage {
   /// 走 JsonFileStore（独立文件+原子写）而非 prefs：本方法每 5 秒节流调用，
   /// 若走 prefs，Windows 实现会把整个 prefs 全量序列化+同步重写——历史上一条
   /// metadata 键膨胀到 87MB 时，正是这里把平台线程持续烧满导致滚动假死。
+  ///
+  /// PF-11：队列达到 [kPlaybackSessionIsolateEncodeMinQueueItems] 条时全量
+  /// `jsonEncode` 移入后台 isolate（实测 1000 首 ≈ 16ms、4000 首 ≈ 63ms，
+  /// 都撞 16ms 帧预算）；入参是纯 JSON 值的 Map，可安全跨 isolate 拷贝。
+  /// 小会话就地编码，避免 isolate 调度开销（实测 <500 首 ≈ 数 ms 内）。
   static Future<void> savePlaybackSession(Map<String, dynamic> session) async {
-    await JsonFileStore.instance.writeString(
-      _keyPlaybackSession,
-      jsonEncode(session),
-    );
+    final queueLen = (session['queue'] as List?)?.length ?? 0;
+    final raw = queueLen >= kPlaybackSessionIsolateEncodeMinQueueItems
+        ? await Isolate.run(() => jsonEncode(session))
+        : jsonEncode(session);
+    await JsonFileStore.instance.writeString(_keyPlaybackSession, raw);
     Logger.debugWithTag(_logTag, 'playback session saved');
   }
 
@@ -458,7 +474,11 @@ class LocalStorage {
     }
 
     try {
-      final decoded = jsonDecode(raw);
+      // PF-11：大会话（原始文本达到 [kPlaybackSessionIsolateDecodeMinChars]，
+      // 约对应 500+ 首）解码同样移出主线程，避免启动恢复时的长帧；小会话就地解码。
+      final decoded = raw.length >= kPlaybackSessionIsolateDecodeMinChars
+          ? await Isolate.run(() => jsonDecode(raw))
+          : jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
         return decoded;
       }
@@ -666,10 +686,7 @@ class LocalStorage {
   static Future<void> setLyricsScrollDwellSeconds(int seconds) async {
     final prefs = await getPrefs();
     await prefs.setInt(_keyLyricsScrollDwellSeconds, seconds);
-    Logger.infoWithTag(
-      _logTag,
-      'lyricsScrollDwellSeconds saved: $seconds',
-    );
+    Logger.infoWithTag(_logTag, 'lyricsScrollDwellSeconds saved: $seconds');
   }
 
   /// 读取本机播放音量（0.0~1.0，默认 0.8）。
@@ -707,7 +724,8 @@ class LocalStorage {
   /// 读取播放倍速（学习音频与普通音乐共用，0.5~2.0，默认 1.0）。
   static Future<double> getPlaybackRate() async {
     final prefs = await getPrefs();
-    final value = prefs.getDouble(_keyPlaybackRate) ??
+    final value =
+        prefs.getDouble(_keyPlaybackRate) ??
         prefs.getDouble(_keyLegacyStudyRate);
     if (value == null) return 1.0;
     return value.clamp(0.5, 2.0).toDouble();
