@@ -2,7 +2,30 @@ import 'package:musicflow_client/core/constants/api_constants.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/data/models/song.dart';
+import 'package:musicflow_client/data/repositories/parse_schedule.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
+
+/// 容忍性解析曲目列表（顶层函数，可交给后台 isolate 执行，PF-4）：
+/// 逐条 try/catch，跳过损坏/字段不兼容的单首歌曲；返回成功列表与被跳过条数
+/// （告警日志由调用方在主 isolate 记录，避免 isolate 内日志丢失）。
+/// 兼容直接歌曲对象(所有字段平铺)与 {song:{...}} 嵌套两种返回。
+({List<Song> items, int broken}) _parsePlaylistTracksTolerant(List rawList) {
+  final result = <Song>[];
+  var broken = 0;
+  for (final e in rawList) {
+    if (e is! Map || e.isEmpty) continue;
+    // 嵌套形式 {song:{...}} 时取内层;平铺时直接用元素本身。
+    final embedded = e['song'];
+    final songJson = embedded is Map ? embedded : e;
+    if (songJson.isEmpty) continue;
+    try {
+      result.add(Song.fromJson(Map<String, dynamic>.from(songJson)));
+    } catch (_) {
+      broken++;
+    }
+  }
+  return (items: result, broken: broken);
+}
 
 /// 歌单仓库
 class PlaylistRepository {
@@ -19,16 +42,20 @@ class PlaylistRepository {
     String query = '',
     bool favoriteOnly = false,
   }) async {
-    final data = await _apiClient.getRaw(
-      '/rest/api/v1/playlists',
-      queryParameters: <String, String>{
-        'page': page.toString(),
-        'pageSize': pageSize.toString(),
-        if (query.isNotEmpty) 'query': query,
-        if (favoriteOnly) 'favorite': '1',
-      },
-    ) as Map<String, dynamic>;
-    final items = _parsePlaylists((data['items'] ?? data['playlists']) as List? ?? []);
+    final data =
+        await _apiClient.getRaw(
+              '/rest/api/v1/playlists',
+              queryParameters: <String, String>{
+                'page': page.toString(),
+                'pageSize': pageSize.toString(),
+                if (query.isNotEmpty) 'query': query,
+                if (favoriteOnly) 'favorite': '1',
+              },
+            )
+            as Map<String, dynamic>;
+    final items = _parsePlaylists(
+      (data['items'] ?? data['playlists']) as List? ?? [],
+    );
     final total = (data['total'] as num?)?.toInt() ?? items.length;
     return (items: items, total: total);
   }
@@ -62,10 +89,12 @@ class PlaylistRepository {
   /// 收藏 / 取消收藏歌单:POST /rest/api/v1/playlists/:id/favorite。
   /// 返回服务端处理结果,失败抛异常由上层统一提示。
   Future<bool> setPlaylistFavorite(String playlistId, bool favorite) async {
-    final data = await _apiClient.postRaw(
-      '/rest/api/v1/playlists/$playlistId/favorite',
-      data: <String, dynamic>{'favorite': favorite},
-    ) as Map<String, dynamic>;
+    final data =
+        await _apiClient.postRaw(
+              '/rest/api/v1/playlists/$playlistId/favorite',
+              data: <String, dynamic>{'favorite': favorite},
+            )
+            as Map<String, dynamic>;
     return data['success'] == true;
   }
 
@@ -75,22 +104,34 @@ class PlaylistRepository {
     int page,
     int pageSize,
   ) async {
-    final data = await _apiClient.getRaw(
-      '/rest/api/v1/playlists/$playlistId/tracks',
-      queryParameters: <String, String>{
-        'page': page.toString(),
-        'pageSize': pageSize.toString(),
-      },
-    ) as Map<String, dynamic>;
+    final data =
+        await _apiClient.getRaw(
+              '/rest/api/v1/playlists/$playlistId/tracks',
+              queryParameters: <String, String>{
+                'page': page.toString(),
+                'pageSize': pageSize.toString(),
+              },
+            )
+            as Map<String, dynamic>;
 
     // 兼容两种返回:直接 entries 数组 或 {items,total}。
     Object? rawItems = data['entries'] ?? data['items'];
-    // 容忍性解析：逐条 try/catch，跳过个别损坏/不兼容曲目。否则一条坏数据会让
-    // Song.fromJson 抛异常，整页 .map().toList() 一起失败，上游把它误判成
-    // 「网络异常」→ Windows 随机歌曲/歌单一直加载失败的根因(只解析了第 49 首，
-    // 第 50+ 首里某首字段不兼容即整批崩)。
-    final list = _parseSongs((rawItems as List? ?? []));
-    final total = (data['total'] as num?)?.toInt() ??
+    // 容忍性解析（与 music_repository 同款阈值调度，PF-4）：小页就地解析，
+    // 大页交给后台 isolate。坏条目不抛异常、只跳过并记录告警。
+    final rawList = rawItems is List ? rawItems : const <dynamic>[];
+    final parsed = await parseListWithThreshold(
+      rawList,
+      _parsePlaylistTracksTolerant,
+    );
+    if (parsed.broken > 0) {
+      Logger.warnWithTag(
+        'PLAYLIST',
+        'skip ${parsed.broken} broken track entries (playlistId=$playlistId page=$page)',
+      );
+    }
+    final list = parsed.items;
+    final total =
+        (data['total'] as num?)?.toInt() ??
         (data['matched'] as num?)?.toInt() ??
         list.length;
     return (items: list, total: total);
@@ -100,10 +141,12 @@ class PlaylistRepository {
   /// 只取响应里的 playlist 元数据(name/songCount/duration/coverArt/public/owner),
   /// 避免为打开歌单头部而一次性拉取全部曲目(对齐音乐库页的窗口化加载)。
   Future<Playlist?> getPlaylistMeta(String playlistId) async {
-    final data = await _apiClient.getRaw(
-      '/rest/api/v1/playlists/$playlistId/tracks',
-      queryParameters: <String, String>{'page': '1', 'pageSize': '1'},
-    ) as Map<String, dynamic>;
+    final data =
+        await _apiClient.getRaw(
+              '/rest/api/v1/playlists/$playlistId/tracks',
+              queryParameters: <String, String>{'page': '1', 'pageSize': '1'},
+            )
+            as Map<String, dynamic>;
     final meta = data['playlist'] as Map<String, dynamic>?;
     if (meta == null) return null;
     return Playlist.fromJson(meta);
@@ -155,12 +198,17 @@ class PlaylistRepository {
   /// 进度由调用方重新拉歌单观察 —— 因此这里绝不 await 匹配本身。
   Future<bool> triggerPlaylistAutoMatch(String playlistId) async {
     try {
-      final data = await _apiClient.postRaw(
-        '/rest/api/v1/playlist/$playlistId/auto-match',
-      ) as Map<String, dynamic>;
+      final data =
+          await _apiClient.postRaw(
+                '/rest/api/v1/playlist/$playlistId/auto-match',
+              )
+              as Map<String, dynamic>;
       return data['started'] == true || data['success'] == true;
     } catch (e) {
-      Logger.warnWithTag('AUTO-MATCH', 'auto-match trigger failed for playlist $playlistId: $e');
+      Logger.warnWithTag(
+        'AUTO-MATCH',
+        'auto-match trigger failed for playlist $playlistId: $e',
+      );
       return false;
     }
   }
@@ -200,25 +248,6 @@ class PlaylistRepository {
         result.add(Playlist.fromJson(Map<String, dynamic>.from(e)));
       } catch (err) {
         Logger.warnWithTag('PLAYLIST', 'skip broken playlist entry', err);
-      }
-    }
-    return result;
-  }
-
-  /// 容忍性解析曲目列表：跳过损坏/字段不兼容的单首歌曲，避免整批崩。
-  /// 兼容直接歌曲对象(所有字段平铺)与 {song:{...}} 嵌套两种返回。
-  static List<Song> _parseSongs(List rawList) {
-    final result = <Song>[];
-    for (final e in rawList) {
-      if (e is! Map || e.isEmpty) continue;
-      // 嵌套形式 {song:{...}} 时取内层;平铺时直接用元素本身。
-      final embedded = e['song'];
-      final songJson = embedded is Map ? embedded : e;
-      if (songJson.isEmpty) continue;
-      try {
-        result.add(Song.fromJson(Map<String, dynamic>.from(songJson)));
-      } catch (err) {
-        Logger.warnWithTag('PLAYLIST', 'skip broken track entry', err);
       }
     }
     return result;

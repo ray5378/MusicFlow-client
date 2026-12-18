@@ -1,16 +1,16 @@
-import 'package:flutter/foundation.dart';
-
 import 'package:musicflow_client/core/constants/api_constants.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/data/models/album.dart';
 import 'package:musicflow_client/data/models/artist.dart';
+import 'package:musicflow_client/data/repositories/parse_schedule.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 
 const _musicRepoLogTag = 'MUSIC_REPO';
 
-// 批量 JSON 反序列化放到后台 isolate（compute 要求顶层函数），避免大数据量
-// （如整库分页 200 条/页）解析阻塞 UI 线程导致滚动/交互卡顿。
+// 批量 JSON 反序列化：按条数阈值调度（PF-4）——小页（搜索 12 条/小分页）
+// 就地主解析，避免 isolate 调度开销；大页（如整库分页 2000 条/页）交给后台
+// isolate，避免解析阻塞 UI 线程导致滚动/交互卡顿。
 List<Song> _parseSongs(List<dynamic> items) =>
     items.map((e) => Song.fromJson(e as Map<String, dynamic>)).toList();
 
@@ -222,24 +222,27 @@ class MusicRepository {
   /// 一次性返回。歌曲字段经 Song.fromJson 解析(服务端部分数值为浮点,已做容错)。
   Future<List<Song>> getAllSongs({String query = ''}) async {
     try {
-      const pageSize = 2000; // 与后端 /v1/songs 的 pageSize 上限(2000, batch43 提升自 200)对齐:
+      const pageSize =
+          2000; // 与后端 /v1/songs 的 pageSize 上限(2000, batch43 提升自 200)对齐:
       // 13 万级整库 661 次串行请求 -> 66 次,冷加载从十几秒降到 2~3 秒(单页 <35ms 实测)。
       final List<Song> all = <Song>[];
       int page = 1;
       int total = 0;
       do {
-        final data = await _apiClient.getRaw(
-          '/rest/api/v1/songs',
-          queryParameters: <String, String>{
-            'page': page.toString(),
-            'pageSize': pageSize.toString(),
-            if (query.isNotEmpty) 'query': query,
-          },
-        ) as Map<String, dynamic>;
+        final data =
+            await _apiClient.getRaw(
+                  '/rest/api/v1/songs',
+                  queryParameters: <String, String>{
+                    'page': page.toString(),
+                    'pageSize': pageSize.toString(),
+                    if (query.isNotEmpty) 'query': query,
+                  },
+                )
+                as Map<String, dynamic>;
 
         final items = data['items'] as List? ?? [];
         total = (data['total'] as num?)?.toInt() ?? 0;
-        all.addAll(await compute(_parseSongs, items));
+        all.addAll(await parseListWithThreshold(items, _parseSongs));
 
         // 空页或已取满则停止
         if (items.isEmpty || all.length >= total) break;
@@ -263,18 +266,20 @@ class MusicRepository {
       int page = 1;
       int total = 0;
       do {
-        final data = await _apiClient.getRaw(
-          '/rest/api/v1/albums',
-          queryParameters: <String, String>{
-            'page': page.toString(),
-            'pageSize': pageSize.toString(),
-            if (query.isNotEmpty) 'query': query,
-          },
-        ) as Map<String, dynamic>;
+        final data =
+            await _apiClient.getRaw(
+                  '/rest/api/v1/albums',
+                  queryParameters: <String, String>{
+                    'page': page.toString(),
+                    'pageSize': pageSize.toString(),
+                    if (query.isNotEmpty) 'query': query,
+                  },
+                )
+                as Map<String, dynamic>;
 
         final items = data['items'] as List? ?? [];
         total = (data['total'] as num?)?.toInt() ?? 0;
-        all.addAll(await compute(_parseAlbums, items));
+        all.addAll(await parseListWithThreshold(items, _parseAlbums));
 
         if (items.isEmpty || all.length >= total) break;
         page++;
@@ -296,18 +301,20 @@ class MusicRepository {
       int page = 1;
       int total = 0;
       do {
-        final data = await _apiClient.getRaw(
-          '/rest/api/v1/artists',
-          queryParameters: <String, String>{
-            'page': page.toString(),
-            'pageSize': pageSize.toString(),
-            if (query.isNotEmpty) 'query': query,
-          },
-        ) as Map<String, dynamic>;
+        final data =
+            await _apiClient.getRaw(
+                  '/rest/api/v1/artists',
+                  queryParameters: <String, String>{
+                    'page': page.toString(),
+                    'pageSize': pageSize.toString(),
+                    if (query.isNotEmpty) 'query': query,
+                  },
+                )
+                as Map<String, dynamic>;
 
         final items = data['items'] as List? ?? [];
         total = (data['total'] as num?)?.toInt() ?? 0;
-        all.addAll(await compute(_parseArtists, items));
+        all.addAll(await parseListWithThreshold(items, _parseArtists));
 
         if (items.isEmpty || all.length >= total) break;
         page++;
@@ -327,16 +334,21 @@ class MusicRepository {
     String query = '',
     String sort = '',
   }) async {
-    final data = await _apiClient.getRaw(
-      '/rest/api/v1/songs',
-      queryParameters: <String, String>{
-        'page': page.toString(),
-        'pageSize': pageSize.toString(),
-        if (query.isNotEmpty) 'query': query,
-        if (sort.isNotEmpty) 'sort': sort,
-      },
-    ) as Map<String, dynamic>;
-    final items = await compute(_parseSongs, data['items'] as List? ?? []);
+    final data =
+        await _apiClient.getRaw(
+              '/rest/api/v1/songs',
+              queryParameters: <String, String>{
+                'page': page.toString(),
+                'pageSize': pageSize.toString(),
+                if (query.isNotEmpty) 'query': query,
+                if (sort.isNotEmpty) 'sort': sort,
+              },
+            )
+            as Map<String, dynamic>;
+    final items = await parseListWithThreshold(
+      data['items'] as List? ?? const <dynamic>[],
+      _parseSongs,
+    );
     final total = (data['total'] as num?)?.toInt() ?? 0;
     return (items: items, total: total);
   }
@@ -347,15 +359,20 @@ class MusicRepository {
     int pageSize, {
     String query = '',
   }) async {
-    final data = await _apiClient.getRaw(
-      '/rest/api/v1/albums',
-      queryParameters: <String, String>{
-        'page': page.toString(),
-        'pageSize': pageSize.toString(),
-        if (query.isNotEmpty) 'query': query,
-      },
-    ) as Map<String, dynamic>;
-    final items = await compute(_parseAlbums, data['items'] as List? ?? []);
+    final data =
+        await _apiClient.getRaw(
+              '/rest/api/v1/albums',
+              queryParameters: <String, String>{
+                'page': page.toString(),
+                'pageSize': pageSize.toString(),
+                if (query.isNotEmpty) 'query': query,
+              },
+            )
+            as Map<String, dynamic>;
+    final items = await parseListWithThreshold(
+      data['items'] as List? ?? const <dynamic>[],
+      _parseAlbums,
+    );
     final total = (data['total'] as num?)?.toInt() ?? 0;
     return (items: items, total: total);
   }
@@ -366,15 +383,20 @@ class MusicRepository {
     int pageSize, {
     String query = '',
   }) async {
-    final data = await _apiClient.getRaw(
-      '/rest/api/v1/artists',
-      queryParameters: <String, String>{
-        'page': page.toString(),
-        'pageSize': pageSize.toString(),
-        if (query.isNotEmpty) 'query': query,
-      },
-    ) as Map<String, dynamic>;
-    final items = await compute(_parseArtists, data['items'] as List? ?? []);
+    final data =
+        await _apiClient.getRaw(
+              '/rest/api/v1/artists',
+              queryParameters: <String, String>{
+                'page': page.toString(),
+                'pageSize': pageSize.toString(),
+                if (query.isNotEmpty) 'query': query,
+              },
+            )
+            as Map<String, dynamic>;
+    final items = await parseListWithThreshold(
+      data['items'] as List? ?? const <dynamic>[],
+      _parseArtists,
+    );
     final total = (data['total'] as num?)?.toInt() ?? 0;
     return (items: items, total: total);
   }
