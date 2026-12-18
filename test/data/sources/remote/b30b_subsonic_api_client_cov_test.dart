@@ -248,6 +248,35 @@ void main() {
       expect(data, <String, dynamic>{'raw': true});
     });
 
+    test('getRawText → 强制 plain 不解析 JSON，原样返回文本', () async {
+      final captured = <RequestOptions>[];
+      final dio = _baseDio();
+      final client = SubsonicApiClient(dio: dio);
+      dio.interceptors.add(
+        _fake(
+          responder: (_) => '{"entries":[{"id":"s1"}],"total":1}',
+          captured: captured,
+        ),
+      );
+      final text = await client.getRawText('/rest/api/v1/playlists/p1/tracks');
+      expect(text, '{"entries":[{"id":"s1"}],"total":1}');
+      expect(captured.single.responseType, ResponseType.plain);
+    });
+
+    test('getRawText → 返回非字符串 body 时兜底 jsonEncode', () async {
+      final captured = <RequestOptions>[];
+      final dio = _baseDio();
+      final client = SubsonicApiClient(dio: dio);
+      dio.interceptors.add(
+        _fake(
+          responder: (_) => <String, dynamic>{'raw': true},
+          captured: captured,
+        ),
+      );
+      final text = await client.getRawText('/rest/api/v1/x');
+      expect(text, '{"raw":true}');
+    });
+
     test('postRaw → 直接返回 body', () async {
       final captured = <RequestOptions>[];
       final dio = _baseDio();

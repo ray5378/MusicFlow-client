@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -141,9 +143,12 @@ void main() {
 
     test('getPlaylistTracksPage 200 条（含坏条目）经 isolate 仍逐条容忍', () async {
       when(
-        () => api.getRaw(any(), queryParameters: any(named: 'queryParameters')),
+        () => api.getRawText(
+          any(),
+          queryParameters: any(named: 'queryParameters'),
+        ),
       ).thenAnswer(
-        (_) async => <String, dynamic>{
+        (_) async => jsonEncode(<String, dynamic>{
           'entries': <dynamic>[
             for (var i = 0; i < 198; i++) _songJson(i),
             <String, dynamic>{
@@ -154,7 +159,7 @@ void main() {
             <String, dynamic>{'id': 'bad2', 'previewPicId': 456},
           ],
           'total': 200,
-        },
+        }),
       );
       final res = await repo.getPlaylistTracksPage('pl-big', 1, 200);
       expect(res.items.length, 198);
@@ -165,15 +170,18 @@ void main() {
 
     test('getPlaylistTracksPage 小页（<200）就地解析，坏条目跳过', () async {
       when(
-        () => api.getRaw(any(), queryParameters: any(named: 'queryParameters')),
+        () => api.getRawText(
+          any(),
+          queryParameters: any(named: 'queryParameters'),
+        ),
       ).thenAnswer(
-        (_) async => <String, dynamic>{
+        (_) async => jsonEncode(<String, dynamic>{
           'entries': <dynamic>[
             _songJson(1),
             <String, dynamic>{'id': 'bad', 'isPreview': 1},
           ],
           'total': 2,
-        },
+        }),
       );
       final res = await repo.getPlaylistTracksPage('pl-small', 1, 50);
       expect(res.items.single.id, 's1');

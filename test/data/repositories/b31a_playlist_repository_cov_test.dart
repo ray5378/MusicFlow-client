@@ -4,6 +4,8 @@
 // `extends SubsonicApiClient` 的桩路由请求（只覆写用到的方法），避免 mocktail
 // 全量 stub。覆盖所有公开方法与两个容错解析静态方法，目标 85%+。
 
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -38,6 +40,20 @@ class FakeSubsonicApiClient extends SubsonicApiClient {
     }
     if (responder != null) return responder!(path);
     return responses[path] ?? {};
+  }
+
+  @override
+  Future<String> getRawText(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Duration? receiveTimeout,
+  }) async {
+    final data = await getRaw(
+      path,
+      queryParameters: queryParameters,
+      receiveTimeout: receiveTimeout,
+    );
+    return jsonEncode(data);
   }
 
   @override

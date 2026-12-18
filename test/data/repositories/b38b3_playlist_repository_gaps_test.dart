@@ -8,6 +8,8 @@
 // 字段类型不兼容（isPreview 非 bool）的曲目，验证坏条目被跳过、好条目保留。
 // 产品代码零改动；只读 lib。
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -25,18 +27,22 @@ void main() {
   });
 
   test('getPlaylistTracksPage 跳过字段类型不兼容的单曲，保留好条目（命中 162）', () async {
-    when(() => api.getRaw(
-          any(),
-          queryParameters: any(named: 'queryParameters'),
-        )).thenAnswer((_) async => <String, dynamic>{
-          'entries': <dynamic>[
-            <String, dynamic>{'id': 's1', 'title': '好曲目'},
-            // `json['isPreview'] as bool?` 遇到非 bool 非 null → TypeError 抛出，
-            // 被 _parseSongs 逐条 try/catch 吞掉并跳过（line 162）。
-            <String, dynamic>{'id': 's2', 'title': '坏曲目', 'isPreview': 'oops'},
-          ],
-          'total': 2,
-        });
+    when(
+      () => api.getRawText(
+        any(),
+        queryParameters: any(named: 'queryParameters'),
+      ),
+    ).thenAnswer(
+      (_) async => jsonEncode(<String, dynamic>{
+        'entries': <dynamic>[
+          <String, dynamic>{'id': 's1', 'title': '好曲目'},
+          // `json['isPreview'] as bool?` 遇到非 bool 非 null → TypeError 抛出，
+          // 被逐条 try/catch 吞掉并跳过。
+          <String, dynamic>{'id': 's2', 'title': '坏曲目', 'isPreview': 'oops'},
+        ],
+        'total': 2,
+      }),
+    );
 
     final res = await repo.getPlaylistTracksPage('pl-1', 1, 50);
 
@@ -47,15 +53,19 @@ void main() {
   });
 
   test('全部为坏条目时返回空列表且不抛（容忍性解析）', () async {
-    when(() => api.getRaw(
-          any(),
-          queryParameters: any(named: 'queryParameters'),
-        )).thenAnswer((_) async => <String, dynamic>{
-          'entries': <dynamic>[
-            <String, dynamic>{'id': 'b1', 'isPreview': 123},
-            <String, dynamic>{'id': 'b2', 'previewPicId': 456},
-          ],
-        });
+    when(
+      () => api.getRawText(
+        any(),
+        queryParameters: any(named: 'queryParameters'),
+      ),
+    ).thenAnswer(
+      (_) async => jsonEncode(<String, dynamic>{
+        'entries': <dynamic>[
+          <String, dynamic>{'id': 'b1', 'isPreview': 123},
+          <String, dynamic>{'id': 'b2', 'previewPicId': 456},
+        ],
+      }),
+    );
 
     final res = await repo.getPlaylistTracksPage('pl-2', 1, 50);
     expect(res.items, isEmpty);

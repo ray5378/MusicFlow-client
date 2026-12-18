@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:musicflow_client/core/constants/api_constants.dart';
@@ -182,6 +183,29 @@ class SubsonicApiClient {
       options: _rawOptions(receiveTimeout),
     );
     return response.data;
+  }
+
+  /// Raw GET returning the response body as text **without** JSON decoding.
+  ///
+  /// 供大分页接口（如歌单曲目）把 `jsonDecode + 模型解析` 合并进同一个后台
+  /// isolate（PF-6）：避免 Dio 先解码成 Map 再跨 isolate 拷贝一次。
+  /// 其余调用方继续用 [getRaw] 拿已解码 JSON。
+  Future<String> getRawText(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Duration? receiveTimeout,
+  }) async {
+    final response = await _dio.get(
+      path,
+      queryParameters: queryParameters,
+      options: _rawOptions(
+        receiveTimeout,
+      ).copyWith(responseType: ResponseType.plain),
+    );
+    final data = response.data;
+    if (data is String) return data;
+    if (data == null) return '';
+    return jsonEncode(data);
   }
 
   /// Raw POST for non-Subsonic endpoints (e.g. /rest/api/v1/online/.../recommend/import).

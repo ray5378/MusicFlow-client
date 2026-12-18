@@ -3,29 +3,9 @@ import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/data/repositories/parse_schedule.dart';
+import 'package:musicflow_client/data/repositories/playlist_paging.dart';
+import 'package:musicflow_client/data/repositories/playlist_tracks_decode.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
-
-/// 容忍性解析曲目列表（顶层函数，可交给后台 isolate 执行，PF-4）：
-/// 逐条 try/catch，跳过损坏/字段不兼容的单首歌曲；返回成功列表与被跳过条数
-/// （告警日志由调用方在主 isolate 记录，避免 isolate 内日志丢失）。
-/// 兼容直接歌曲对象(所有字段平铺)与 {song:{...}} 嵌套两种返回。
-({List<Song> items, int broken}) _parsePlaylistTracksTolerant(List rawList) {
-  final result = <Song>[];
-  var broken = 0;
-  for (final e in rawList) {
-    if (e is! Map || e.isEmpty) continue;
-    // 嵌套形式 {song:{...}} 时取内层;平铺时直接用元素本身。
-    final embedded = e['song'];
-    final songJson = embedded is Map ? embedded : e;
-    if (songJson.isEmpty) continue;
-    try {
-      result.add(Song.fromJson(Map<String, dynamic>.from(songJson)));
-    } catch (_) {
-      broken++;
-    }
-  }
-  return (items: result, broken: broken);
-}
 
 /// 歌单仓库
 class PlaylistRepository {
@@ -98,22 +78,20 @@ class PlaylistRepository {
     int page,
     int pageSize,
   ) async {
-    final data = await _apiClient.getRaw(
+    // 原始文本 + 单 isolate 解码解析（PF-6）：整单拉取的 200 条/页由
+    // `decodePlaylistTracksPageText` 在同一后台 isolate 内完成 `jsonDecode`
+    // 与逐条容忍解析，省掉 Dio 解码 Map 再跨 isolate 拷贝的一轮。
+    // 小页（窗口化浏览）就地解析；坏条目不抛异常、只跳过并记录告警。
+    final body = await _apiClient.getRawText(
       '/rest/api/v1/playlists/$playlistId/tracks',
       queryParameters: <String, String>{
         'page': page.toString(),
         'pageSize': pageSize.toString(),
       },
-    ) as Map<String, dynamic>;
-
-    // 兼容两种返回:直接 entries 数组 或 {items,total}。
-    Object? rawItems = data['entries'] ?? data['items'];
-    // 容忍性解析（与 music_repository 同款阈值调度，PF-4）：小页就地解析，
-    // 大页交给后台 isolate。坏条目不抛异常、只跳过并记录告警。
-    final rawList = rawItems is List ? rawItems : const <dynamic>[];
-    final parsed = await parseListWithThreshold(
-      rawList,
-      _parsePlaylistTracksTolerant,
+    );
+    final parsed = await decodePlaylistTracksPageText(
+      body,
+      offload: pageSize >= kParseIsolateThreshold,
     );
     if (parsed.broken > 0) {
       Logger.warnWithTag(
@@ -121,11 +99,7 @@ class PlaylistRepository {
         'skip ${parsed.broken} broken track entries (playlistId=$playlistId page=$page)',
       );
     }
-    final list = parsed.items;
-    final total = (data['total'] as num?)?.toInt() ??
-        (data['matched'] as num?)?.toInt() ??
-        list.length;
-    return (items: list, total: total);
+    return (items: parsed.items, total: parsed.total);
   }
 
   /// 轻量歌单元数据(不含曲目列表):走 tracks 分页接口 page=1&pageSize=1,
@@ -144,39 +118,15 @@ class PlaylistRepository {
   /// 拉取歌单全部曲目(逐页循环,pageSize=200):供「播放全部 / 非默认排序 /
   /// 加入播放列表」等需要完整顺序表的操作使用,渲染层仍保持窗口化不回退全量。
   ///
-  /// 普通歌单(≤200 首)仅 1 次请求;大歌单不再逐页串行,每批最多 [maxParallel]
+  /// 普通歌单(≤200 首)仅 1 次请求;大歌单不再逐页串行,每批最多 [kPlaylistMaxParallelPages]
   /// 页并行拉取后按页码顺序拼接——等待从「页数 × 单页往返」降为「批数 × 单页
   /// 往返」(4000+ 首:20 个串行往返 → 6 个),避免点行/播放全部后长时间无反应。
-  Future<List<Song>> getAllPlaylistSongs(String playlistId) async {
-    const pageSize = 200;
-    const maxParallel = 4;
-    final first = await getPlaylistTracksPage(playlistId, 1, pageSize);
-    final songs = <Song>[...first.items];
-    final total = first.total;
-    if (first.items.isEmpty || songs.length >= total) return songs;
-    final lastPage = (total + pageSize - 1) ~/ pageSize;
-    var page = 2;
-    while (page <= lastPage && songs.length < total) {
-      final end = page + maxParallel - 1 < lastPage
-          ? page + maxParallel - 1
-          : lastPage;
-      final batch = <int>[for (var p = page; p <= end; p++) p];
-      final results = await Future.wait(
-        batch.map((p) => getPlaylistTracksPage(playlistId, p, pageSize)),
-      );
-      var stop = false;
-      for (final res in results) {
-        if (res.items.isEmpty) {
-          // 与串行版本一致:遇到空页即认为已取完,不再继续后续批次。
-          stop = true;
-          break;
-        }
-        songs.addAll(res.items);
-      }
-      if (stop || songs.length >= total) break;
-      page = end + 1;
-    }
-    return songs;
+  /// 批内每页的解码与解析各自在后台 isolate 完成且互不阻塞（PF-6）。
+  Future<List<Song>> getAllPlaylistSongs(String playlistId) {
+    return fetchAllPlaylistTracks<Song>(
+      fetchPage: (page, pageSize) =>
+          getPlaylistTracksPage(playlistId, page, pageSize),
+    );
   }
 
   /// 触发歌单自动匹配(播放器 / 客户端「起播即补」的显式入口)。
