@@ -7,41 +7,30 @@ import 'package:musicflow_client/data/models/artist.dart';
 import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/data/repositories/music_repository.dart';
+import 'package:musicflow_client/features/search/local_search_paging.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/library/library_provider.dart';
 import 'package:musicflow_client/providers/api/music_provider.dart';
 import 'package:musicflow_client/providers/library/playlist_provider.dart';
+
+export 'package:musicflow_client/features/search/local_search_paging.dart'
+    show LocalSearchPage;
 
 /// 本地搜索每类最多展示的条数。
 /// 2026-12-02: 旧值是 12，只取首屏 —— 搜「泪海」命中 53 条时 App 只显示 12 条，
 /// 而旧排序还把真正的原唱排在第 15 位，结果一条都看不到。现在改为分页取满，
 /// 上限只防超大结果集（整库十几万首时单字搜索会命中过多）。
 const int kLocalSearchMaxItems = 500;
-/// 本地搜索单次请求条数（服务端 /v1/songs 等上限 2000，取 200 减少往返）。
-const int _kLocalSearchFetchPageSize = 200;
-
-/// 一页本地搜索结果(本页条目 + 服务端总数)。
-typedef LocalSearchPage<T> = ({List<T> items, int total});
 
 /// 空页:未连接音乐库/关键词为空时统一返回,避免发出无效请求。
 LocalSearchPage<T> _emptyPage<T>() => (items: <T>[], total: 0);
 
 /// 分页取满本地搜索结果（最多 [kLocalSearchMaxItems] 条）。
-/// 逐页请求直到取满 total 或达到上限；空页立即停止，避免服务端分页漂移时死循环。
+/// 首页拿到 total 后剩余页一次性并行批取（PF-5，见 [fetchLocalSearchPage]）。
 Future<LocalSearchPage<T>> _fetchLocalPage<T>(
   Future<({List<T> items, int total})> Function(int page, int pageSize) fetch,
-) async {
-  final all = <T>[];
-  var total = 0;
-  var page = 1;
-  while (all.length < kLocalSearchMaxItems) {
-    final result = await fetch(page, _kLocalSearchFetchPageSize);
-    total = result.total;
-    all.addAll(result.items);
-    if (result.items.isEmpty || all.length >= total) break;
-    page += 1;
-  }
-  return (items: all, total: total);
+) {
+  return fetchLocalSearchPage<T>(fetch, maxItems: kLocalSearchMaxItems);
 }
 
 /// 本地歌曲搜索。
