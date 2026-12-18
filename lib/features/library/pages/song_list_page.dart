@@ -167,6 +167,11 @@ class _SongListPageState extends ConsumerState<SongListPage> {
           builder: (context, _) => WindowedListView<Song>(
             controller: _list,
             placeholderExtent: 72,
+            // PF-8：标准字号下行高恒定 64px，走固定主轴长度加速滚动布局；
+            // 大字号（行会放开为多行）退回动态测量避免截断。
+            itemExtent: MediaQuery.textScalerOf(context).scale(1) <= 1.0
+                ? kMusicFlowSongRowHeight
+                : null,
             padding: EdgeInsets.only(
               left: context.musicFlowPageHorizontalPadding,
               right: context.musicFlowPageHorizontalPadding,

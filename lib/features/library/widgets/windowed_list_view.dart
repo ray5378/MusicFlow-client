@@ -17,6 +17,7 @@ class WindowedListView<T> extends StatefulWidget {
     required this.controller,
     required this.itemBuilder,
     this.placeholderExtent = 72,
+    this.itemExtent,
     this.padding,
     this.emptyTitle = '',
     this.emptyDescription = '',
@@ -31,6 +32,11 @@ class WindowedListView<T> extends StatefulWidget {
 
   /// 占位骨架的估算高度。
   final double placeholderExtent;
+
+  /// 行高恒定的列表可传入固定主轴长度（PF-8）：SliverFixedExtentList 免去
+  /// 每行布局测量与 jump 定位估算，滚动与 scrollTo(index) 成本更低。
+  /// 行高会随内容/文字缩放增长的列表不要传（会被截断）。
+  final double? itemExtent;
 
   final EdgeInsetsGeometry? padding;
   final String emptyTitle;
@@ -122,7 +128,10 @@ class _WindowedListViewState<T> extends State<WindowedListView<T>> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(loc.library_remote_load_failed, style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              loc.library_remote_load_failed,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 4),
             Text(
               '${controller.error}',
@@ -156,31 +165,39 @@ class _WindowedListViewState<T> extends State<WindowedListView<T>> {
         : controller.pageSize; // 首块在途:先铺一页占位
 
     return CustomScrollView(
-        slivers: [
-          SliverPadding(
-            padding: widget.padding ?? EdgeInsets.zero,
-            sliver: widget.gridDelegate == null
-                ? SliverList.builder(
-                    itemCount: total,
-                    itemBuilder: _buildItem,
-                  )
-                : SliverGrid.builder(
-                    gridDelegate: widget.gridDelegate!,
-                    itemCount: total,
-                    itemBuilder: _buildItem,
-                  ),
-          ),
-          if (controller.loading)
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              ),
+      slivers: [
+        SliverPadding(
+          padding: widget.padding ?? EdgeInsets.zero,
+          sliver: widget.gridDelegate == null
+              ? (widget.itemExtent != null
+                    ? SliverFixedExtentList(
+                        itemExtent: widget.itemExtent!,
+                        delegate: SliverChildBuilderDelegate(
+                          _buildItem,
+                          childCount: total,
+                        ),
+                      )
+                    : SliverList.builder(
+                        itemCount: total,
+                        itemBuilder: _buildItem,
+                      ))
+              : SliverGrid.builder(
+                  gridDelegate: widget.gridDelegate!,
+                  itemCount: total,
+                  itemBuilder: _buildItem,
+                ),
+        ),
+        if (controller.loading)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
             ),
-          SliverToBoxAdapter(
-            child: SizedBox(height: context.musicFlowShellBottomObstruction),
           ),
-        ],
+        SliverToBoxAdapter(
+          child: SizedBox(height: context.musicFlowShellBottomObstruction),
+        ),
+      ],
     );
   }
 }

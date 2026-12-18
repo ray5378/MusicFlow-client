@@ -15,7 +15,11 @@ enum MusicFlowSongRowVariant { albumTrack, standard, topRank }
 
 /// MF `SongTable.vue` 歌曲行规格：行高 64、圆角 8、封面 44（圆角 6 + 底部柔和
 /// 投影）、桌面列宽（序号 56 / 歌手 180 / 专辑 200 / 时长 80）。
-const double _kSongRowHeight = 64;
+/// 歌曲行标准行高（行内 title/metadata 单行、标准字号下恒定）。
+/// 公开给固定行高列表（WindowedListView.itemExtent 等）复用（PF-8）。
+const double kMusicFlowSongRowHeight = 64;
+
+const double _kSongRowHeight = kMusicFlowSongRowHeight;
 const double _kSongRowRadius = 8;
 const double _kSongRowIndexWidth = 56;
 const double _kSongRowArtistWidth = 180;
