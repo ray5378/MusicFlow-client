@@ -17,10 +17,24 @@ import 'package:musicflow_client/data/sources/json_file_store.dart';
 /// 全库歌曲缓存曾膨胀到 87MB，任何一次缓存写入/播放会话落盘都会全量重写
 /// 93MB——平台线程被烧满，滚动假死（Android 是原生 KV 增量提交所以无感）。
 /// 现迁出至独立文件存储，写入成本只与本键大小相关。
+///
+/// PF-3：大 payload 的编解码与模型重建统一移出主线程，避免冷启动读全库
+/// 缓存（15 万首 ≈ 75MB，decode ≈ 1.5s + fromJson ≈ 0.4s）时 UI 长卡顿：
+/// - 读：原始文本超过 [isolateReadThresholdChars] 时在 isolate 内完成
+///   `jsonDecode + 逐条 fromJson`，结果（模型列表）通过 Isolate.exit 零拷贝
+///   转回主线程；小缓存维持主线程解析，避免 isolate 调度开销。
+/// - 写：条目数达到 [isolateWriteThresholdItems] 时把 `toJson + jsonEncode`
+///   一起放进 isolate（只跨 isolate 传模型列表，不再在主线程先建整份 Map）。
 class MetadataCacheRepository {
   static const _tag = 'META_CACHE';
   static const String _prefix = 'metadata_cache_v1';
   static const String _lastLibraryKey = 'metadata_cache_v1_last_library';
+
+  /// 读取阈值：缓存原始 JSON 字符数超过 1 MiB 才走 isolate。
+  static const int isolateReadThresholdChars = 1024 * 1024;
+
+  /// 写入阈值：条目数达到 1000 条才走 isolate。
+  static const int isolateWriteThresholdItems = 1000;
 
   String _key(String libraryId, String scope) =>
       '${_prefix}_${libraryId}_$scope';
@@ -39,52 +53,69 @@ class MetadataCacheRepository {
     return value;
   }
 
-  Future<void> _saveMap(
+  /// 编码+落盘。payload 只传原始模型/轻量 record，`toJson + jsonEncode`
+  /// 在 isolate 内一起完成（小 payload 留在主线程避免调度开销）。
+  Future<void> _saveEncoded<T>(
     String libraryId,
     String scope,
-    Map<String, dynamic> value,
+    T payload,
+    int itemCount,
+    String Function(T payload, int cachedAt) encode,
   ) async {
-    // 大 payload（全库歌曲可达数十 MB）在 isolate 编码，避免 UI 线程长停顿。
-    // Map 内仅 JSON 基元类型，可安全跨 isolate 拷贝。
-    final encoded = await Isolate.run(() => jsonEncode(value));
+    final cachedAt = DateTime.now().millisecondsSinceEpoch;
+    final encoded = itemCount >= isolateWriteThresholdItems
+        ? await Isolate.run(() => encode(payload, cachedAt))
+        : encode(payload, cachedAt);
     await JsonFileStore.instance.writeString(_key(libraryId, scope), encoded);
     Logger.debugWithTag(_tag, 'cache saved libraryId=$libraryId scope=$scope');
   }
 
-  Future<Map<String, dynamic>?> _readMap(String libraryId, String scope) async {
-    final raw = await JsonFileStore.instance.readString(
-      _key(libraryId, scope),
-    );
+  /// 读盘 + 解析。大 payload 在 isolate 内完成 decode + 模型重建；
+  /// 小缓存直接在主线程解析。JSON 损坏时只告警并返回 null（与历史行为一致）。
+  Future<T?> _readParsed<T>(
+    String libraryId,
+    String scope,
+    _CacheDecodeResult<T> Function(String raw) parse,
+  ) async {
+    final raw = await JsonFileStore.instance.readString(_key(libraryId, scope));
     if (raw == null || raw.isEmpty) {
       Logger.debugWithTag(_tag, 'cache miss libraryId=$libraryId scope=$scope');
       return null;
     }
-    try {
-      Logger.debugWithTag(_tag, 'cache hit libraryId=$libraryId scope=$scope');
-      return jsonDecode(raw) as Map<String, dynamic>;
-    } catch (e) {
+    Logger.debugWithTag(_tag, 'cache hit libraryId=$libraryId scope=$scope');
+    final result = raw.length > isolateReadThresholdChars
+        ? await Isolate.run(() => parse(raw))
+        : parse(raw);
+    if (result.corrupted) {
       Logger.warnWithTag(
         _tag,
         'cache parse failed libraryId=$libraryId scope=$scope',
-        e,
       );
       return null;
     }
+    return result.value;
   }
 
   Future<void> cacheRandomSongs(String libraryId, List<Song> songs) async {
-    await _saveMap(libraryId, 'home_random_songs', {
-      'songs': songs.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<List<Song>>(
+      libraryId,
+      'home_random_songs',
+      songs,
+      songs.length,
+      _encodeSongsCache,
+    );
     await setLastLibraryId(libraryId);
   }
 
   Future<List<Song>?> getRandomSongs(String libraryId) async {
-    final map = await _readMap(libraryId, 'home_random_songs');
-    if (map == null) return null;
-    final songs = _parseCachedSongs((map['songs'] as List?) ?? const []);
-    return songs.isEmpty ? null : songs;
+    final cached = await _readParsed(
+      libraryId,
+      'home_random_songs',
+      _parseRandomSongsCache,
+    );
+    final songs = cached?.songs;
+    if (songs == null || songs.isEmpty) return null;
+    return songs;
   }
 
   /// 读取随机歌曲缓存及其写入时间。冷启动时用于缓存先行：
@@ -92,140 +123,125 @@ class MetadataCacheRepository {
   Future<({List<Song> songs, DateTime cachedAt})?> getRandomSongsWithMeta(
     String libraryId,
   ) async {
-    final map = await _readMap(libraryId, 'home_random_songs');
-    if (map == null) return null;
-    final cachedAtMs = map['cachedAt'] as num?;
-    final cachedAt = DateTime.fromMillisecondsSinceEpoch(
-      cachedAtMs?.toInt() ?? 0,
+    final cached = await _readParsed(
+      libraryId,
+      'home_random_songs',
+      _parseRandomSongsCache,
     );
-    final songs = _parseCachedSongs((map['songs'] as List?) ?? const []);
-    if (songs.isEmpty) return null;
-    return (songs: songs, cachedAt: cachedAt);
-  }
-
-  /// 容忍性解析缓存的歌曲列表：跳过损坏/旧版本不兼容的单个条目。
-  /// 否则一条坏数据会让 `Song.fromJson` 抛 FormatException，直接导致缓存读取
-  /// 整体失败、随机歌曲无法回退到网络拉取（Windows 拉不到随机歌曲的根因）。
-  List<Song> _parseCachedSongs(List rawList) =>
-      _parseList<Song>(rawList, Song.fromJson);
-
-  /// 通用容忍性解析：跳过损坏/不兼容的单个条目，一条坏数据不再让整组
-  /// 缓存读取失败（getAllSongs/getAllAlbums/getPlaylists 等全部直读路径共用）。
-  List<T> _parseList<T>(
-    List? rawList,
-    T Function(Map<String, dynamic>) fromJson,
-  ) {
-    final out = <T>[];
-    for (final e in rawList ?? const []) {
-      if (e is! Map || e.isEmpty) continue;
-      try {
-        out.add(fromJson(Map<String, dynamic>.from(e)));
-      } catch (_) {
-        // 跳过损坏条目，不阻断整体读取。
-        continue;
-      }
-    }
-    return out;
+    if (cached == null || cached.songs.isEmpty) return null;
+    return cached;
   }
 
   Future<void> cacheRecentAlbums(String libraryId, List<Album> albums) async {
-    await _saveMap(libraryId, 'home_recent_albums', {
-      'albums': albums.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<List<Album>>(
+      libraryId,
+      'home_recent_albums',
+      albums,
+      albums.length,
+      _encodeAlbumsCache,
+    );
   }
 
   Future<List<Album>?> getRecentAlbums(String libraryId) async {
-    final map = await _readMap(libraryId, 'home_recent_albums');
-    if (map == null) return null;
-    return _parseList<Album>(map['albums'] as List?, Album.fromJson);
+    return _readParsed<List<Album>?>(
+      libraryId,
+      'home_recent_albums',
+      _parseRecentAlbumsCache,
+    );
   }
 
   Future<void> cacheFrequentAlbums(String libraryId, List<Album> albums) async {
-    await _saveMap(libraryId, 'home_frequent_albums', {
-      'albums': albums.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<List<Album>>(
+      libraryId,
+      'home_frequent_albums',
+      albums,
+      albums.length,
+      _encodeAlbumsCache,
+    );
   }
 
   Future<List<Album>?> getFrequentAlbums(String libraryId) async {
-    final map = await _readMap(libraryId, 'home_frequent_albums');
-    if (map == null) return null;
-    final list = map['albums'] as List?;
-    if (list == null) return null;
-    return list.map((e) => Album.fromJson(e as Map<String, dynamic>)).toList();
+    return _readParsed<List<Album>?>(
+      libraryId,
+      'home_frequent_albums',
+      _parseFrequentAlbumsCache,
+    );
   }
 
   Future<void> cacheAllSongs(String libraryId, List<Song> songs) async {
-    await _saveMap(libraryId, 'all_songs', {
-      'songs': songs.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<List<Song>>(
+      libraryId,
+      'all_songs',
+      songs,
+      songs.length,
+      _encodeSongsCache,
+    );
   }
 
   Future<List<Song>?> getAllSongs(String libraryId) async {
-    final map = await _readMap(libraryId, 'all_songs');
-    if (map == null) return null;
-    final list = map['songs'] as List?;
-    if (list == null) return null;
-    return list.map((e) => Song.fromJson(e as Map<String, dynamic>)).toList();
+    return _readParsed<List<Song>?>(
+      libraryId,
+      'all_songs',
+      _parseAllSongsCache,
+    );
   }
 
   Future<void> cacheAllAlbums(String libraryId, List<Album> albums) async {
-    await _saveMap(libraryId, 'all_albums', {
-      'albums': albums.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<List<Album>>(
+      libraryId,
+      'all_albums',
+      albums,
+      albums.length,
+      _encodeAlbumsCache,
+    );
   }
 
   Future<List<Album>?> getAllAlbums(String libraryId) async {
-    final map = await _readMap(libraryId, 'all_albums');
-    if (map == null) return null;
-    final list = map['albums'] as List?;
-    if (list == null) return null;
-    return list.map((e) => Album.fromJson(e as Map<String, dynamic>)).toList();
+    return _readParsed<List<Album>?>(
+      libraryId,
+      'all_albums',
+      _parseAllAlbumsCache,
+    );
   }
 
   Future<void> cacheAlbumDetail(String libraryId, AlbumDetail detail) async {
-    await _saveMap(libraryId, 'album_detail_${detail.album.id}', {
-      'album': detail.album.toJson(),
-      'songs': detail.songs.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<({Album album, List<Song> songs})>(
+      libraryId,
+      'album_detail_${detail.album.id}',
+      (album: detail.album, songs: detail.songs),
+      detail.songs.length + 1,
+      _encodeAlbumDetailCache,
+    );
   }
 
   Future<AlbumDetail?> getAlbumDetail(String libraryId, String albumId) async {
-    final map = await _readMap(libraryId, 'album_detail_$albumId');
-    if (map == null) return null;
-    final albumMap = map['album'] as Map<String, dynamic>?;
-    final songsList = map['songs'] as List?;
-    if (albumMap == null || songsList == null) return null;
-    return AlbumDetail(
-      album: Album.fromJson(albumMap),
-      songs: songsList
-          .map((e) => Song.fromJson(e as Map<String, dynamic>))
-          .toList(),
+    final detail = await _readParsed<AlbumDetail?>(
+      libraryId,
+      'album_detail_$albumId',
+      _parseAlbumDetailCache,
     );
+    return detail;
   }
 
   Future<void> cachePlaylists(
     String libraryId,
     List<Playlist> playlists,
   ) async {
-    await _saveMap(libraryId, 'playlists', {
-      'playlists': playlists.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<List<Playlist>>(
+      libraryId,
+      'playlists',
+      playlists,
+      playlists.length,
+      _encodePlaylistsCache,
+    );
   }
 
   Future<List<Playlist>?> getPlaylists(String libraryId) async {
-    final map = await _readMap(libraryId, 'playlists');
-    if (map == null) return null;
-    final list = map['playlists'] as List?;
-    if (list == null) return null;
-    return list
-        .map((e) => Playlist.fromJson(e as Map<String, dynamic>))
-        .toList();
+    return _readParsed<List<Playlist>?>(
+      libraryId,
+      'playlists',
+      _parsePlaylistsCache,
+    );
   }
 
   /// 最近更新歌单的专用缓存 scope（服务端分页 size=50 的结果）。
@@ -237,36 +253,42 @@ class MetadataCacheRepository {
     String libraryId,
     List<Playlist> playlists,
   ) async {
-    await _saveMap(libraryId, 'recent_playlists', {
-      'playlists': playlists.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<List<Playlist>>(
+      libraryId,
+      'recent_playlists',
+      playlists,
+      playlists.length,
+      _encodePlaylistsCache,
+    );
   }
 
   Future<List<Playlist>?> getRecentPlaylists(String libraryId) async {
-    final map = await _readMap(libraryId, 'recent_playlists');
-    if (map == null) return null;
-    final list = map['playlists'] as List?;
-    if (list == null) return null;
-    return _parseList<Playlist>(list, Playlist.fromJson);
+    return _readParsed<List<Playlist>?>(
+      libraryId,
+      'recent_playlists',
+      _parseRecentPlaylistsCache,
+    );
   }
 
   Future<void> cachePlaylistDetail(String libraryId, Playlist playlist) async {
-    await _saveMap(libraryId, 'playlist_detail_${playlist.id}', {
-      'playlist': playlist.toJson(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<Playlist>(
+      libraryId,
+      'playlist_detail_${playlist.id}',
+      playlist,
+      (playlist.songs?.length ?? 1),
+      _encodePlaylistDetailCache,
+    );
   }
 
   Future<Playlist?> getPlaylistDetail(
     String libraryId,
     String playlistId,
   ) async {
-    final map = await _readMap(libraryId, 'playlist_detail_$playlistId');
-    if (map == null) return null;
-    final playlistMap = map['playlist'] as Map<String, dynamic>?;
-    if (playlistMap == null) return null;
-    return Playlist.fromJson(playlistMap);
+    return _readParsed<Playlist?>(
+      libraryId,
+      'playlist_detail_$playlistId',
+      _parsePlaylistDetailCache,
+    );
   }
 
   /// Applies a confirmed remote song removal to both playlist cache views.
@@ -352,18 +374,21 @@ class MetadataCacheRepository {
   // -------------------------------------------------------------------------
 
   Future<void> cacheNewestAlbums(String libraryId, List<Album> albums) async {
-    await _saveMap(libraryId, 'newest_albums', {
-      'albums': albums.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<List<Album>>(
+      libraryId,
+      'newest_albums',
+      albums,
+      albums.length,
+      _encodeAlbumsCache,
+    );
   }
 
   Future<List<Album>?> getNewestAlbums(String libraryId) async {
-    final map = await _readMap(libraryId, 'newest_albums');
-    if (map == null) return null;
-    final list = map['albums'] as List?;
-    if (list == null) return null;
-    return list.map((e) => Album.fromJson(e as Map<String, dynamic>)).toList();
+    return _readParsed<List<Album>?>(
+      libraryId,
+      'newest_albums',
+      _parseNewestAlbumsCache,
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -371,18 +396,21 @@ class MetadataCacheRepository {
   // -------------------------------------------------------------------------
 
   Future<void> cacheAllArtists(String libraryId, List<Artist> artists) async {
-    await _saveMap(libraryId, 'all_artists', {
-      'artists': artists.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<List<Artist>>(
+      libraryId,
+      'all_artists',
+      artists,
+      artists.length,
+      _encodeArtistsCache,
+    );
   }
 
   Future<List<Artist>?> getAllArtists(String libraryId) async {
-    final map = await _readMap(libraryId, 'all_artists');
-    if (map == null) return null;
-    final list = map['artists'] as List?;
-    if (list == null) return null;
-    return list.map((e) => Artist.fromJson(e as Map<String, dynamic>)).toList();
+    return _readParsed<List<Artist>?>(
+      libraryId,
+      'all_artists',
+      _parseAllArtistsCache,
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -395,32 +423,23 @@ class MetadataCacheRepository {
     List<Album> albums,
     List<Song> songs,
   ) async {
-    await _saveMap(libraryId, 'artist_detail_${artist.id}', {
-      'artist': artist.toJson(),
-      'albums': albums.map((e) => e.toJson()).toList(),
-      'songs': songs.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<({Artist artist, List<Album> albums, List<Song> songs})>(
+      libraryId,
+      'artist_detail_${artist.id}',
+      (artist: artist, albums: albums, songs: songs),
+      albums.length + songs.length + 1,
+      _encodeArtistDetailCache,
+    );
   }
 
   Future<ArtistDetailCache?> getArtistDetail(
     String libraryId,
     String artistId,
   ) async {
-    final map = await _readMap(libraryId, 'artist_detail_$artistId');
-    if (map == null) return null;
-    final artistMap = map['artist'] as Map<String, dynamic>?;
-    final albumsList = map['albums'] as List?;
-    if (artistMap == null || albumsList == null) return null;
-    final songsList = map['songs'] as List? ?? const [];
-    return ArtistDetailCache(
-      artist: Artist.fromJson(artistMap),
-      albums: albumsList
-          .map((e) => Album.fromJson(e as Map<String, dynamic>))
-          .toList(),
-      songs: songsList
-          .map((e) => Song.fromJson(e as Map<String, dynamic>))
-          .toList(),
+    return _readParsed<ArtistDetailCache?>(
+      libraryId,
+      'artist_detail_$artistId',
+      _parseArtistDetailCache,
     );
   }
 
@@ -434,28 +453,19 @@ class MetadataCacheRepository {
     required List<Album> albums,
     required List<Song> songs,
   }) async {
-    await _saveMap(libraryId, 'starred', {
-      'artists': artists.map((e) => e.toJson()).toList(),
-      'albums': albums.map((e) => e.toJson()).toList(),
-      'songs': songs.map((e) => e.toJson()).toList(),
-      'cachedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    await _saveEncoded<
+      ({List<Artist> artists, List<Album> albums, List<Song> songs})
+    >(
+      libraryId,
+      'starred',
+      (artists: artists, albums: albums, songs: songs),
+      artists.length + albums.length + songs.length,
+      _encodeStarredCache,
+    );
   }
 
   Future<StarredCache?> getStarred(String libraryId) async {
-    final map = await _readMap(libraryId, 'starred');
-    if (map == null) return null;
-    final artistsList = map['artists'] as List?;
-    final albumsList = map['albums'] as List?;
-    final songsList = map['songs'] as List?;
-    if (artistsList == null || albumsList == null || songsList == null) {
-      return null;
-    }
-    return StarredCache(
-      artists: _parseList<Artist>(artistsList, Artist.fromJson),
-      albums: _parseList<Album>(albumsList, Album.fromJson),
-      songs: _parseList<Song>(songsList, Song.fromJson),
-    );
+    return _readParsed<StarredCache?>(libraryId, 'starred', _parseStarredCache);
   }
 }
 
@@ -484,3 +494,261 @@ class StarredCache {
     required this.songs,
   });
 }
+
+// ---------------------------------------------------------------------------
+// isolate 侧编解码入口（顶层函数：不捕获 `this`，可安全跨 isolate 调用）
+// ---------------------------------------------------------------------------
+
+/// 缓存解析结果：区分「JSON 损坏（告警并返回 null）」与「结构缺字段
+/// （合法 null，不告警）」；条目级的严格/容忍语义由各 parse 函数保持原样。
+class _CacheDecodeResult<T> {
+  final T? value;
+  final bool corrupted;
+
+  const _CacheDecodeResult.ok(this.value) : corrupted = false;
+
+  const _CacheDecodeResult.corrupted() : value = null, corrupted = true;
+}
+
+Map<String, dynamic>? _tryDecodeCacheObject(String raw) {
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return null;
+    return Map<String, dynamic>.from(decoded);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// 通用容忍性解析：跳过损坏/不兼容的单个条目，一条坏数据不再让整组
+/// 缓存读取失败（getRandomSongs/getRecentAlbums/getRecentPlaylists/getStarred
+/// 等路径共用）。
+List<T> _parseCacheList<T>(
+  List? rawList,
+  T Function(Map<String, dynamic>) fromJson,
+) {
+  final out = <T>[];
+  for (final e in rawList ?? const []) {
+    if (e is! Map || e.isEmpty) continue;
+    try {
+      out.add(fromJson(Map<String, dynamic>.from(e)));
+    } catch (_) {
+      // 跳过损坏条目，不阻断整体读取。
+      continue;
+    }
+  }
+  return out;
+}
+
+_CacheDecodeResult<({List<Song> songs, DateTime cachedAt})>
+_parseRandomSongsCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final cachedAtMs = map['cachedAt'] as num?;
+  final cachedAt = DateTime.fromMillisecondsSinceEpoch(
+    cachedAtMs?.toInt() ?? 0,
+  );
+  final songs = _parseCacheList<Song>(
+    (map['songs'] as List?) ?? const [],
+    Song.fromJson,
+  );
+  return _CacheDecodeResult.ok((songs: songs, cachedAt: cachedAt));
+}
+
+_CacheDecodeResult<List<Album>?> _parseRecentAlbumsCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  return _CacheDecodeResult.ok(
+    _parseCacheList<Album>(map['albums'] as List?, Album.fromJson),
+  );
+}
+
+_CacheDecodeResult<List<Album>?> _parseFrequentAlbumsCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final list = map['albums'] as List?;
+  if (list == null) return const _CacheDecodeResult.ok(null);
+  return _CacheDecodeResult.ok(
+    list.map((e) => Album.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+}
+
+_CacheDecodeResult<List<Song>?> _parseAllSongsCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final list = map['songs'] as List?;
+  if (list == null) return const _CacheDecodeResult.ok(null);
+  return _CacheDecodeResult.ok(
+    list.map((e) => Song.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+}
+
+_CacheDecodeResult<List<Album>?> _parseAllAlbumsCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final list = map['albums'] as List?;
+  if (list == null) return const _CacheDecodeResult.ok(null);
+  return _CacheDecodeResult.ok(
+    list.map((e) => Album.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+}
+
+_CacheDecodeResult<AlbumDetail?> _parseAlbumDetailCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final albumMap = map['album'] as Map<String, dynamic>?;
+  final songsList = map['songs'] as List?;
+  if (albumMap == null || songsList == null) {
+    return const _CacheDecodeResult.ok(null);
+  }
+  return _CacheDecodeResult.ok(
+    AlbumDetail(
+      album: Album.fromJson(albumMap),
+      songs: songsList
+          .map((e) => Song.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    ),
+  );
+}
+
+_CacheDecodeResult<List<Playlist>?> _parsePlaylistsCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final list = map['playlists'] as List?;
+  if (list == null) return const _CacheDecodeResult.ok(null);
+  return _CacheDecodeResult.ok(
+    list.map((e) => Playlist.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+}
+
+_CacheDecodeResult<List<Playlist>?> _parseRecentPlaylistsCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final list = map['playlists'] as List?;
+  if (list == null) return const _CacheDecodeResult.ok(null);
+  return _CacheDecodeResult.ok(
+    _parseCacheList<Playlist>(list, Playlist.fromJson),
+  );
+}
+
+_CacheDecodeResult<Playlist?> _parsePlaylistDetailCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final playlistMap = map['playlist'] as Map<String, dynamic>?;
+  if (playlistMap == null) return const _CacheDecodeResult.ok(null);
+  return _CacheDecodeResult.ok(Playlist.fromJson(playlistMap));
+}
+
+_CacheDecodeResult<List<Album>?> _parseNewestAlbumsCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final list = map['albums'] as List?;
+  if (list == null) return const _CacheDecodeResult.ok(null);
+  return _CacheDecodeResult.ok(
+    list.map((e) => Album.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+}
+
+_CacheDecodeResult<List<Artist>?> _parseAllArtistsCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final list = map['artists'] as List?;
+  if (list == null) return const _CacheDecodeResult.ok(null);
+  return _CacheDecodeResult.ok(
+    list.map((e) => Artist.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+}
+
+_CacheDecodeResult<ArtistDetailCache?> _parseArtistDetailCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final artistMap = map['artist'] as Map<String, dynamic>?;
+  final albumsList = map['albums'] as List?;
+  if (artistMap == null || albumsList == null) {
+    return const _CacheDecodeResult.ok(null);
+  }
+  final songsList = map['songs'] as List? ?? const [];
+  return _CacheDecodeResult.ok(
+    ArtistDetailCache(
+      artist: Artist.fromJson(artistMap),
+      albums: albumsList
+          .map((e) => Album.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      songs: songsList
+          .map((e) => Song.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    ),
+  );
+}
+
+_CacheDecodeResult<StarredCache?> _parseStarredCache(String raw) {
+  final map = _tryDecodeCacheObject(raw);
+  if (map == null) return const _CacheDecodeResult.corrupted();
+  final artistsList = map['artists'] as List?;
+  final albumsList = map['albums'] as List?;
+  final songsList = map['songs'] as List?;
+  if (artistsList == null || albumsList == null || songsList == null) {
+    return const _CacheDecodeResult.ok(null);
+  }
+  return _CacheDecodeResult.ok(
+    StarredCache(
+      artists: _parseCacheList<Artist>(artistsList, Artist.fromJson),
+      albums: _parseCacheList<Album>(albumsList, Album.fromJson),
+      songs: _parseCacheList<Song>(songsList, Song.fromJson),
+    ),
+  );
+}
+
+/// 写路径：isolate 内完成 `toJson + jsonEncode`，只跨 isolate 传模型列表。
+String _encodeSongsCache(List<Song> songs, int cachedAt) => jsonEncode({
+  'songs': [for (final song in songs) song.toJson()],
+  'cachedAt': cachedAt,
+});
+
+String _encodeAlbumsCache(List<Album> albums, int cachedAt) => jsonEncode({
+  'albums': [for (final album in albums) album.toJson()],
+  'cachedAt': cachedAt,
+});
+
+String _encodeArtistsCache(List<Artist> artists, int cachedAt) => jsonEncode({
+  'artists': [for (final artist in artists) artist.toJson()],
+  'cachedAt': cachedAt,
+});
+
+String _encodePlaylistsCache(List<Playlist> playlists, int cachedAt) =>
+    jsonEncode({
+      'playlists': [for (final playlist in playlists) playlist.toJson()],
+      'cachedAt': cachedAt,
+    });
+
+String _encodeAlbumDetailCache(
+  ({Album album, List<Song> songs}) detail,
+  int cachedAt,
+) => jsonEncode({
+  'album': detail.album.toJson(),
+  'songs': [for (final song in detail.songs) song.toJson()],
+  'cachedAt': cachedAt,
+});
+
+String _encodePlaylistDetailCache(Playlist playlist, int cachedAt) =>
+    jsonEncode({'playlist': playlist.toJson(), 'cachedAt': cachedAt});
+
+String _encodeArtistDetailCache(
+  ({Artist artist, List<Album> albums, List<Song> songs}) detail,
+  int cachedAt,
+) => jsonEncode({
+  'artist': detail.artist.toJson(),
+  'albums': [for (final album in detail.albums) album.toJson()],
+  'songs': [for (final song in detail.songs) song.toJson()],
+  'cachedAt': cachedAt,
+});
+
+String _encodeStarredCache(
+  ({List<Artist> artists, List<Album> albums, List<Song> songs}) starred,
+  int cachedAt,
+) => jsonEncode({
+  'artists': [for (final artist in starred.artists) artist.toJson()],
+  'albums': [for (final album in starred.albums) album.toJson()],
+  'songs': [for (final song in starred.songs) song.toJson()],
+  'cachedAt': cachedAt,
+});
