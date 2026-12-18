@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
 # 基准运行包装（PF-2）：确保依赖可离线解析后，用 Dart 执行指定 bench 脚本。
 #
-# 用法：bash tool/bench/run_bench.sh <bench_file.dart> [args...]
-# 例如：bash tool/bench/run_bench.sh cache_codec_bench.dart 2000
+# 用法：
+#   bash tool/bench/run_bench.sh <bench_file.dart> [args...]
+#   bash tool/bench/run_bench.sh --analyze          # 供 fast.toml [checks].build
+#   bash tool/bench/run_bench.sh --test [args...]   # 供 fast.toml [checks].test
 #
 # 说明：
 # - 仓库位置由脚本自身路径推导，不写死绝对路径（fast-anything 私有副本内可直接跑）；
 # - 优先用环境变量 DART_BIN / FLUTTER_BIN，其次 PATH，最后回退 /opt/flutter/bin（230 环境）；
-# - pub get 输出重定向到 stderr，避免污染 stdout 的确定性校验值。
+# - 私有副本没有 .dart_tool/package_config.json 时自动离线 pub get；
+# - pub get / analyze 的噪声输出重定向到 stderr，避免污染 stdout 的确定性校验值；
+# - root 用户下 Flutter 工具会打印告警，pub get / test 统一带 CI=true 抑制。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
-
-BENCH="${1:?usage: run_bench.sh <bench_file.dart> [args...]}"
-shift
 
 resolve_dart() {
   if [[ -n "${DART_BIN:-}" && -x "${DART_BIN}" ]]; then
@@ -46,15 +47,37 @@ resolve_flutter() {
     echo /opt/flutter/bin/flutter
     return
   fi
-  echo "run_bench: flutter not found (needed for offline pub get; set FLUTTER_BIN)" >&2
+  echo "run_bench: flutter not found (set FLUTTER_BIN)" >&2
   exit 127
 }
 
 DART="$(resolve_dart)"
-if [[ ! -f .dart_tool/package_config.json ]]; then
-  echo "run_bench: resolving packages offline (flutter pub get --offline)" >&2
-  # CI=true：抑制 root 用户下 Flutter 工具的告警噪声（230 环境以 root 运行）。
-  CI="${CI:-true}" "$(resolve_flutter)" pub get --offline >&2
-fi
 
+ensure_packages() {
+  if [[ ! -f .dart_tool/package_config.json ]]; then
+    echo "run_bench: resolving packages offline (flutter pub get --offline)" >&2
+    CI="${CI:-true}" "$(resolve_flutter)" pub get --offline >&2
+  fi
+}
+
+MODE="${1:-}"
+case "$MODE" in
+  --analyze)
+    ensure_packages
+    exec "$DART" analyze tool/bench
+    ;;
+  --test)
+    shift
+    ensure_packages
+    exec env CI=true "$(resolve_flutter)" test --no-pub "$@"
+    ;;
+  "")
+    echo "usage: run_bench.sh <bench_file.dart> [args...] | --analyze | --test [args...]" >&2
+    exit 64
+    ;;
+esac
+
+BENCH="$1"
+shift
+ensure_packages
 exec "$DART" "tool/bench/$BENCH" "$@"

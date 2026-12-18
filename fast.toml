@@ -27,9 +27,10 @@ warmup = 1
 timeout = "120s"
 
 [checks]
-# env CI=true：230 上以 root 运行时抑制 Flutter 工具的 root 提示（否则 stderr 噪声会让 build 检查判失败）。
-build = ["env", "CI=true", "/opt/flutter/bin/dart", "analyze", "tool/bench"]
-test = ["env", "CI=true", "/opt/flutter/bin/flutter", "test", "--no-pub", "test/data/repositories"]
+# 通过 run_bench.sh 包装：私有副本缺 package_config 时先离线 pub get；
+# CI=true 抑制 root 下 Flutter 工具的告警噪声（否则 stderr 噪声会让 build 检查判失败）。
+build = ["bash", "tool/bench/run_bench.sh", "--analyze"]
+test = ["bash", "tool/bench/run_bench.sh", "--test", "test/data/repositories"]
 
 [proof]
 runs = 7
