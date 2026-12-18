@@ -53,7 +53,8 @@ resolve_flutter() {
 DART="$(resolve_dart)"
 if [[ ! -f .dart_tool/package_config.json ]]; then
   echo "run_bench: resolving packages offline (flutter pub get --offline)" >&2
-  "$(resolve_flutter)" pub get --offline >&2
+  # CI=true：抑制 root 用户下 Flutter 工具的告警噪声（230 环境以 root 运行）。
+  CI="${CI:-true}" "$(resolve_flutter)" pub get --offline >&2
 fi
 
 exec "$DART" "tool/bench/$BENCH" "$@"

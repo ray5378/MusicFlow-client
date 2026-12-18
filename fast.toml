@@ -27,8 +27,9 @@ warmup = 1
 timeout = "120s"
 
 [checks]
-build = ["/opt/flutter/bin/dart", "analyze", "tool/bench"]
-test = ["/opt/flutter/bin/flutter", "test", "--no-pub", "test/data/repositories"]
+# env CI=true：230 上以 root 运行时抑制 Flutter 工具的 root 提示（否则 stderr 噪声会让 build 检查判失败）。
+build = ["env", "CI=true", "/opt/flutter/bin/dart", "analyze", "tool/bench"]
+test = ["env", "CI=true", "/opt/flutter/bin/flutter", "test", "--no-pub", "test/data/repositories"]
 
 [proof]
 runs = 7
