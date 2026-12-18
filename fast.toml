@@ -26,6 +26,12 @@ run = ["bash", "tool/bench/run_bench.sh", "queue_payload_bench.dart"]
 warmup = 1
 timeout = "120s"
 
+[[workload]]
+name = "playlist-paging"
+run = ["bash", "tool/bench/run_bench.sh", "playlist_paging_bench.dart"]
+warmup = 1
+timeout = "120s"
+
 [checks]
 # 通过 run_bench.sh 包装：私有副本缺 package_config 时先离线 pub get；
 # CI=true 抑制 root 下 Flutter 工具的告警噪声（否则 stderr 噪声会让 build 检查判失败）。
