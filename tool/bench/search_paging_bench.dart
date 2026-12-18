@@ -1,10 +1,13 @@
 import 'dart:io';
 
+import 'package:musicflow_client/features/search/local_search_paging.dart';
+
 import 'bench_support.dart';
 
-/// 本地搜索分页调度基准（PF-5 前置量化）：
-/// 用固定延迟 mock fetcher 对比「串行逐页」（现状 `_fetchLocalPage`）与
-/// 「首页后并行批取剩余页」的调度耗时；结果序列与上限语义必须一致。
+/// 本地搜索分页调度基准（PF-5）：
+/// 用固定延迟 mock fetcher 对比「串行逐页」（旧 `_fetchLocalPage`）与
+/// 生产实现 `fetchLocalSearchPage`（首页后并行批取剩余页）的调度耗时；
+/// 结果序列与上限语义必须一致。
 ///
 /// 用法：dart run tool/bench/search_paging_bench.dart
 const int kMaxItems = 500;
@@ -45,29 +48,9 @@ Future<_Page> _fetchSerial() async {
   return (items: all, total: total);
 }
 
-/// 候选实现：先取首页拿到 total，剩余页按需并行批取再按页码拼接。
-Future<_Page> _fetchParallel() async {
-  final first = await _mockFetch(1, kPageSize);
-  final all = <String>[...first.items];
-  final total = first.total;
-  if (first.items.isEmpty || all.length >= kMaxItems || all.length >= total) {
-    return (items: all, total: total);
-  }
-  final limit = total < kMaxItems ? total : kMaxItems;
-  final lastPage = (limit + kPageSize - 1) ~/ kPageSize;
-  if (lastPage <= 1) return (items: all, total: total);
-  final rest = await Future.wait(<Future<_Page>>[
-    for (var page = 2; page <= lastPage; page++) _mockFetch(page, kPageSize),
-  ]);
-  for (final result in rest) {
-    if (result.items.isEmpty) break;
-    for (final item in result.items) {
-      if (all.length >= kMaxItems) break;
-      all.add(item);
-    }
-  }
-  return (items: all, total: total);
-}
+/// 候选/生产实现：复用 `fetchLocalSearchPage`（首页拿 total 后并行批取剩余页）。
+Future<_Page> _fetchParallel() =>
+    fetchLocalSearchPage<String>(_mockFetch, maxItems: kMaxItems);
 
 Future<int> _timeMedianMicroseconds(
   Future<_Page> Function() run, {
