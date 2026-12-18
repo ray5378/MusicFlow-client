@@ -111,10 +111,25 @@ final mediaPaletteCacheProvider = Provider<BoundedAsyncCache<PaletteGenerator>>(
   (ref) => BoundedAsyncCache<PaletteGenerator>(capacity: 48),
 );
 
+/// 量化用小图边长（PF-9）：调色盘只需要主色分布，64×64 足够。
+/// 不传 `size` 时 `fromImageProvider` 会按封面原始分辨率整幅解码（数百~上千
+/// 像素 × 全像素量化）落在 UI isolate —— 详情页切入的长帧主要来源。
+const int kPaletteQuantizeImageSize = 64;
+
 final mediaPaletteLoaderProvider = Provider<MediaPaletteLoader>((ref) {
   return (imageProvider) async {
     return PaletteGenerator.fromImageProvider(
-      imageProvider,
+      // ResizeImage 强制按小尺寸解码（cacheWidth/cacheHeight 路径），
+      // 解码与量化成本都从 O(全图) 降到 O(64×64)；palette 结果在
+      // 主色分布层面与全图版本一致（有界缓存 + 配色断言测试锁语义）。
+      ResizeImage(
+        imageProvider,
+        width: kPaletteQuantizeImageSize,
+        height: kPaletteQuantizeImageSize,
+        policy: ResizeImagePolicy.exact,
+        allowUpscaling: true,
+      ),
+      size: const Size.square(64),
       maximumColorCount: 20,
     );
   };
@@ -188,12 +203,12 @@ final currentSongMediaVisualsProvider =
 /// Riverpod preserves the previous FutureProvider value while a dependency is
 /// reloading. Reading [valueOrNull] therefore keeps one stable colour state
 /// during rapid song changes instead of flashing through fallback colours.
-final resolvedCurrentSongMediaVisualsProvider = Provider<MusicFlowMediaVisuals>((
-  ref,
-) {
-  final visuals = ref.watch(currentSongMediaVisualsProvider);
-  return visuals.valueOrNull ?? MusicFlowMediaVisuals.fallback();
-});
+final resolvedCurrentSongMediaVisualsProvider = Provider<MusicFlowMediaVisuals>(
+  (ref) {
+    final visuals = ref.watch(currentSongMediaVisualsProvider);
+    return visuals.valueOrNull ?? MusicFlowMediaVisuals.fallback();
+  },
+);
 
 _MediaPaletteResource? _resolvePaletteResource(
   Ref ref,
@@ -223,10 +238,7 @@ _MediaPaletteResource? _resolvePaletteResource(
   if (sourceId == null || sourceId.isEmpty) return null;
 
   final key = 'subsonic:$sourceId:$coverArtId';
-  return _MediaPaletteResource(
-    key: key,
-    imageProvider: NetworkImage(imageUrl),
-  );
+  return _MediaPaletteResource(key: key, imageProvider: NetworkImage(imageUrl));
 }
 
 _MediaPaletteResource? _directUrlResource(String rawUrl) {
