@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:musicflow_client/core/utils/boot_trace.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/core/utils/network_error_notifier.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
@@ -135,6 +136,8 @@ Future<T> fetchWithCacheFallback<T>({
         previous: cached,
       );
       Logger.infoWithTag(_fallbackLogTag, '$label served from cache (SWR)');
+      // 首份首页数据交给 UI（SWR 缓存先行）时打点。
+      BootTrace.markOnce('home_ready');
       return cached;
     }
   }
@@ -160,6 +163,8 @@ Future<T> fetchWithCacheFallback<T>({
     }
     ref.read(failedProvider.notifier).state = false;
     Logger.infoWithTag(_fallbackLogTag, '$label loaded from remote');
+    // 首份首页远程数据就绪（首个分区数据落地）。
+    BootTrace.markOnce('home_ready');
     return data;
   } catch (e, stackTrace) {
     Logger.warnWithTag(_fallbackLogTag, '$label remote load failed', e);
@@ -185,6 +190,8 @@ Future<T> fetchWithCacheFallback<T>({
     if (cached != null) {
       ref.read(failedProvider.notifier).state = false;
       Logger.infoWithTag(_fallbackLogTag, '$label fallback to cache');
+      // 远程失败但命中缓存：首屏数据已可渲染，同样视为数据就绪。
+      BootTrace.markOnce('home_ready');
       return cached;
     }
     // 「地址还没就绪」被调用方声明为「不算加载失败」：既不置 failed 也不弹窗，
