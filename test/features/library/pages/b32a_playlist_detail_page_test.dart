@@ -158,6 +158,7 @@ void main() {
     _B32aPlayer? playerOverride,
     String? initialName,
     int? initialSongCount,
+    Future<Playlist?> Function(String playlistId)? detailLoader,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(900, 1400);
@@ -189,7 +190,9 @@ void main() {
           ),
         ),
         playlistDetailProvider.overrideWith(
-          (ref, String playlistId) => Future<Playlist?>.value(snapshot()),
+          (ref, String playlistId) => detailLoader != null
+              ? detailLoader(playlistId)
+              : Future<Playlist?>.value(snapshot()),
         ),
         playlistsProvider.overrideWith((ref) async => const <Playlist>[]),
       ],
@@ -674,6 +677,50 @@ void main() {
 
     // 过期选择被自动清空并退出选择模式。
     expect(_pressable(loc.library_manage_playlist_songs), findsOneWidget);
+    expect(find.byType(PlaylistSelectionBar), findsNothing);
+    expect(find.text(loc.library_selected_count('1')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌单详情:普通浏览不订阅整单快照;选择态延迟到达的首份快照仅作基线', (tester) async {
+    final first = Completer<Playlist?>();
+    var detailCalls = 0;
+    final (_, container) = await pumpPage(
+      tester,
+      detailLoader: (playlistId) {
+        detailCalls++;
+        return detailCalls == 1
+            ? first.future
+            : Future<Playlist?>.value(snapshot());
+      },
+    );
+    await _settle(tester);
+
+    // 普通浏览只走轻量元数据 + 分页曲目，不后台整包拉全单快照。
+    expect(detailCalls, 0);
+
+    final loc = AppLocalizations.of(
+      tester.element(find.byType(PlaylistDetailPage)),
+    );
+    await tester.tap(_pressable(loc.library_manage_playlist_songs));
+    await _settle(tester);
+    expect(detailCalls, 1);
+
+    await tester.tap(_row('归途'));
+    await _settle(tester);
+    expect(find.text(loc.library_selected_count('1')), findsOneWidget);
+
+    // 延迟的首份快照到达：只建立基线，不能误判成外部刷新清掉已选。
+    first.complete(_meta(songs: _playlistSongs));
+    await _settle(tester);
+    expect(find.text(loc.library_selected_count('1')), findsOneWidget);
+
+    // 之后的真实外部刷新仍然触发清空过期选择。
+    snapshot = () => _meta(
+      songs: <Song>[..._playlistSongs, _song('s-4', '新歌', 240)],
+    );
+    container.invalidate(playlistDetailProvider('pl-1'));
+    await _settle(tester);
     expect(find.byType(PlaylistSelectionBar), findsNothing);
     expect(find.text(loc.library_selected_count('1')), findsNothing);
     expect(tester.takeException(), isNull);

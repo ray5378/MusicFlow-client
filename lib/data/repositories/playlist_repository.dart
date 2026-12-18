@@ -111,14 +111,38 @@ class PlaylistRepository {
 
   /// 拉取歌单全部曲目(逐页循环,pageSize=200):供「播放全部 / 非默认排序 /
   /// 加入播放列表」等需要完整顺序表的操作使用,渲染层仍保持窗口化不回退全量。
+  ///
+  /// 普通歌单(≤200 首)仅 1 次请求;大歌单不再逐页串行,每批最多 [maxParallel]
+  /// 页并行拉取后按页码顺序拼接——等待从「页数 × 单页往返」降为「批数 × 单页
+  /// 往返」(4000+ 首:20 个串行往返 → 6 个),避免点行/播放全部后长时间无反应。
   Future<List<Song>> getAllPlaylistSongs(String playlistId) async {
-    final songs = <Song>[];
-    var page = 1;
-    while (true) {
-      final res = await getPlaylistTracksPage(playlistId, page, 200);
-      songs.addAll(res.items);
-      if (songs.length >= res.total || res.items.isEmpty) break;
-      page++;
+    const pageSize = 200;
+    const maxParallel = 4;
+    final first = await getPlaylistTracksPage(playlistId, 1, pageSize);
+    final songs = <Song>[...first.items];
+    final total = first.total;
+    if (first.items.isEmpty || songs.length >= total) return songs;
+    final lastPage = (total + pageSize - 1) ~/ pageSize;
+    var page = 2;
+    while (page <= lastPage && songs.length < total) {
+      final end = page + maxParallel - 1 < lastPage
+          ? page + maxParallel - 1
+          : lastPage;
+      final batch = <int>[for (var p = page; p <= end; p++) p];
+      final results = await Future.wait(
+        batch.map((p) => getPlaylistTracksPage(playlistId, p, pageSize)),
+      );
+      var stop = false;
+      for (final res in results) {
+        if (res.items.isEmpty) {
+          // 与串行版本一致:遇到空页即认为已取完,不再继续后续批次。
+          stop = true;
+          break;
+        }
+        songs.addAll(res.items);
+      }
+      if (stop || songs.length >= total) break;
+      page = end + 1;
     }
     return songs;
   }

@@ -228,9 +228,11 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     final loc = AppLocalizations.of(context);
     // 监听歌单内容快照:外部刷新(惰性重建/其他端修改)导致内容变化时,
     // 在选歌状态下自动清空过期选择,避免用过期索引移除错误的歌曲。
-    final currentPlaylist = ref
-        .watch(playlistDetailProvider(widget.playlistId))
-        .valueOrNull;
+    // 仅选择态才订阅:普通浏览不需要整单快照,避免每次打开歌单都在后台
+    // 走旧接口整包拉取全部曲目(大歌单可达数 MB)+写缓存。
+    final currentPlaylist = _selectionMode
+        ? ref.watch(playlistDetailProvider(widget.playlistId)).valueOrNull
+        : null;
     _scheduleSelectionResetIfStale(currentPlaylist);
 
     final displayMeta = _displayMeta;
@@ -706,15 +708,13 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
 
   void _enterSelectionMode({int? originalIndex}) {
     if (_isRemovingSongs) return;
-    final revision = _playlistRevision(
-      ref.read(playlistDetailProvider(widget.playlistId)).valueOrNull,
-    );
     setState(() {
-      if (_selectionRevision != revision) {
-        _selectedSongIndexes.clear();
+      if (!_selectionMode) {
+        // 新进入选择态:内容快照基线留给选择态首次订阅到达时建立。
+        // (不在这里 ref.read 触发一次重复的整单快照请求。)
+        _selectionRevision = null;
       }
       _selectionMode = true;
-      _selectionRevision = revision;
       if (originalIndex != null) {
         _selectedSongIndexes.add(originalIndex);
       }
@@ -893,15 +893,20 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
 
   /// 选择状态下若歌单内容版本发生变化,安排在下一次帧清空过期选择。
   void _scheduleSelectionResetIfStale(Playlist? playlist) {
-    final selectionRevision = _selectionRevision;
     if (!_selectionMode ||
-        selectionRevision == null ||
         playlist == null ||
         playlist.id != widget.playlistId ||
-        _playlistRevision(playlist) == selectionRevision ||
         _selectionResetScheduled) {
       return;
     }
+    final revision = _playlistRevision(playlist);
+    final selectionRevision = _selectionRevision;
+    if (selectionRevision == null) {
+      // 选择态首次拿到快照:仅作基线(进入选择时快照可能仍在加载),不算外部刷新。
+      _selectionRevision = revision;
+      return;
+    }
+    if (revision == selectionRevision) return;
 
     final playlistId = widget.playlistId;
     _selectionResetScheduled = true;

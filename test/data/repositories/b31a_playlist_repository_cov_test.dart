@@ -70,6 +70,33 @@ class FakeSubsonicApiClient extends SubsonicApiClient {
   }
 }
 
+class _PagedTracksApiClient extends FakeSubsonicApiClient {
+  _PagedTracksApiClient(this.pages);
+
+  final Map<int, Map<String, dynamic>> pages;
+  final List<int> requestedPages = <int>[];
+
+  @override
+  Future<dynamic> getRaw(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Duration? receiveTimeout,
+  }) async {
+    if (path == '/rest/api/v1/playlists/pl1/tracks') {
+      final page = int.parse(queryParameters?['page'] as String? ?? '1');
+      requestedPages.add(page);
+      // 故意让页码大的先返回：验证结果仍按页码顺序拼接，而非完成顺序。
+      await Future<void>.delayed(Duration(milliseconds: 12 - page));
+      return pages[page] ?? {'entries': <dynamic>[], 'total': 450};
+    }
+    return super.getRaw(
+      path,
+      queryParameters: queryParameters,
+      receiveTimeout: receiveTimeout,
+    );
+  }
+}
+
 void main() {
   setUpAll(() => TestWidgetsFlutterBinding.ensureInitialized());
 
@@ -195,6 +222,18 @@ void main() {
       final songs = await repo.getAllPlaylistSongs('pl1');
       expect(songs.length, 2);
       expect(calls, 2);
+    });
+
+    test('多页并行拉取：乱序完成仍按页码顺序拼接全部页', () async {
+      final paged = _PagedTracksApiClient({
+        1: {'entries': [sJson], 'total': 450},
+        2: {'entries': [sJson2], 'total': 450},
+        3: {'entries': [sJson], 'total': 450},
+      });
+      final pagedRepo = PlaylistRepository(paged);
+      final songs = await pagedRepo.getAllPlaylistSongs('pl1');
+      expect(paged.requestedPages.toSet(), <int>{1, 2, 3});
+      expect(songs.map((s) => s.id).toList(), <String>['s1', 's2', 's1']);
     });
   });
 
