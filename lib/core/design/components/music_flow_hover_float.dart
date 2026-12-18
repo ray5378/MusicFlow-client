@@ -163,13 +163,14 @@ class MusicFlowHoverFloat extends StatefulWidget {
 
 class _MusicFlowHoverFloatState extends State<MusicFlowHoverFloat>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _sheenController;
+  // PF-7：扫光控制器按需创建 —— `sheen: false` 的调用方（如整表歌曲行，
+  // 一屏 25+ 行）不再各自持有一个永不使用的 AnimationController；
+  // sheen: true 的卡片在首次 build / 首次悬停时创建。
+  AnimationController? _sheenController;
   bool _hovered = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _sheenController = AnimationController(
+  AnimationController _ensureSheenController() {
+    return _sheenController ??= AnimationController(
       vsync: this,
       duration: kMusicFlowHoverSheenDuration,
     );
@@ -177,7 +178,7 @@ class _MusicFlowHoverFloatState extends State<MusicFlowHoverFloat>
 
   @override
   void dispose() {
-    _sheenController.dispose();
+    _sheenController?.dispose();
     super.dispose();
   }
 
@@ -185,14 +186,14 @@ class _MusicFlowHoverFloatState extends State<MusicFlowHoverFloat>
     if (_hovered) return;
     setState(() => _hovered = true);
     if (widget.sheen && !context.musicFlowReduceMotion) {
-      _sheenController.forward(from: 0);
+      _ensureSheenController().forward(from: 0);
     }
   }
 
   void _handleExit(PointerExitEvent event) {
     if (!_hovered) return;
     setState(() => _hovered = false);
-    _sheenController.reset();
+    _sheenController?.reset();
   }
 
   /// 解析两种状态下的底色/渐变，始终返回"非空且同构"的两份装饰，
@@ -269,15 +270,15 @@ class _MusicFlowHoverFloatState extends State<MusicFlowHoverFloat>
                   child: ClipRRect(
                     borderRadius: radius,
                     child: AnimatedBuilder(
-                      animation: _sheenController,
+                      animation: _ensureSheenController(),
                       builder: (context, _) {
-                        if (_sheenController.value == 0 ||
-                            _sheenController.value == 1) {
+                        final controller = _ensureSheenController();
+                        if (controller.value == 0 || controller.value == 1) {
                           return const SizedBox.shrink();
                         }
                         return CustomPaint(
                           painter: _HoverSheenPainter(
-                            progress: _sheenController.value,
+                            progress: controller.value,
                           ),
                         );
                       },

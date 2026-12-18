@@ -183,115 +183,124 @@ class MusicFlowSongRow extends StatelessWidget {
           // 歌手/时长列成组出现，窄屏统一收进「歌手 · 时长」副行。
           final showDurationColumn = showArtistColumn;
 
-          return MusicFlowHoverFloat(
-            borderRadius: _kSongRowBorderRadius,
-            // 正在播放：MF 黄色左右渐变底（悬停时保留渐变，仅做上浮/阴影）。
-            baseGradient: highlightCurrent
-                ? LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: <Color>[
-                      playingColor.withValues(alpha: 0.18),
-                      playingColor.withValues(alpha: 0.03),
-                    ],
-                  )
-                : null,
-            hoverColor: highlightCurrent
-                ? null
-                : musicFlowSongRowHoverFill(context),
-            // 歌曲行不加卡片扫光；悬停阴影走默认底部立体阴影。
-            sheen: false,
-            builder: (context, hovered) {
-              final mainContent = Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: <Widget>[
-                  if (showIndex) _buildIndexLeading(context, hovered: hovered),
-                  Expanded(
-                    child: _buildTitleColumn(
-                      context,
-                      hovered: hovered,
-                      artistText: artistText,
-                      showArtistColumn: showArtistColumn,
-                      relaxTitle: relaxTitle,
-                      relaxMetadata: relaxMetadata,
-                    ),
-                  ),
-                  if (showArtistColumn)
-                    _buildTextColumn(context, _kSongRowArtistWidth, artistText),
-                  if (showAlbumColumn)
-                    _buildTextColumn(context, _kSongRowAlbumWidth, albumText),
-                  if (showDurationColumn)
-                    _buildTextColumn(
-                      context,
-                      _kSongRowDurationWidth,
-                      song.durationString,
-                      center: true,
-                    ),
-                ],
-              );
-              final main = hasMainAction
-                  ? MusicFlowPressable(
-                      semanticLabel: semanticLabel,
-                      selected: selectionMode
-                          ? selected
-                          : (isCurrent ? true : null),
-                      onPressed: mainAction,
-                      onLongPress: mainLongPress,
-                      // 桌面右键 = 长按菜单（打开歌曲操作面板）。
-                      onSecondaryTap: mainLongPress,
-                      // 整行悬停底色由外层 HoverFloat 统一铺满（含更多按钮），
-                      // 这里关掉只覆盖左侧内容区的 InkWell 强调色叠层，避免行内两截颜色。
-                      hoverOverlayColor: Colors.transparent,
-                      minimumSize: const Size(0, _kSongRowHeight),
-                      borderRadius: _kSongRowBorderRadius,
-                      child: mainContent,
+          // PF-7：行级 RepaintBoundary —— 整个 HoverFloat（含悬停填充/阴影
+          // 与跳动条动画）圈在行内重绘，不连带列表其它行与外层滚动区域。
+          return RepaintBoundary(
+            child: MusicFlowHoverFloat(
+              borderRadius: _kSongRowBorderRadius,
+              // 正在播放：MF 黄色左右渐变底（悬停时保留渐变，仅做上浮/阴影）。
+              baseGradient: highlightCurrent
+                  ? LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: <Color>[
+                        playingColor.withValues(alpha: 0.18),
+                        playingColor.withValues(alpha: 0.03),
+                      ],
                     )
-                  : Semantics(
-                      container: true,
-                      selected: selectionMode
-                          ? selected
-                          : (isCurrent ? true : null),
-                      label: semanticLabel,
-                      child: ExcludeSemantics(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minHeight: _kSongRowHeight,
-                          ),
-                          child: mainContent,
-                        ),
+                  : null,
+              hoverColor: highlightCurrent
+                  ? null
+                  : musicFlowSongRowHoverFill(context),
+              // 歌曲行不加卡片扫光；悬停阴影走默认底部立体阴影。
+              sheen: false,
+              builder: (context, hovered) {
+                final mainContent = Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    if (showIndex)
+                      _buildIndexLeading(context, hovered: hovered),
+                    Expanded(
+                      child: _buildTitleColumn(
+                        context,
+                        hovered: hovered,
+                        artistText: artistText,
+                        showArtistColumn: showArtistColumn,
+                        relaxTitle: relaxTitle,
+                        relaxMetadata: relaxMetadata,
                       ),
-                    );
-
-              final rowContent = Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: <Widget>[
-                  Expanded(child: main),
-                  if (selectionMode && selectionAction != null) ...<Widget>[
-                    SizedBox(width: context.musicFlowSpacing.xs),
-                    MusicFlowIconButton(
-                      icon: selected ? AppIcons.checkCircle : AppIcons.radio,
-                      label: selected
-                          ? loc.widgets_song_deselect(song.title)
-                          : loc.widgets_song_select(song.title),
-                      selected: selected,
-                      onPressed: selectionAction,
                     ),
-                  ] else if (moreAction != null) ...<Widget>[
-                    SizedBox(width: context.musicFlowSpacing.xs),
-                    _SongRowMoreButton(
-                      label:
-                          moreSemanticLabel ??
-                          loc.widgets_song_more_semantics(song.title),
-                      onPressed: moreAction,
-                    ),
+                    if (showArtistColumn)
+                      _buildTextColumn(
+                        context,
+                        _kSongRowArtistWidth,
+                        artistText,
+                      ),
+                    if (showAlbumColumn)
+                      _buildTextColumn(context, _kSongRowAlbumWidth, albumText),
+                    if (showDurationColumn)
+                      _buildTextColumn(
+                        context,
+                        _kSongRowDurationWidth,
+                        song.durationString,
+                        center: true,
+                      ),
                   ],
-                ],
-              );
-              return ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: _kSongRowHeight),
-                child: Padding(padding: contentInset, child: rowContent),
-              );
-            },
+                );
+                final main = hasMainAction
+                    ? MusicFlowPressable(
+                        semanticLabel: semanticLabel,
+                        selected: selectionMode
+                            ? selected
+                            : (isCurrent ? true : null),
+                        onPressed: mainAction,
+                        onLongPress: mainLongPress,
+                        // 桌面右键 = 长按菜单（打开歌曲操作面板）。
+                        onSecondaryTap: mainLongPress,
+                        // 整行悬停底色由外层 HoverFloat 统一铺满（含更多按钮），
+                        // 这里关掉只覆盖左侧内容区的 InkWell 强调色叠层，避免行内两截颜色。
+                        hoverOverlayColor: Colors.transparent,
+                        minimumSize: const Size(0, _kSongRowHeight),
+                        borderRadius: _kSongRowBorderRadius,
+                        child: mainContent,
+                      )
+                    : Semantics(
+                        container: true,
+                        selected: selectionMode
+                            ? selected
+                            : (isCurrent ? true : null),
+                        label: semanticLabel,
+                        child: ExcludeSemantics(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: _kSongRowHeight,
+                            ),
+                            child: mainContent,
+                          ),
+                        ),
+                      );
+
+                final rowContent = Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Expanded(child: main),
+                    if (selectionMode && selectionAction != null) ...<Widget>[
+                      SizedBox(width: context.musicFlowSpacing.xs),
+                      MusicFlowIconButton(
+                        icon: selected ? AppIcons.checkCircle : AppIcons.radio,
+                        label: selected
+                            ? loc.widgets_song_deselect(song.title)
+                            : loc.widgets_song_select(song.title),
+                        selected: selected,
+                        onPressed: selectionAction,
+                      ),
+                    ] else if (moreAction != null) ...<Widget>[
+                      SizedBox(width: context.musicFlowSpacing.xs),
+                      _SongRowMoreButton(
+                        label:
+                            moreSemanticLabel ??
+                            loc.widgets_song_more_semantics(song.title),
+                        onPressed: moreAction,
+                      ),
+                    ],
+                  ],
+                );
+                return ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: _kSongRowHeight),
+                  child: Padding(padding: contentInset, child: rowContent),
+                );
+              },
+            ),
           );
         },
       ),
