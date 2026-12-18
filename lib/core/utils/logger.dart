@@ -22,9 +22,19 @@ class Logger {
   /// 是否开启日志抓取。
   static bool get loggingEnabled => _loggingEnabled;
 
+  /// 启动耗时打点 tag（[BootTrace] 使用）：调试构建下不受日志开关限制，
+  /// 直接输出到控制台，便于本地采集 BOOT 时间线。
+  static const String bootTag = 'BOOT';
+
+  /// 日志开关打开后的附加回调（[BootTrace] 借此补发启动期暂存的打点）。
+  static void Function()? onLoggingEnabledChanged;
+
   /// 开启/关闭日志抓取。
   static void setLoggingEnabled(bool value) {
     _loggingEnabled = value;
+    if (value) {
+      onLoggingEnabledChanged?.call();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -114,7 +124,15 @@ class Logger {
     StackTrace? stackTrace,
   }) {
     // 全局开关关闭时，任何级别都不抓取：不进内存缓冲、不打控制台。
-    if (!_loggingEnabled) return;
+    // 例外：调试构建下的 BOOT 启动打点直接输出控制台（不写内存缓冲），
+    // 便于本地采集冷启动时间线；发布构建仍完全受日志开关控制。
+    if (!_loggingEnabled) {
+      if (!kReleaseMode && tag == bootTag) {
+        final now = DateTime.now().toIso8601String();
+        debugPrint('[$now][${level.name.toUpperCase()}][$bootTag] $message');
+      }
+      return;
+    }
 
     // Always buffer (even in release) so that log export captures warn/error.
     final now = DateTime.now().toIso8601String();

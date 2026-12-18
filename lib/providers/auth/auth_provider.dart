@@ -1,4 +1,5 @@
 import 'package:musicflow_client/data/models/music_library.dart';
+import 'package:musicflow_client/core/utils/boot_trace.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/data/repositories/auth_repository.dart';
 import 'package:musicflow_client/data/repositories/library_repository.dart';
@@ -87,7 +88,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         );
         Logger.warnWithTag('AUTH', 'auth state init: no active library');
       }
+      BootTrace.markOnce('auth_ready');
     } catch (e, stackTrace) {
+      BootTrace.markOnce('auth_ready');
       state = state.copyWith(
         isLoading: false,
         isInitializing: false,

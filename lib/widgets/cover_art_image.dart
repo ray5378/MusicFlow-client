@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/network/cover_pressure_observer.dart';
+import 'package:musicflow_client/core/utils/boot_trace.dart';
 import 'package:musicflow_client/core/utils/cover_ref_security.dart';
 import 'package:musicflow_client/data/models/server_address.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
@@ -357,6 +358,7 @@ class _CoverArtImageState extends ConsumerState<CoverArtImage> {
             );
           }
           // 首个完整帧出帧：释放并发槽位，让额度给下一批封面继续加载。
+          BootTrace.markOnce('first_cover');
           _scheduleSlotRelease(markShown: true);
           return Semantics(
             image: true,
@@ -407,6 +409,7 @@ class _CoverArtImageState extends ConsumerState<CoverArtImage> {
               accessibilityLabel: loadedLabel,
             );
           }
+          BootTrace.markOnce('first_cover');
           return Semantics(
             image: true,
             label: loadedLabel,

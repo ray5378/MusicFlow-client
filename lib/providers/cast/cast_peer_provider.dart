@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:musicflow_client/core/network/address_pool.dart';
 import 'package:musicflow_client/core/services/android_platform_info.dart';
+import 'package:musicflow_client/core/utils/boot_trace.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/data/models/peer.dart';
 export 'package:musicflow_client/providers/cast/cast_peer_state.dart';
@@ -348,6 +349,7 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
         final pid = peer['peerId'];
         if (pid is String && pid.isNotEmpty) {
           _localPeerId = pid;
+          BootTrace.markOnce('peer_registered');
           // 唤醒等待注册落地的恢复流程(见 fetchLocalQueueForRestore):
           // 已有等待方在等就 complete;没人等则保持静默,等待方以后到来时
           // 会走「_localPeerId 已就绪」的同步快路径,不会漏掉本次结果。

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
+import 'package:musicflow_client/core/utils/boot_trace.dart';
 import 'package:musicflow_client/data/models/home_section_layout.dart';
 import 'package:musicflow_client/providers/ui/home_section_layout_provider.dart';
 import 'package:musicflow_client/providers/api/music_provider.dart';
@@ -209,6 +210,8 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       }
     }
     if (!mounted) return;
+    // 首屏分区数据就绪（等完视口内分区的 provider 后打点一次）。
+    BootTrace.markOnce('home_ready');
     for (final entry in keys.indexed) {
       final key = entry.$2;
       // 视口内分区已就绪(或正在渲染),只补屏外分区;random-songs /

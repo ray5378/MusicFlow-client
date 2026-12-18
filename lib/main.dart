@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:musicflow_client/core/utils/boot_trace.dart';
 import 'package:musicflow_client/core/utils/network_error_notifier.dart';
 import 'package:musicflow_client/core/services/update_artifacts_cleanup.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
@@ -20,6 +21,8 @@ import 'package:musicflow_client/providers/ui/app_visibility_provider.dart';
 const int kImageCacheMaximumSizeBytes = 128 << 20;
 
 Future<void> main() async {
+  // BOOT trace 起点：纯内存计时，无 IO、无 await（PF-1）。
+  BootTrace.start();
   runZonedGuarded(
     () async {
       await WidgetsFlutterBinding.ensureInitialized();
@@ -45,9 +48,11 @@ Future<void> main() async {
       // 渲染、窗口透明只剩外框（Windows 尤甚，安卓注册路径不同不触发）。改为
       // 异步应用，绝不阻塞首帧。
       unawaited(
-        LocalStorage.getLoggingEnabled().then(
-          (enabled) => Logger.setLoggingEnabled(enabled),
-        ),
+        LocalStorage.getLoggingEnabled().then((enabled) {
+          Logger.setLoggingEnabled(enabled);
+          // 开关晚于启动打点时，把暂存的 BOOT 行补发出去。
+          BootTrace.flushPending();
+        }),
       );
 
       // 开启「连接失败」提示的启动宽限期：打开软件后 10 秒内先待确认，
@@ -95,6 +100,11 @@ Future<void> main() async {
           child: const AppVisibilityScope(child: App()),
         ),
       );
+
+      // 首帧提交后打点（不阻塞、不 await）。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        BootTrace.markOnce('first_frame');
+      });
 
       // 修复损坏的 SharedPreferences(备份 + 重建干净起点):进程被强杀时
       // prefs 文件可能半写损坏,导致所有设置/播放状态读默认值(表现为
