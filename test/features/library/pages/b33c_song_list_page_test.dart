@@ -9,7 +9,7 @@
 //   * `castPeerControllerProvider` / `dlnaCastProvider` → 无投屏桩；
 //   * `searchRepositoryProvider` → null（聚合搜索全网块短路返回空，
 //     只测本地块）。
-// 交互：点行（全量队列起播 / getAllSongs 失败退化单曲）、搜索（EntitySearchBar
+// 交互：点行（已加载窗口队列立即起播，不整库 getAllSongs）、搜索（EntitySearchBar
 // 有 450ms 防抖，用 pump 推时钟）、排序弹窗（sort 参数变化）。
 
 import 'package:dio/dio.dart';
@@ -116,17 +116,11 @@ class StubDlnaCast extends DlnaCastNotifier {
 }
 
 class _PageHarness {
-  _PageHarness({this.repository, List<Song>? songs}) // ignore: unused_element_parameter
-      : player = RecordingPlayer() {
-    if (repository == null) {
-      repo = FakeMusicRepository()..pageSongs = songs ?? kSongs;
-    } else {
-      repo = repository!;
-    }
+  _PageHarness() : player = RecordingPlayer() {
+    repo = FakeMusicRepository();
   }
 
-  FakeMusicRepository? repository;
-  late FakeMusicRepository repo;
+  late final FakeMusicRepository repo;
   final RecordingPlayer player;
 
   ProviderContainer? container;
@@ -141,8 +135,7 @@ class _PageHarness {
             (Ref ref) async => const LibraryCounts(songCount: 3),
           ),
           playerProvider.overrideWith(() => player),
-          castPeerControllerProvider.overrideWith(() => StubCastPeer(),
-          ),
+          castPeerControllerProvider.overrideWith(() => StubCastPeer()),
           dlnaCastProvider.overrideWith(() => StubDlnaCast()),
           searchRepositoryProvider.overrideWith((Ref ref) => null),
         ],
@@ -196,8 +189,11 @@ void main() {
       expect(find.text('曲目一'), findsOneWidget);
       expect(find.text('曲目二'), findsOneWidget);
       expect(find.text('曲目三'), findsOneWidget);
-      expect(find.textContaining('3'), findsWidgets,
-          reason: 'libraryCountsProvider 的 songsLabel 进顶栏副标题');
+      expect(
+        find.textContaining('3'),
+        findsWidgets,
+        reason: 'libraryCountsProvider 的 songsLabel 进顶栏副标题',
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -222,14 +218,16 @@ void main() {
   });
 
   group('song_list_page · 点行起播', () {
-    testWidgets('点第 2 行 → 拉全量构建队列从 index 1 起播', (WidgetTester tester) async {
+    testWidgets('点第 2 行 → 以已加载窗口为队列、从 index 1 立即起播', (
+      WidgetTester tester,
+    ) async {
       final h = _PageHarness();
       await h.pump(tester);
 
       await tester.tap(find.text('曲目二'));
       await h.drain(tester);
 
-      expect(h.repo.getAllSongsCalls, 1, reason: '队列需要完整顺序表');
+      expect(h.repo.getAllSongsCalls, 0, reason: '点行不得整库全量拉取(15 万+ 首会卡死起播)');
       expect(h.player.playQueueCalls, <List<String>>[
         <String>['s1', 's2', 's3'],
       ]);
@@ -237,7 +235,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('getAllSongs 抛错 → 退化为点击单曲起播', (WidgetTester tester) async {
+    testWidgets('仓库 getAllSongs 抛错也不影响起播（点击路径不依赖全量拉取）', (
+      WidgetTester tester,
+    ) async {
       final h = _PageHarness();
       h.repo.allSongsError = StateError('all boom');
       await h.pump(tester);
@@ -245,11 +245,11 @@ void main() {
       await tester.tap(find.text('曲目三'));
       await h.drain(tester);
 
-      expect(h.repo.getAllSongsCalls, 1);
+      expect(h.repo.getAllSongsCalls, 0);
       expect(h.player.playQueueCalls, <List<String>>[
-        <String>['s3'],
+        <String>['s1', 's2', 's3'],
       ]);
-      expect(h.player.startIndices, <int>[0]);
+      expect(h.player.startIndices, <int>[2]);
       expect(tester.takeException(), isNull);
     });
   });
@@ -307,10 +307,12 @@ void main() {
       await h.pump(tester);
       expect(h.repo.lastSort, '', reason: '默认标题升序，sort 为空串');
 
-      await tester.tap(find.byWidgetPredicate(
-        (Widget w) =>
-            w is MusicFlowIconButton && w.label == h.loc!.library_song_sort,
-      ));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (Widget w) =>
+              w is MusicFlowIconButton && w.label == h.loc!.library_song_sort,
+        ),
+      );
       await h.drain(tester);
 
       await tester.tap(find.text(h.loc!.song_sort_recent_added));

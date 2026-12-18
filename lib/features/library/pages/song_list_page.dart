@@ -172,12 +172,12 @@ class _SongListPageState extends ConsumerState<SongListPage> {
               right: context.musicFlowPageHorizontalPadding,
               top: context.musicFlowSpacing.xs,
               bottom:
-                  context.musicFlowSpacing.xxl + context.musicFlowShellBottomObstruction,
+                  context.musicFlowSpacing.xxl +
+                  context.musicFlowShellBottomObstruction,
             ),
             emptyTitle: loc.library_empty_songs,
             emptyDescription: loc.library_empty_songs_desc,
-            itemBuilder: (context, index, item) =>
-                _buildRow(index, item!),
+            itemBuilder: (context, index, item) => _buildRow(index, item!),
           ),
         ),
       ),
@@ -209,24 +209,49 @@ class _SongListPageState extends ConsumerState<SongListPage> {
             await _playFromSearchResults(index, song);
             return;
           }
-          // 播放队列需要完整顺序表:后台一次性拉全量构建队列(仅用户主动播放时),
-          // 渲染层仍保持窗口化,不回退到全量渲染。
-          try {
-            final all =
-                await ref.read(musicRepositoryProvider)!.getAllSongs();
-            if (!mounted) return;
-            await playEffectiveQueue(
-              ref,
-              all,
-              startIndex: index.clamp(0, all.length - 1),
-            );
-          } catch (_) {
-            await playEffectiveQueue(ref, <Song>[song], startIndex: 0);
-          }
+          // 队列直接取被点行所在的「已加载连续窗口」立即起播。
+          // 不可在点击时 getAllSongs() 全量拉库:全部歌曲 15 万+ 首时
+          // pageSize=2000 仍有近 80 次串行分页请求与逐页解析,点击后要等
+          // 几十秒才有反应、重复点击还会叠加请求,表现为「点播放没反应」;
+          // 且整库队列会被播放会话整体序列化落盘,反而拖垮内存与 IO。
+          final window = _loadedWindowQueue(index, song);
+          await playEffectiveQueue(
+            ref,
+            window.songs,
+            startIndex: window.startIndex,
+          );
         },
         onLongPress: () => showSongOptionsSheet(context: context, song: song),
       ),
     );
+  }
+
+  /// 被点行所在「已加载连续窗口」→ 起播队列。
+  ///
+  /// `_list` 按 pageSize=200 分块加载、仅保留视口附近窗口，完整顺序表在
+  /// 15540+ 首曲库上无法点一次就整库拉取。这里沿被点行向左右扩展，取
+  /// 连续已加载段（分页窗口约束，通常数百首）作为队列，并把 startIndex
+  /// 换算成该段内偏移，保证「点哪首播哪首」且零网络等待。
+  /// 被点行不在已加载槽位（异常兜底）时退化为单曲队列。
+  ({List<Song> songs, int startIndex}) _loadedWindowQueue(
+    int index,
+    Song song,
+  ) {
+    final slots = _list.slots;
+    final loaded = index >= 0 && index < slots.length ? slots[index] : null;
+    if (loaded == null) {
+      return (songs: <Song>[song], startIndex: 0);
+    }
+    var start = index;
+    while (start > 0 && slots[start - 1] != null) {
+      start--;
+    }
+    var end = index;
+    while (end + 1 < slots.length && slots[end + 1] != null) {
+      end++;
+    }
+    final songs = <Song>[for (var i = start; i <= end; i++) slots[i] as Song];
+    return (songs: songs, startIndex: index - start);
   }
 
   /// 搜索模式下播放:以本地搜索结果构建队列(与搜索页展示的列表一致),
@@ -238,11 +263,7 @@ class _SongListPageState extends ConsumerState<SongListPage> {
       return;
     }
     try {
-      final result = await repository.getSongsPage(
-        1,
-        12,
-        query: _searchQuery,
-      );
+      final result = await repository.getSongsPage(1, 12, query: _searchQuery);
       if (!mounted) return;
       final searchSongs = result.items;
       if (searchSongs.isEmpty) {
