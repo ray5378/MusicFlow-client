@@ -30,7 +30,13 @@ class DiscoverSongTile extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 64),
       child: MusicFlowSongRow(
         song: song,
+        // 外层区块横向 padding 为 0（对齐区块标题），整行宽度铺给高亮底板；
+        // 内容通过 contentInset 在底板内部左右内缩 16px：封面与行/底板左缘
+        // 留出空白边，悬停/正在播放的底色仍铺满整列，不再紧贴封面。
         contentPadding: EdgeInsets.zero,
+        contentInset: EdgeInsets.symmetric(
+          horizontal: context.musicFlowSpacing.md,
+        ),
         onPressed: onPressed,
         onLongPress: onLongPress ?? onOpenActions,
         onMorePressed: onOpenActions,

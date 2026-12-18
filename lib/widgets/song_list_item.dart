@@ -76,6 +76,7 @@ class MusicFlowSongRow extends StatelessWidget {
       horizontal: 16,
       vertical: 2,
     ),
+    this.contentInset = EdgeInsets.zero,
     this.onPressed,
     this.onLongPress,
     this.onMorePressed,
@@ -100,6 +101,12 @@ class MusicFlowSongRow extends StatelessWidget {
   final int? rank;
   final String? coverArtId;
   final EdgeInsetsGeometry contentPadding;
+
+  /// 悬停底色铺满整行（含 [contentPadding] 区域）时的行内内容缩进：
+  /// 与 [contentPadding] 不同，它放在 [MusicFlowHoverFloat] 内部，因此
+  /// 悬停/正在播放的高亮底板仍横跨整行宽度，封面与文字再相对底板内缩，
+  /// 避免封面紧贴高亮底板左缘（首页随机歌曲等无外层留白的独立歌曲列）。
+  final EdgeInsetsGeometry contentInset;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
   final VoidCallback? onMorePressed;
@@ -282,7 +289,7 @@ class MusicFlowSongRow extends StatelessWidget {
               );
               return ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: _kSongRowHeight),
-                child: rowContent,
+                child: Padding(padding: contentInset, child: rowContent),
               );
             },
           );

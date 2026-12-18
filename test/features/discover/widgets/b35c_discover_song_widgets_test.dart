@@ -18,6 +18,7 @@ import 'package:musicflow_client/core/theme/app_theme.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_song_widgets.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
+import 'package:musicflow_client/widgets/music_flow_artwork.dart';
 import 'package:musicflow_client/widgets/song_list_item.dart';
 
 late AppLocalizations loc;
@@ -172,6 +173,40 @@ void main() {
       );
       expect(row.isCurrent, isTrue);
       expect(row.richMetadata, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('封面与行左缘留 16px 内边距，高亮底板仍铺满整列', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: _host(
+            // Align 提供松约束，否则 SizedBox(320) 会被 Scaffold 的紧约束拉满。
+            Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 320,
+                child: DiscoverSongTile(
+                  song: _song('s6', '随机歌六'),
+                  onPressed: () {},
+                  onOpenActions: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+
+      final tileRect = tester.getRect(find.byType(DiscoverSongTile));
+      final coverLeft = tester.getTopLeft(find.byType(MusicFlowArtwork)).dx;
+      expect(coverLeft - tileRect.left, 16);
+
+      // 高亮底板（悬停/正在播放底色）横跨整列，不随内容内缩；
+      // 封面相对底板左缘内缩 16px，不再紧贴底板左缘。
+      final highlightRect = tester.getRect(find.byType(MusicFlowHoverFloat));
+      expect(highlightRect.left, tileRect.left);
+      expect(highlightRect.width, tileRect.width);
+      expect(coverLeft - highlightRect.left, 16);
       expect(tester.takeException(), isNull);
     });
   });

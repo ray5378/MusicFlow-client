@@ -553,10 +553,12 @@ class _RandomSongTileSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 横向内边距与 DiscoverSongTile 的 contentInset 保持一致,
+    // 加载态骨架与数据态歌曲行左缘对齐,切换时不左右跳动。
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 64),
       child: Padding(
-        padding: EdgeInsets.zero,
+        padding: EdgeInsets.symmetric(horizontal: context.musicFlowSpacing.md),
         child: Row(
           children: <Widget>[
             const MusicFlowSkeleton(width: 44, height: 44),
