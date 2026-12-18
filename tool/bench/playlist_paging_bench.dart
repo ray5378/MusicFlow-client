@@ -22,9 +22,10 @@ const int kPageSize = kPlaylistTracksPageSize;
 
 int _totalSongs = 4000;
 List<String> _pageTexts = const <String>[];
+Duration _mockLatency = kMockLatency;
 
 Future<String> _fetchPageText(int page) async {
-  await Future<void>.delayed(kMockLatency);
+  await Future<void>.delayed(_mockLatency);
   final index = page - 1;
   if (index < 0 || index >= _pageTexts.length) {
     return jsonEncode(<String, dynamic>{
@@ -98,17 +99,29 @@ Future<List<Song>> _run(
   return fetchAllPlaylistTracks<Song>(fetchPage: fetchPage);
 }
 
-Future<int> _medianRunUs(
-  Future<List<Song>> Function() run, {
-  int runs = 3,
+typedef _Variant = ({String name, Future<List<Song>> Function() run});
+
+/// 多轮交替计时取中位数：每轮轮转各变体执行顺序，抵消 230 等低配机器上
+/// 机器负载漂移、GC 与 JIT 顺序带来的偏差。
+Future<Map<String, int>> _measureInterleaved(
+  List<_Variant> variants, {
+  int rounds = 7,
 }) async {
-  final samples = <int>[];
-  for (var i = 0; i < runs; i++) {
-    final sw = Stopwatch()..start();
-    await run();
-    samples.add(sw.elapsedMicroseconds);
+  final samples = <String, List<int>>{
+    for (final v in variants) v.name: <int>[],
+  };
+  for (var round = 0; round < rounds; round++) {
+    for (var i = 0; i < variants.length; i++) {
+      final v = variants[(i + round) % variants.length];
+      final sw = Stopwatch()..start();
+      await v.run();
+      samples[v.name]!.add(sw.elapsedMicroseconds);
+    }
   }
-  return medianMicroseconds(samples);
+  return <String, int>{
+    for (final entry in samples.entries)
+      entry.key: medianMicroseconds(entry.value),
+  };
 }
 
 Future<void> main(List<String> args) async {
@@ -125,6 +138,12 @@ Future<void> main(List<String> args) async {
       }),
   ];
   final pages = _pageTexts.length;
+
+  final variants = <_Variant>[
+    (name: 'legacy', run: () => _run(_fetchLegacy)),
+    (name: 'pf4', run: () => _run(_fetchPf4)),
+    (name: 'pf6', run: () => _run(_fetchPf6)),
+  ];
 
   // 预热 JIT 与 isolate 启动路径。
   final warmLegacy = await _run(_fetchLegacy);
@@ -150,15 +169,20 @@ Future<void> main(List<String> args) async {
     'pf6Checksum=$pf6Checksum match=$match',
   );
 
-  final legacyUs = await _medianRunUs(() => _run(_fetchLegacy));
-  final pf4Us = await _medianRunUs(() => _run(_fetchPf4));
-  final pf6Us = await _medianRunUs(() => _run(_fetchPf6));
+  // 含 10ms 模拟网络延迟的整链路耗时。
+  final latencyStats = await _measureInterleaved(variants, rounds: 7);
+  // 零延迟只测解码+解析+跨 isolate 拷贝成本，把解析收益与网络延迟分离。
+  _mockLatency = Duration.zero;
+  final parseStats = await _measureInterleaved(variants, rounds: 5);
   logTiming(
     'timing playlist_paging songs=$_totalSongs pages=$pages '
     'latencyMs=${kMockLatency.inMilliseconds} '
-    'legacyMedian=${msText(legacyUs)} '
-    'pf4Median=${msText(pf4Us)} '
-    'pf6Median=${msText(pf6Us)}',
+    'legacyMedian=${msText(latencyStats['legacy']!)} '
+    'pf4Median=${msText(latencyStats['pf4']!)} '
+    'pf6Median=${msText(latencyStats['pf6']!)} '
+    'parseOnlyLegacy=${msText(parseStats['legacy']!)} '
+    'parseOnlyPf4=${msText(parseStats['pf4']!)} '
+    'parseOnlyPf6=${msText(parseStats['pf6']!)}',
   );
   // 防止 warm 结果被 tree-shaken 掉的隐式校验。
   if (warmLegacy.length != _totalSongs ||
