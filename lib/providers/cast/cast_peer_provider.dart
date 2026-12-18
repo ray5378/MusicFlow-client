@@ -20,6 +20,7 @@ import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/data/sources/local_storage.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/api/connection_gate.dart';
+import 'package:musicflow_client/providers/ui/app_visibility_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
 import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
 
@@ -115,8 +116,7 @@ const Duration kPeerOfflinePollInterval = Duration(seconds: 3);
 ///
 /// 公式与 [queueTransferBudget] 同源（10s 基线 + 30ms/首，封顶 180s），保证
 /// 两条通道对「同一规模」的耐心一致，不会出现主通道先放弃、回落通道还在等的错位。
-Duration contentPlayBudget(int itemCount) =>
-    queueTransferBudget(itemCount);
+Duration contentPlayBudget(int itemCount) => queueTransferBudget(itemCount);
 
 /// 控制器基类：持**全部共享字段**、`build()` 与 `ref.onDispose` 清理，
 /// 以及门禁/守卫锚定必须留在本文件的实现（`_registerSelf` / `_waitForLocalPeerId` /
@@ -162,6 +162,7 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     int? startIndex,
     List<Map<String, dynamic>>? localItems,
     int? localStartIndex,
+
     /// 流转场景:目标端应落的**起始位置**(秒)。服务端起播后自行 seek,回执里
     /// 用 `position` 回报实际落点。0 / null = 从头播(既有行为)。
     double? positionSeconds,
@@ -170,6 +171,7 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     String peerId,
     List<Map<String, dynamic>> items,
     int startIndex, {
+
     /// 流转场景:目标端应落的起始位置(秒)。cast 目标由服务端起播后 seek;
     /// local 目标由服务端把起点塞进当次队列快照(startPosition),客户端自行落位。
     double? positionSeconds,
@@ -210,6 +212,9 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
   Timer? _heartbeatTimer;
 
   Timer? _peersTimer;
+
+  /// peers 周期刷新的可见性监听是否已挂（一次即可，随 notifier 生命周期销毁）。
+  bool _peersVisibilityListenerAttached = false;
 
   /// 启动自动选中(#5)只评估一次:首次拉到非空播放端列表后置位,
   /// 避免会话中途擅自改控制目标。
@@ -344,7 +349,8 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
           ...deviceCard,
         },
       );
-      if (resp is Map<String, dynamic> && resp['peer'] is Map<String, dynamic>) {
+      if (resp is Map<String, dynamic> &&
+          resp['peer'] is Map<String, dynamic>) {
         final peer = resp['peer'] as Map<String, dynamic>;
         final pid = peer['peerId'];
         if (pid is String && pid.isNotEmpty) {
@@ -421,8 +427,8 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     Logger.warnWithTag(
       'CAST-PEER',
       'peer register unauthorized(401): token expired or server secret '
-      'rotated;pausing register/heartbeat for '
-      '${kAuthRejectedCooldown.inMinutes}min, recovers after re-login',
+          'rotated;pausing register/heartbeat for '
+          '${kAuthRejectedCooldown.inMinutes}min, recovers after re-login',
     );
   }
 
@@ -443,14 +449,14 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
       final platform = Platform.isWindows
           ? 'windows'
           : Platform.isAndroid
-              ? 'android'
-              : Platform.isIOS
-                  ? 'ios'
-                  : Platform.isMacOS
-                      ? 'macos'
-                      : Platform.isLinux
-                          ? 'linux'
-                          : '';
+          ? 'android'
+          : Platform.isIOS
+          ? 'ios'
+          : Platform.isMacOS
+          ? 'macos'
+          : Platform.isLinux
+          ? 'linux'
+          : '';
       final isMobile = Platform.isAndroid || Platform.isIOS;
       final host = isMobile ? '' : Platform.localHostname;
       return <String, String>{
@@ -592,12 +598,14 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     const budget = Duration(seconds: 5);
     try {
       final client = ref.read(subsonicApiClientProvider);
-      final data = await client
-          .getRaw(
-            '/rest/api/v1/peers/${Uri.encodeComponent(pid)}/queue',
-            receiveTimeout: budget,
-          )
-          .timeout(budget) as Map<String, dynamic>;
+      final data =
+          await client
+                  .getRaw(
+                    '/rest/api/v1/peers/${Uri.encodeComponent(pid)}/queue',
+                    receiveTimeout: budget,
+                  )
+                  .timeout(budget)
+              as Map<String, dynamic>;
       final items = data['items'];
       if (items is! List || items.isEmpty) return null;
       return data;
@@ -617,9 +625,9 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     final pid = _localPeerId;
     if (pid != null && pid.isNotEmpty) return pid;
     try {
-      final ready = await _ensurePeerIdReady()
-          .future
-          .timeout(CastPeerController.kPeerIdWaitBudget);
+      final ready = await _ensurePeerIdReady().future.timeout(
+        CastPeerController.kPeerIdWaitBudget,
+      );
       if (ready.isNotEmpty) return ready;
     } on TimeoutException {
       // 预算内注册未落地:恢复流程不等了,回退本地会话。
@@ -707,9 +715,7 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     final client = ref.read(subsonicApiClientProvider);
     try {
       await client
-          .deleteRaw(
-            '/rest/api/v1/peers/${Uri.encodeComponent(peerId)}/queue',
-          )
+          .deleteRaw('/rest/api/v1/peers/${Uri.encodeComponent(peerId)}/queue')
           .timeout(const Duration(seconds: 8));
     } catch (e) {
       Logger.debugWithTag('CAST-PEER', 'clearSourceQueue($peerId) failed: $e');
@@ -786,7 +792,9 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     final origin = ref.read(queueOriginProvider);
     final contentType = origin?.serverContentType;
     final contentId = origin?.id;
-    final startSongId = start < items.length ? items[start]['songId'] as String? : null;
+    final startSongId = start < items.length
+        ? items[start]['songId'] as String?
+        : null;
     if (state.activePeer?.peerId != peer.peerId) {
       final switched = await switchTo(peer);
       if (!switched) return false;
@@ -810,7 +818,7 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
       Logger.debugWithTag(
         'CAST-PEER',
         'pushLocalToPeer: main channel failed for '
-        '${origin?.kind.name}:$contentId, fallback to full-queue push',
+            '${origin?.kind.name}:$contentId, fallback to full-queue push',
       );
     }
     // 兜底：整队推送（来源服务端无从解析时必须走这条）。
@@ -865,11 +873,10 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
   ///
   /// 边界:**只有客户端实例的 status 带 reportedAt** —— DLNA / AirPlay / Sendspin /
   /// 群组的 status 走各自实时查询,没有该字段 → 原样返回,设备型链路行为完全不变。
-  double _projectPolledPosition(PeerStatus s) =>
-      projectPolledPosition(
-        status: s,
-        nowMs: DateTime.now().millisecondsSinceEpoch,
-      );
+  double _projectPolledPosition(PeerStatus s) => projectPolledPosition(
+    status: s,
+    nowMs: DateTime.now().millisecondsSinceEpoch,
+  );
 
   /// 把「本端刚下发的**音量类**命令」叠加到滞后上报上。
   ///
@@ -885,10 +892,10 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
   /// 判据:采样时刻(`reportedAt`)早于命令下发时刻,且仍在保护窗口内。
   /// 无 `reportedAt`(设备型 peer 走实时查询)→ 恒 false,设备链路不受影响。
   bool _isStaleSample(PeerStatus s, int commandAtMs) => isStaleSample(
-        status: s,
-        commandAtMs: commandAtMs,
-        nowMs: DateTime.now().millisecondsSinceEpoch,
-      );
+    status: s,
+    commandAtMs: commandAtMs,
+    nowMs: DateTime.now().millisecondsSinceEpoch,
+  );
 
   PeerStatus _applyVolumeShadow(PeerStatus s) {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -915,11 +922,11 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
   /// 把 PAUSED **强制改回 PLAYING**,表现为「点了暂停没反应 / 自己又播起来」。
   /// 故在窗口内:沿用在地状态,并停用 advancing 自愈(见 `_tick`)。
   PeerStatus _applyTransportShadow(PeerStatus s) => applyTransportShadow(
-        incoming: s,
-        current: state.status,
-        commandAtMs: _transportCommandAtMs,
-        nowMs: DateTime.now().millisecondsSinceEpoch,
-      );
+    incoming: s,
+    current: state.status,
+    commandAtMs: _transportCommandAtMs,
+    nowMs: DateTime.now().millisecondsSinceEpoch,
+  );
 
   Future<void> _tick(String peerId, {bool fullQueue = false}) async {
     final client = ref.read(subsonicApiClientProvider);
@@ -932,7 +939,9 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     final base = '/rest/api/v1/peers/${Uri.encodeComponent(peerId)}';
     try {
       _pollStartedAtMs = DateTime.now().millisecondsSinceEpoch; // 因果判定基准(对齐卡片)
-      final st = await client.getRaw('$base/status').timeout(const Duration(seconds: 6));
+      final st = await client
+          .getRaw('$base/status')
+          .timeout(const Duration(seconds: 6));
       final next = PeerStatus.fromJson((st as Map).cast<String, dynamic>());
       // R1+R2 双保险:await 期间已有更新一轮 tick 启动(乱序),或用户已切换
       // peer/回本机 → 本轮响应作废,不回写(对齐卡片 await 后的丢弃判定)。
@@ -948,7 +957,8 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
       // 「position 前进 → 判在播」自愈,会把刚点的**暂停**改回 PLAYING
       // (表现为「点了暂停没反应,自己又播起来」)→ 窗口内先停用该自愈。
       final transportStale = _isStaleSample(next, _transportCommandAtMs);
-      final advancing = !transportStale &&
+      final advancing =
+          !transportStale &&
           next.durationSeconds > 0 &&
           next.positionSeconds > _lastPollPosition &&
           next.positionSeconds < next.durationSeconds;
@@ -1087,10 +1097,16 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
       if (snap != null) {
         final serverEnded = snap['ended'] == true;
         final serverActive = snap['isActive'] == true;
-        if (serverEnded && !serverActive && _wasActivePlaying && !_userCommandSincePlaying) {
+        if (serverEnded &&
+            !serverActive &&
+            _wasActivePlaying &&
+            !_userCommandSincePlaying) {
           final endedCount = state.endOfQueueCount + 1;
           state = state.copyWith(endOfQueueCount: endedCount);
-          Logger.infoWithTag('CAST', 'queue naturally ended (server ended), count=$endedCount');
+          Logger.infoWithTag(
+            'CAST',
+            'queue naturally ended (server ended), count=$endedCount',
+          );
           // 一次整轮只计一次;重新起播后由 serverActive 分支重新武装。
           _wasActivePlaying = false;
         } else if (serverActive) {
@@ -1119,12 +1135,17 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
       //   seek → 丢弃。设备型 peer(无 reportedAt)只靠这一条:精确、无窗口。
       // ②采样:带 reportedAt 的客户端实例,采样时刻早于 seek 下发 → 未含 seek 结果;
       //   时钟 sanity:reportedAt 与本机偏差 >120s 视为不可信,只按 ① 判定。
-      final fetchStale = _seekAckAtMs > 0 &&
+      final fetchStale =
+          _seekAckAtMs > 0 &&
           _pollStartedAtMs > 0 &&
           _pollStartedAtMs < _seekAckAtMs;
-      final sampleStale = _seekIssuedAtMs > 0 &&
+      final sampleStale =
+          _seekIssuedAtMs > 0 &&
           effectiveStatus.reportedAtMs != null &&
-          (DateTime.now().millisecondsSinceEpoch - effectiveStatus.reportedAtMs!).abs() < 120000 &&
+          (DateTime.now().millisecondsSinceEpoch -
+                      effectiveStatus.reportedAtMs!)
+                  .abs() <
+              120000 &&
           effectiveStatus.reportedAtMs! < _seekIssuedAtMs;
       final staleAfterSeek = fetchStale || sampleStale;
       // 重投间隙 TRANSITIONING-0 屏蔽:ack 之后、设备真正起播之前,读数是"还没开始"
@@ -1248,11 +1269,7 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
         : Duration(seconds: (_pollInterval.inSeconds * 2).clamp(2, 8));
   }
 
-  Future<dynamic> _post(
-    String action, {
-    Object? data,
-    Duration? budget,
-  }) async {
+  Future<dynamic> _post(String action, {Object? data, Duration? budget}) async {
     final peerId = state.activePeer?.peerId;
     final client = ref.read(subsonicApiClientProvider);
     if (peerId == null) return null;
@@ -1322,13 +1339,13 @@ final isCastingProvider = Provider<bool>((ref) {
 /// 直接 watch 即得实时数据,无需各处另起定时器。
 final peerNowPlayingProvider = StreamProvider.autoDispose
     .family<PeerNowPlaying?, String>((ref, peerId) async* {
-  final controller = ref.read(castPeerControllerProvider.notifier);
-  PeerNowPlaying? last;
-  while (true) {
-    final now = await controller.fetchPeerNowPlaying(peerId);
-    // 拉取失败(设备离线/网络抖动)保留上一次结果,不让界面闪「状态未知」。
-    if (now != null) last = now;
-    yield now ?? last;
-    await Future<void>.delayed(const Duration(seconds: 5));
-  }
-});
+      final controller = ref.read(castPeerControllerProvider.notifier);
+      PeerNowPlaying? last;
+      while (true) {
+        final now = await controller.fetchPeerNowPlaying(peerId);
+        // 拉取失败(设备离线/网络抖动)保留上一次结果,不让界面闪「状态未知」。
+        if (now != null) last = now;
+        yield now ?? last;
+        await Future<void>.delayed(const Duration(seconds: 5));
+      }
+    });

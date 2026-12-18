@@ -11,6 +11,8 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:musicflow_client/providers/cast/cast_peer_provider.dart';
+import 'package:musicflow_client/providers/ui/app_visibility_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:musicflow_client/data/models/peer.dart';
@@ -79,7 +81,8 @@ void main() {
     String path,
     Map<String, dynamic>? data,
     Map<String, dynamic>? query,
-  )? onCall;
+  )?
+  onCall;
 
   const dlnaPeer = PeerInfo(
     peerId: 'dlna-1',
@@ -103,7 +106,9 @@ void main() {
     Map<String, dynamic>? query,
   ) {
     if (path.endsWith('/register')) {
-      return <String, dynamic>{'peer': <String, dynamic>{'peerId': 'local-7'}};
+      return <String, dynamic>{
+        'peer': <String, dynamic>{'peerId': 'local-7'},
+      };
     }
     if (path.endsWith('/heartbeat')) return <String, dynamic>{};
     if (path.endsWith('/local-status')) return <String, dynamic>{};
@@ -122,7 +127,8 @@ void main() {
         ],
       };
     }
-    if (path.endsWith('/sleep-timer')) return <String, dynamic>{'active': false};
+    if (path.endsWith('/sleep-timer'))
+      return <String, dynamic>{'active': false};
     if (path.endsWith('/queue/play')) return <String, dynamic>{'success': true};
     if (path.endsWith('/play')) return <String, dynamic>{'success': true};
     if (path.endsWith('/queue')) return <String, dynamic>{'items': []};
@@ -157,30 +163,46 @@ void main() {
     ctrl = container.read(castPeerControllerProvider.notifier);
 
     when(() => client.postRaw(any())).thenAnswer((inv) async {
-      return route('post', inv.positionalArguments[0] as String,
-          inv.namedArguments[#data] as Map<String, dynamic>?, null)
+      return route(
+            'post',
+            inv.positionalArguments[0] as String,
+            inv.namedArguments[#data] as Map<String, dynamic>?,
+            null,
+          )
           as Map<String, dynamic>;
     });
-    when(() => client.postRaw(
-          any(),
-          data: any(named: 'data'),
-          receiveTimeout: any(named: 'receiveTimeout'),
-        )).thenAnswer((inv) async {
-      return route('post', inv.positionalArguments[0] as String,
-          inv.namedArguments[#data] as Map<String, dynamic>?, null)
+    when(
+      () => client.postRaw(
+        any(),
+        data: any(named: 'data'),
+        receiveTimeout: any(named: 'receiveTimeout'),
+      ),
+    ).thenAnswer((inv) async {
+      return route(
+            'post',
+            inv.positionalArguments[0] as String,
+            inv.namedArguments[#data] as Map<String, dynamic>?,
+            null,
+          )
           as Map<String, dynamic>;
     });
     when(() => client.getRaw(any())).thenAnswer((inv) async {
       return route('get', inv.positionalArguments[0] as String, null, null)
           as Map<String, dynamic>;
     });
-    when(() => client.getRaw(
-          any(),
-          queryParameters: any(named: 'queryParameters'),
-          receiveTimeout: any(named: 'receiveTimeout'),
-        )).thenAnswer((inv) async {
-      return route('get', inv.positionalArguments[0] as String, null,
-          inv.namedArguments[#queryParameters] as Map<String, dynamic>?)
+    when(
+      () => client.getRaw(
+        any(),
+        queryParameters: any(named: 'queryParameters'),
+        receiveTimeout: any(named: 'receiveTimeout'),
+      ),
+    ).thenAnswer((inv) async {
+      return route(
+            'get',
+            inv.positionalArguments[0] as String,
+            null,
+            inv.namedArguments[#queryParameters] as Map<String, dynamic>?,
+          )
           as Map<String, dynamic>;
     });
     when(() => client.deleteRaw(any())).thenAnswer((inv) async {
@@ -198,9 +220,8 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 10));
   });
 
-  List<_Req> callsMatching(String tail) => reqs
-      .where((r) => r.path.endsWith(tail))
-      .toList(growable: false);
+  List<_Req> callsMatching(String tail) =>
+      reqs.where((r) => r.path.endsWith(tail)).toList(growable: false);
 
   // ==================== 一、注册重试与 peerId 等待 ====================
 
@@ -225,8 +246,10 @@ void main() {
 
   test('waitForLocalPeerId: 未注册挂信号,注册落地即刻唤醒', () async {
     final f = ctrl.waitForLocalPeerIdForTest();
-    final pending = f.timeout(const Duration(milliseconds: 50),
-        onTimeout: () => '__pending__');
+    final pending = f.timeout(
+      const Duration(milliseconds: 50),
+      onTimeout: () => '__pending__',
+    );
     expect(await pending, '__pending__');
     await ctrl.registerAndHeartbeat();
     expect(await f, 'local-7');
@@ -250,6 +273,22 @@ void main() {
       async.elapse(const Duration(milliseconds: 50));
       async.elapse(const Duration(seconds: 21));
       expect(ctrl.state.peersRev, greaterThanOrEqualTo(rev0 + 2));
+    });
+  });
+
+  test('窗口不可见 → 周期 tick 跳过 peersRev 递增；恢复可见立即补一次（PF-12）', () {
+    fakeAsync((async) {
+      // 不可见：tick 到点不再递增，省掉一次 peers 列表请求。
+      container.read(appVisibilityProvider.notifier).state = false;
+      final rev0 = ctrl.state.peersRev;
+      unawaited(ctrl.loadPeers());
+      async.elapse(const Duration(milliseconds: 50));
+      async.elapse(const Duration(seconds: 21));
+      expect(ctrl.state.peersRev, rev0);
+
+      // 恢复可见：可见性监听立即补一次刷新。
+      container.read(appVisibilityProvider.notifier).state = true;
+      expect(ctrl.state.peersRev, rev0 + 1);
     });
   });
 
@@ -295,8 +334,7 @@ void main() {
     await ctrl.loadPeers();
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(ctrl.state.activePeer?.peerId, 'dlna-9');
-    expect(callsMatching('/status'), isNotEmpty,
-        reason: '实时在播探测应发生');
+    expect(callsMatching('/status'), isNotEmpty, reason: '实时在播探测应发生');
   });
 
   test('候选端都只有暂停队列 → 保持本机不切', () async {
@@ -346,8 +384,7 @@ void main() {
     };
     await ctrl.loadPeers();
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(callsMatching('/status'), isEmpty,
-        reason: '本机在播即最高优先,不应探测远端');
+    expect(callsMatching('/status'), isEmpty, reason: '本机在播即最高优先,不应探测远端');
     expect(ctrl.state.activePeer, isNull);
   });
 
@@ -412,11 +449,7 @@ void main() {
   // ==================== 四、pushLocalToPeer / reset 降级 ====================
 
   test('pushLocalToPeer 无来源上下文 → 走整队兜底推送并抛弃本机会话', () async {
-    player.emit(PlayerState(
-      queue: [song],
-      currentIndex: 0,
-      currentSong: song,
-    ));
+    player.emit(PlayerState(queue: [song], currentIndex: 0, currentSong: song));
     final ok = await ctrl.pushLocalToPeer(dlnaPeer);
     expect(ok, isTrue);
     expect(callsMatching('/queue/play'), isNotEmpty);

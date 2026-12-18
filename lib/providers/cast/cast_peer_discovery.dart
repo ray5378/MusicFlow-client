@@ -12,7 +12,8 @@ mixin CastPeerDiscovery on CastPeerControllerBase {
     final client = ref.read(subsonicApiClientProvider);
     state = state.copyWith(loadingPeers: true);
     try {
-      final data = await client.getRaw('/rest/api/v1/peers') as Map<String, dynamic>;
+      final data =
+          await client.getRaw('/rest/api/v1/peers') as Map<String, dynamic>;
       final list = (data['peers'] as List? ?? [])
           .whereType<Map<String, dynamic>>()
           .map(PeerInfo.fromJson)
@@ -33,11 +34,24 @@ mixin CastPeerDiscovery on CastPeerControllerBase {
   /// (一次性 Future),播放端上线/下线不会自动反映。这里每 10s 只递增
   /// peersRev,让该 provider rebuild 重新 loadPeers。Timer 生命周期归控制器,
   /// 仅在 dispose 取消(不进 _stopTimers —— 那是轮询周期的重置路径)。
+  ///
+  /// PF-12:窗口不可见时数据驱动 UI 已冻结(appVisibilityProvider),递增
+  /// peersRev 只会白发起一次 peers 列表请求 —— 跳过本次 tick;恢复可见由
+  /// 下方可见性监听立即补一次刷新,上线/下线感知时效不受损。
   void _ensurePeersTimer() {
     _peersTimer ??= Timer.periodic(const Duration(seconds: 10), (_) {
       if (!_mounted) return;
+      if (!ref.read(appVisibilityProvider)) return;
       state = state.copyWith(peersRev: state.peersRev + 1);
     });
+    if (!_peersVisibilityListenerAttached) {
+      _peersVisibilityListenerAttached = true;
+      ref.listen<bool>(appVisibilityProvider, (prev, next) {
+        if (next && _mounted) {
+          state = state.copyWith(peersRev: state.peersRev + 1);
+        }
+      });
+    }
   }
 
   /// 启动自动选中(#5):首次成功拉到播放端列表时,若有「正在播放中」的目标,
@@ -247,8 +261,12 @@ mixin CastPeerDiscovery on CastPeerControllerBase {
   }) async {
     final client = ref.read(subsonicApiClientProvider);
     final body = join
-        ? <String, dynamic>{'add': <String>[memberKey]}
-        : <String, dynamic>{'remove': <String>[memberKey]};
+        ? <String, dynamic>{
+            'add': <String>[memberKey],
+          }
+        : <String, dynamic>{
+            'remove': <String>[memberKey],
+          };
     try {
       final res = await client.postRaw(
         '/rest/api/v1/groups/${Uri.encodeComponent(groupId)}/members',
