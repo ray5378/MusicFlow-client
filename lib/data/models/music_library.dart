@@ -11,12 +11,11 @@ sealed class MusicLibrary with _$MusicLibrary {
     required String name,
     @Default(MusicLibraryAuthType.token) MusicLibraryAuthType authType,
     String? username,
-    // 凭据来源约定：这两个字段**运行时由 CredentialsStore（系统钥匙串）回填**
+    // 凭据来源约定：password 字段**运行时由 CredentialsStore（系统钥匙串）回填**
     // （见 LibraryRepository._mapLibrary）；写入时经 writeAll 进钥匙串，
-    // drift 的 password/apiKey 列不入明文（ADR-3，历史明文由
+    // drift 的 password 列不入明文（ADR-3，历史明文由
     // LibraryRepository.migrateLegacyCredentials 一次性迁移）。
     String? password,
-    String? apiKey,
     String? serverType,
     String? serverVersion,
     @Default(false) bool isOpenSubsonic,
@@ -31,4 +30,4 @@ sealed class MusicLibrary with _$MusicLibrary {
       _$MusicLibraryFromJson(json);
 }
 
-enum MusicLibraryAuthType { token, apiKey }
+enum MusicLibraryAuthType { token }

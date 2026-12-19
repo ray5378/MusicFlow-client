@@ -1540,8 +1540,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get library_edit_auth_info => '认证信息';
 
   @override
-  String get library_edit_auth_info_desc =>
-      '修改连接该音乐库的账号、密码或 API Key。填写 API Key 后将优先使用 API Key 认证。';
+  String get library_edit_auth_info_desc => '修改连接该音乐库的账号和密码。';
 
   @override
   String get library_edit_danger_zone => '危险操作';
@@ -2876,7 +2875,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get login_http_insecure_body =>
-      'HTTP 不会加密传输。密码、API Key、令牌以及媒体请求都可能被同一网络中的其他人窃听或篡改。仅当你信任当前网络和该服务器时才继续。';
+      'HTTP 不会加密传输。密码、令牌以及媒体请求都可能被同一网络中的其他人窃听或篡改。仅当你信任当前网络和该服务器时才继续。';
 
   @override
   String get login_continue_anyway => '仍然继续';
@@ -2928,15 +2927,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get login_username_required => '请输入用户名';
-
-  @override
-  String get login_api_key_label => 'API Key（推荐）';
-
-  @override
-  String get login_api_key_helper => '填写 API Key 后将优先使用 API Key 认证。';
-
-  @override
-  String get login_or_password => '或使用密码';
 
   @override
   String get login_password_required => '请输入密码';

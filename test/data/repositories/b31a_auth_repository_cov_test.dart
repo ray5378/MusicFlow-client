@@ -505,7 +505,6 @@ MusicLibrary _lib({
   MusicLibraryAuthType authType = MusicLibraryAuthType.token,
   String? username,
   String? password,
-  String? apiKey,
   List<ServerAddress>? addresses,
   Map<String, dynamic>? extensions,
 }) {
@@ -515,7 +514,6 @@ MusicLibrary _lib({
     authType: authType,
     username: username,
     password: password,
-    apiKey: apiKey,
     createdAt: DateTime(2024),
     updatedAt: DateTime(2024),
     addresses: addresses ?? const [],
@@ -550,7 +548,6 @@ void main() {
     expect(caps.isOpenSubsonic, isTrue);
     expect(caps.serverType, 'Navidrome');
     expect(caps.serverVersion, '0.50.0');
-    expect(caps.supportsApiKey, isTrue);
   });
 
   test('detectServerCapabilities: openSubsonic=false', () async {
@@ -562,7 +559,6 @@ void main() {
     );
     final caps = await repo.detectServerCapabilities('http://host:4040');
     expect(caps.isOpenSubsonic, isFalse);
-    expect(caps.supportsApiKey, isFalse);
   });
 
   test('loginWithPassword: 成功构建库', () async {
@@ -583,18 +579,6 @@ void main() {
     expect(lib.addresses.first.label, 'Home');
     expect(lib.extensions['serverFingerprint'], isNotNull);
     expect(lib.extensions['supported'], isA<List>());
-  });
-
-  test('loginWithApiKey: 成功构建库', () async {
-    _setResponder();
-    final res = await repo.loginWithApiKey(
-      serverUrl: 'http://host:4040',
-      username: 'u',
-      apiKey: 'key',
-    );
-    expect(res.success, isTrue);
-    expect(res.library, isNotNull);
-    expect(res.library!.addresses.length, 1);
   });
 
   test('loginWithPassword: ping 失败 -> success=false', () async {

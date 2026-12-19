@@ -22,7 +22,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(openConnection());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -44,6 +44,26 @@ class AppDatabase extends _$AppDatabase {
         // v6：新增推荐类首页数据缓存表（home cards / recommend /
         // local-recommend 的 KV-JSON 缓存）。
         await m.createTable(recommendCaches);
+      }
+      if (from < 7) {
+        // v7：彻底移除 API Key 认证。
+        // 1) 旧库 auth_type='apiKey'（或历史小写 'apikey'）归一为 'token'，
+        //    避免 MusicLibraryAuthType.values.byName 抛错；此类库仅剩密码为空，
+        //    用户需在编辑页重填密码后重新连接。
+        // 2) 重建 music_libraries 表以移除 api_key 列（凭据早前已迁至系统钥匙串，
+        //    该列写入路径恒为 NULL）。
+        // 兼容极老的裸库(仅 user_version、表尚未建立)：表不存在时跳过数据归一化，
+        // 后续迁移步骤仍会建表；此时无历史 apiKey 数据需要清理。
+        final hasLibrariesTable = await customSelect(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='music_libraries' LIMIT 1",
+        ).get();
+        if (hasLibrariesTable.isNotEmpty) {
+          await customStatement(
+            "UPDATE music_libraries SET auth_type = 'token' "
+            "WHERE lower(auth_type) = 'apikey'",
+          );
+          await m.alterTable(TableMigration(musicLibraries));
+        }
       }
     },
   );

@@ -53,13 +53,13 @@ class _WsServer {
   Future<void> dispose() => server.close(force: true);
 }
 
-MusicLibrary _lib({String apiKey = 'tk-1'}) => MusicLibrary(
+MusicLibrary _lib({String username = 'alice'}) => MusicLibrary(
       id: 'lib-1',
       name: 'Test',
       createdAt: DateTime(2024),
       updatedAt: DateTime(2024),
-      authType: MusicLibraryAuthType.apiKey,
-      apiKey: apiKey,
+      username: username,
+      password: 'secret',
     );
 
 MusicLibrary _passwordLib() => MusicLibrary(
@@ -176,7 +176,7 @@ void main() {
           .overrideWith((ref) => ref.watch(libStateProvider)),
       if (library != null || noLibrary)
         libStateProvider.overrideWith((ref) => library),
-      if (dio != null) dioProvider.overrideWithValue(dio),
+      dioProvider.overrideWithValue(dio ?? stubLoginDio().dio),
       subsonicApiClientProvider.overrideWithValue(api),
       playerProvider.overrideWith(() => player),
       peerRemoteControlProvider.overrideWith(() {
@@ -235,7 +235,7 @@ void main() {
     container!.read(randomSongsPushProvider);
 
     await waitUntil(() => server.upgrades.isNotEmpty);
-    expect(server.upgrades.first.uri.queryParameters['token'], 'tk-1');
+    expect(server.upgrades.first.uri.queryParameters['token'], 'jwt-1');
     expect(server.upgrades.first.uri.queryParameters.containsKey('clientId'),
         isFalse);
   });
@@ -279,7 +279,7 @@ void main() {
     await server.closeSocket(); // onDone → 2s 退避排程
     await Future<void>.delayed(const Duration(milliseconds: 300));
     // 改库 → _reconnect 取消退避立即重连。
-    container!.read(libStateProvider.notifier).state = _lib(apiKey: 'tk-2');
+    container!.read(libStateProvider.notifier).state = _lib(username: 'bob');
 
     final sw = Stopwatch()..start();
     await waitUntil(() => server.upgrades.length >= 2,
@@ -287,8 +287,8 @@ void main() {
         reason: 'library change should trigger immediate reconnect');
     expect(sw.elapsedMilliseconds, lessThan(4000),
         reason: 'reconnect should not wait the full 2s backoff window');
-    // 新握手应带新库的 apiKey。
-    expect(server.upgrades.last.uri.queryParameters['token'], 'tk-2');
+    // 新握手应带新登录换取的 token。
+    expect(server.upgrades.last.uri.queryParameters['token'], 'jwt-1');
   });
 
   test('https 地址: 构建 wss 且连接失败后容错重试,不崩溃', () async {

@@ -23,7 +23,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _addressLabelController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _apiKeyController = TextEditingController();
 
   int _currentStep = 0;
   ServerCapabilities? _serverCapabilities;
@@ -42,7 +41,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     _addressLabelController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
-    _apiKeyController.dispose();
     super.dispose();
   }
 
@@ -80,23 +78,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final libraryName = _libraryNameController.text.trim();
     final addressLabel = _addressLabelController.text.trim();
 
-    final success =
-        _serverCapabilities?.supportsApiKey == true &&
-            _apiKeyController.text.isNotEmpty
-        ? await authNotifier.loginWithApiKey(
-            serverUrl: serverUrl,
-            username: username,
-            apiKey: _apiKeyController.text.trim(),
-            libraryName: libraryName,
-            addressLabel: addressLabel,
-          )
-        : await authNotifier.loginWithPassword(
-            serverUrl: serverUrl,
-            username: username,
-            password: _passwordController.text,
-            libraryName: libraryName,
-            addressLabel: addressLabel,
-          );
+    final success = await authNotifier.loginWithPassword(
+      serverUrl: serverUrl,
+      username: username,
+      password: _passwordController.text,
+      libraryName: libraryName,
+      addressLabel: addressLabel,
+    );
 
     if (success && mounted) context.go('/home');
   }
@@ -300,7 +288,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget _buildAuthenticationStep() {
     final loc = AppLocalizations.of(context);
     final capabilities = _serverCapabilities;
-    final supportsApiKey = capabilities?.supportsApiKey == true;
 
     return Form(
       key: _authFormKey,
@@ -364,38 +351,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               return null;
             },
           ),
-          if (supportsApiKey) ...<Widget>[
-            SizedBox(height: context.musicFlowSpacing.md),
-            MusicFlowTextField(
-              controller: _apiKeyController,
-              label: loc.login_api_key_label,
-              helperText: loc.login_api_key_helper,
-              leadingIcon: AppIcons.key,
-              obscureText: true,
-              textInputAction: TextInputAction.next,
-            ),
-            Padding(
-              padding: EdgeInsets.symmetric(vertical: context.musicFlowSpacing.md),
-              child: Row(
-                children: <Widget>[
-                  const Expanded(child: MusicFlowDivider()),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.musicFlowSpacing.sm,
-                    ),
-                    child: Text(
-                      loc.login_or_password,
-                      style: context.musicFlowTypography.metadata.copyWith(
-                        color: context.musicFlowColors.muted,
-                      ),
-                    ),
-                  ),
-                  const Expanded(child: MusicFlowDivider()),
-                ],
-              ),
-            ),
-          ] else
-            SizedBox(height: context.musicFlowSpacing.md),
+          SizedBox(height: context.musicFlowSpacing.md),
           MusicFlowTextField(
             controller: _passwordController,
             label: loc.settings_auth_password,
@@ -404,9 +360,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _login(),
             validator: (value) {
-              if (supportsApiKey && _apiKeyController.text.isNotEmpty) {
-                return null;
-              }
               if (value == null || value.isEmpty) return loc.login_password_required;
               return null;
             },

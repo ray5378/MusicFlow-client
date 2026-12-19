@@ -23,20 +23,19 @@ void main() {
         'serverUrl': 'http://a.b',
         'username': 'u',
         'password': 'p',
-        'apiKey': 'k',
-        'authType': 'apiKey',
+        'authType': 'token',
         'isOpenSubsonic': true,
         'serverType': 'navidrome',
         'serverVersion': '1.2.3',
         'extensions': ['a', 'b'],
       });
       expect(c.serverUrl, 'http://a.b');
-      expect(c.authType, AuthType.apiKey);
+      expect(c.authType, AuthType.token);
       expect(c.isOpenSubsonic, isTrue);
       expect(c.extensions, ['a', 'b']);
 
       final j = c.toJson();
-      expect(j['authType'], 'apiKey');
+      expect(j['authType'], 'token');
       expect(ServerConfig.fromJson(j).serverVersion, '1.2.3');
     });
 

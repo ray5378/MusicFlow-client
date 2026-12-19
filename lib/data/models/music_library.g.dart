@@ -18,7 +18,6 @@ _MusicLibrary _$MusicLibraryFromJson(Map<String, dynamic> json) =>
           MusicLibraryAuthType.token,
       username: json['username'] as String?,
       password: json['password'] as String?,
-      apiKey: json['apiKey'] as String?,
       serverType: json['serverType'] as String?,
       serverVersion: json['serverVersion'] as String?,
       isOpenSubsonic: json['isOpenSubsonic'] as bool? ?? false,
@@ -40,7 +39,6 @@ Map<String, dynamic> _$MusicLibraryToJson(_MusicLibrary instance) =>
       'authType': _$MusicLibraryAuthTypeEnumMap[instance.authType]!,
       'username': instance.username,
       'password': instance.password,
-      'apiKey': instance.apiKey,
       'serverType': instance.serverType,
       'serverVersion': instance.serverVersion,
       'isOpenSubsonic': instance.isOpenSubsonic,
@@ -51,7 +49,4 @@ Map<String, dynamic> _$MusicLibraryToJson(_MusicLibrary instance) =>
       'updatedAt': instance.updatedAt.toIso8601String(),
     };
 
-const _$MusicLibraryAuthTypeEnumMap = {
-  MusicLibraryAuthType.token: 'token',
-  MusicLibraryAuthType.apiKey: 'apiKey',
-};
+const _$MusicLibraryAuthTypeEnumMap = {MusicLibraryAuthType.token: 'token'};

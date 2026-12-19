@@ -5,12 +5,11 @@ class MusicLibraries extends Table {
   TextColumn get id => text()();
   TextColumn get name => text()();
   TextColumn get authType =>
-      text().withDefault(const Constant('token'))(); // 'apikey' / 'token'
+      text().withDefault(const Constant('token'))(); // 恒为 'token'
   TextColumn get username => text().nullable()();
-  // 凭据不落库：password/apiKey 存系统钥匙串（CredentialsStore，ADR-3）。
-  // 这两列仅保留用于承接历史明文数据的迁移，写入路径恒为 NULL。
+  // 凭据不落库：password 存系统钥匙串（CredentialsStore，ADR-3）。
+  // 该列仅保留用于承接历史明文数据的迁移，写入路径恒为 NULL。
   TextColumn get password => text().nullable()();
-  TextColumn get apiKey => text().nullable()();
   TextColumn get serverType => text().nullable()();
   TextColumn get serverVersion => text().nullable()();
   BoolColumn get isOpenSubsonic =>

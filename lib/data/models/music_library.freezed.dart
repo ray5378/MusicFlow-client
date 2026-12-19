@@ -15,9 +15,11 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$MusicLibrary {
 
- String get id; String get name; MusicLibraryAuthType get authType; String? get username; String? get password;// Encrypted
- String? get apiKey;// Encrypted
- String? get serverType; String? get serverVersion; bool get isOpenSubsonic; Map<String, dynamic> get extensions; bool get isActive; List<ServerAddress> get addresses; DateTime get createdAt; DateTime get updatedAt;
+ String get id; String get name; MusicLibraryAuthType get authType; String? get username;// 凭据来源约定：password 字段**运行时由 CredentialsStore（系统钥匙串）回填**
+// （见 LibraryRepository._mapLibrary）；写入时经 writeAll 进钥匙串，
+// drift 的 password 列不入明文（ADR-3，历史明文由
+// LibraryRepository.migrateLegacyCredentials 一次性迁移）。
+ String? get password; String? get serverType; String? get serverVersion; bool get isOpenSubsonic; Map<String, dynamic> get extensions; bool get isActive; List<ServerAddress> get addresses; DateTime get createdAt; DateTime get updatedAt;
 /// Create a copy of MusicLibrary
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,16 +32,16 @@ $MusicLibraryCopyWith<MusicLibrary> get copyWith => _$MusicLibraryCopyWithImpl<M
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is MusicLibrary&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.authType, authType) || other.authType == authType)&&(identical(other.username, username) || other.username == username)&&(identical(other.password, password) || other.password == password)&&(identical(other.apiKey, apiKey) || other.apiKey == apiKey)&&(identical(other.serverType, serverType) || other.serverType == serverType)&&(identical(other.serverVersion, serverVersion) || other.serverVersion == serverVersion)&&(identical(other.isOpenSubsonic, isOpenSubsonic) || other.isOpenSubsonic == isOpenSubsonic)&&const DeepCollectionEquality().equals(other.extensions, extensions)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&const DeepCollectionEquality().equals(other.addresses, addresses)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is MusicLibrary&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.authType, authType) || other.authType == authType)&&(identical(other.username, username) || other.username == username)&&(identical(other.password, password) || other.password == password)&&(identical(other.serverType, serverType) || other.serverType == serverType)&&(identical(other.serverVersion, serverVersion) || other.serverVersion == serverVersion)&&(identical(other.isOpenSubsonic, isOpenSubsonic) || other.isOpenSubsonic == isOpenSubsonic)&&const DeepCollectionEquality().equals(other.extensions, extensions)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&const DeepCollectionEquality().equals(other.addresses, addresses)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name,authType,username,password,apiKey,serverType,serverVersion,isOpenSubsonic,const DeepCollectionEquality().hash(extensions),isActive,const DeepCollectionEquality().hash(addresses),createdAt,updatedAt);
+int get hashCode => Object.hash(runtimeType,id,name,authType,username,password,serverType,serverVersion,isOpenSubsonic,const DeepCollectionEquality().hash(extensions),isActive,const DeepCollectionEquality().hash(addresses),createdAt,updatedAt);
 
 @override
 String toString() {
-  return 'MusicLibrary(id: $id, name: $name, authType: $authType, username: $username, password: $password, apiKey: $apiKey, serverType: $serverType, serverVersion: $serverVersion, isOpenSubsonic: $isOpenSubsonic, extensions: $extensions, isActive: $isActive, addresses: $addresses, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'MusicLibrary(id: $id, name: $name, authType: $authType, username: $username, password: $password, serverType: $serverType, serverVersion: $serverVersion, isOpenSubsonic: $isOpenSubsonic, extensions: $extensions, isActive: $isActive, addresses: $addresses, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -50,7 +52,7 @@ abstract mixin class $MusicLibraryCopyWith<$Res>  {
   factory $MusicLibraryCopyWith(MusicLibrary value, $Res Function(MusicLibrary) _then) = _$MusicLibraryCopyWithImpl;
 @useResult
 $Res call({
- String id, String name, MusicLibraryAuthType authType, String? username, String? password, String? apiKey, String? serverType, String? serverVersion, bool isOpenSubsonic, Map<String, dynamic> extensions, bool isActive, List<ServerAddress> addresses, DateTime createdAt, DateTime updatedAt
+ String id, String name, MusicLibraryAuthType authType, String? username, String? password, String? serverType, String? serverVersion, bool isOpenSubsonic, Map<String, dynamic> extensions, bool isActive, List<ServerAddress> addresses, DateTime createdAt, DateTime updatedAt
 });
 
 
@@ -67,14 +69,13 @@ class _$MusicLibraryCopyWithImpl<$Res>
 
 /// Create a copy of MusicLibrary
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? authType = null,Object? username = freezed,Object? password = freezed,Object? apiKey = freezed,Object? serverType = freezed,Object? serverVersion = freezed,Object? isOpenSubsonic = null,Object? extensions = null,Object? isActive = null,Object? addresses = null,Object? createdAt = null,Object? updatedAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? authType = null,Object? username = freezed,Object? password = freezed,Object? serverType = freezed,Object? serverVersion = freezed,Object? isOpenSubsonic = null,Object? extensions = null,Object? isActive = null,Object? addresses = null,Object? createdAt = null,Object? updatedAt = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,authType: null == authType ? _self.authType : authType // ignore: cast_nullable_to_non_nullable
 as MusicLibraryAuthType,username: freezed == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String?,password: freezed == password ? _self.password : password // ignore: cast_nullable_to_non_nullable
-as String?,apiKey: freezed == apiKey ? _self.apiKey : apiKey // ignore: cast_nullable_to_non_nullable
 as String?,serverType: freezed == serverType ? _self.serverType : serverType // ignore: cast_nullable_to_non_nullable
 as String?,serverVersion: freezed == serverVersion ? _self.serverVersion : serverVersion // ignore: cast_nullable_to_non_nullable
 as String?,isOpenSubsonic: null == isOpenSubsonic ? _self.isOpenSubsonic : isOpenSubsonic // ignore: cast_nullable_to_non_nullable
@@ -165,10 +166,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  MusicLibraryAuthType authType,  String? username,  String? password,  String? apiKey,  String? serverType,  String? serverVersion,  bool isOpenSubsonic,  Map<String, dynamic> extensions,  bool isActive,  List<ServerAddress> addresses,  DateTime createdAt,  DateTime updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  MusicLibraryAuthType authType,  String? username,  String? password,  String? serverType,  String? serverVersion,  bool isOpenSubsonic,  Map<String, dynamic> extensions,  bool isActive,  List<ServerAddress> addresses,  DateTime createdAt,  DateTime updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _MusicLibrary() when $default != null:
-return $default(_that.id,_that.name,_that.authType,_that.username,_that.password,_that.apiKey,_that.serverType,_that.serverVersion,_that.isOpenSubsonic,_that.extensions,_that.isActive,_that.addresses,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.name,_that.authType,_that.username,_that.password,_that.serverType,_that.serverVersion,_that.isOpenSubsonic,_that.extensions,_that.isActive,_that.addresses,_that.createdAt,_that.updatedAt);case _:
   return orElse();
 
 }
@@ -186,10 +187,10 @@ return $default(_that.id,_that.name,_that.authType,_that.username,_that.password
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  MusicLibraryAuthType authType,  String? username,  String? password,  String? apiKey,  String? serverType,  String? serverVersion,  bool isOpenSubsonic,  Map<String, dynamic> extensions,  bool isActive,  List<ServerAddress> addresses,  DateTime createdAt,  DateTime updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  MusicLibraryAuthType authType,  String? username,  String? password,  String? serverType,  String? serverVersion,  bool isOpenSubsonic,  Map<String, dynamic> extensions,  bool isActive,  List<ServerAddress> addresses,  DateTime createdAt,  DateTime updatedAt)  $default,) {final _that = this;
 switch (_that) {
 case _MusicLibrary():
-return $default(_that.id,_that.name,_that.authType,_that.username,_that.password,_that.apiKey,_that.serverType,_that.serverVersion,_that.isOpenSubsonic,_that.extensions,_that.isActive,_that.addresses,_that.createdAt,_that.updatedAt);}
+return $default(_that.id,_that.name,_that.authType,_that.username,_that.password,_that.serverType,_that.serverVersion,_that.isOpenSubsonic,_that.extensions,_that.isActive,_that.addresses,_that.createdAt,_that.updatedAt);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -203,10 +204,10 @@ return $default(_that.id,_that.name,_that.authType,_that.username,_that.password
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  MusicLibraryAuthType authType,  String? username,  String? password,  String? apiKey,  String? serverType,  String? serverVersion,  bool isOpenSubsonic,  Map<String, dynamic> extensions,  bool isActive,  List<ServerAddress> addresses,  DateTime createdAt,  DateTime updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  MusicLibraryAuthType authType,  String? username,  String? password,  String? serverType,  String? serverVersion,  bool isOpenSubsonic,  Map<String, dynamic> extensions,  bool isActive,  List<ServerAddress> addresses,  DateTime createdAt,  DateTime updatedAt)?  $default,) {final _that = this;
 switch (_that) {
 case _MusicLibrary() when $default != null:
-return $default(_that.id,_that.name,_that.authType,_that.username,_that.password,_that.apiKey,_that.serverType,_that.serverVersion,_that.isOpenSubsonic,_that.extensions,_that.isActive,_that.addresses,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.name,_that.authType,_that.username,_that.password,_that.serverType,_that.serverVersion,_that.isOpenSubsonic,_that.extensions,_that.isActive,_that.addresses,_that.createdAt,_that.updatedAt);case _:
   return null;
 
 }
@@ -218,17 +219,18 @@ return $default(_that.id,_that.name,_that.authType,_that.username,_that.password
 @JsonSerializable()
 
 class _MusicLibrary implements MusicLibrary {
-  const _MusicLibrary({required this.id, required this.name, this.authType = MusicLibraryAuthType.token, this.username, this.password, this.apiKey, this.serverType, this.serverVersion, this.isOpenSubsonic = false, final  Map<String, dynamic> extensions = const {}, this.isActive = false, final  List<ServerAddress> addresses = const [], required this.createdAt, required this.updatedAt}): _extensions = extensions,_addresses = addresses;
+  const _MusicLibrary({required this.id, required this.name, this.authType = MusicLibraryAuthType.token, this.username, this.password, this.serverType, this.serverVersion, this.isOpenSubsonic = false, final  Map<String, dynamic> extensions = const {}, this.isActive = false, final  List<ServerAddress> addresses = const [], required this.createdAt, required this.updatedAt}): _extensions = extensions,_addresses = addresses;
   factory _MusicLibrary.fromJson(Map<String, dynamic> json) => _$MusicLibraryFromJson(json);
 
 @override final  String id;
 @override final  String name;
 @override@JsonKey() final  MusicLibraryAuthType authType;
 @override final  String? username;
+// 凭据来源约定：password 字段**运行时由 CredentialsStore（系统钥匙串）回填**
+// （见 LibraryRepository._mapLibrary）；写入时经 writeAll 进钥匙串，
+// drift 的 password 列不入明文（ADR-3，历史明文由
+// LibraryRepository.migrateLegacyCredentials 一次性迁移）。
 @override final  String? password;
-// Encrypted
-@override final  String? apiKey;
-// Encrypted
 @override final  String? serverType;
 @override final  String? serverVersion;
 @override@JsonKey() final  bool isOpenSubsonic;
@@ -263,16 +265,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MusicLibrary&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.authType, authType) || other.authType == authType)&&(identical(other.username, username) || other.username == username)&&(identical(other.password, password) || other.password == password)&&(identical(other.apiKey, apiKey) || other.apiKey == apiKey)&&(identical(other.serverType, serverType) || other.serverType == serverType)&&(identical(other.serverVersion, serverVersion) || other.serverVersion == serverVersion)&&(identical(other.isOpenSubsonic, isOpenSubsonic) || other.isOpenSubsonic == isOpenSubsonic)&&const DeepCollectionEquality().equals(other._extensions, _extensions)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&const DeepCollectionEquality().equals(other._addresses, _addresses)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MusicLibrary&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.authType, authType) || other.authType == authType)&&(identical(other.username, username) || other.username == username)&&(identical(other.password, password) || other.password == password)&&(identical(other.serverType, serverType) || other.serverType == serverType)&&(identical(other.serverVersion, serverVersion) || other.serverVersion == serverVersion)&&(identical(other.isOpenSubsonic, isOpenSubsonic) || other.isOpenSubsonic == isOpenSubsonic)&&const DeepCollectionEquality().equals(other._extensions, _extensions)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&const DeepCollectionEquality().equals(other._addresses, _addresses)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name,authType,username,password,apiKey,serverType,serverVersion,isOpenSubsonic,const DeepCollectionEquality().hash(_extensions),isActive,const DeepCollectionEquality().hash(_addresses),createdAt,updatedAt);
+int get hashCode => Object.hash(runtimeType,id,name,authType,username,password,serverType,serverVersion,isOpenSubsonic,const DeepCollectionEquality().hash(_extensions),isActive,const DeepCollectionEquality().hash(_addresses),createdAt,updatedAt);
 
 @override
 String toString() {
-  return 'MusicLibrary(id: $id, name: $name, authType: $authType, username: $username, password: $password, apiKey: $apiKey, serverType: $serverType, serverVersion: $serverVersion, isOpenSubsonic: $isOpenSubsonic, extensions: $extensions, isActive: $isActive, addresses: $addresses, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'MusicLibrary(id: $id, name: $name, authType: $authType, username: $username, password: $password, serverType: $serverType, serverVersion: $serverVersion, isOpenSubsonic: $isOpenSubsonic, extensions: $extensions, isActive: $isActive, addresses: $addresses, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -283,7 +285,7 @@ abstract mixin class _$MusicLibraryCopyWith<$Res> implements $MusicLibraryCopyWi
   factory _$MusicLibraryCopyWith(_MusicLibrary value, $Res Function(_MusicLibrary) _then) = __$MusicLibraryCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String name, MusicLibraryAuthType authType, String? username, String? password, String? apiKey, String? serverType, String? serverVersion, bool isOpenSubsonic, Map<String, dynamic> extensions, bool isActive, List<ServerAddress> addresses, DateTime createdAt, DateTime updatedAt
+ String id, String name, MusicLibraryAuthType authType, String? username, String? password, String? serverType, String? serverVersion, bool isOpenSubsonic, Map<String, dynamic> extensions, bool isActive, List<ServerAddress> addresses, DateTime createdAt, DateTime updatedAt
 });
 
 
@@ -300,14 +302,13 @@ class __$MusicLibraryCopyWithImpl<$Res>
 
 /// Create a copy of MusicLibrary
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? authType = null,Object? username = freezed,Object? password = freezed,Object? apiKey = freezed,Object? serverType = freezed,Object? serverVersion = freezed,Object? isOpenSubsonic = null,Object? extensions = null,Object? isActive = null,Object? addresses = null,Object? createdAt = null,Object? updatedAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? authType = null,Object? username = freezed,Object? password = freezed,Object? serverType = freezed,Object? serverVersion = freezed,Object? isOpenSubsonic = null,Object? extensions = null,Object? isActive = null,Object? addresses = null,Object? createdAt = null,Object? updatedAt = null,}) {
   return _then(_MusicLibrary(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,authType: null == authType ? _self.authType : authType // ignore: cast_nullable_to_non_nullable
 as MusicLibraryAuthType,username: freezed == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String?,password: freezed == password ? _self.password : password // ignore: cast_nullable_to_non_nullable
-as String?,apiKey: freezed == apiKey ? _self.apiKey : apiKey // ignore: cast_nullable_to_non_nullable
 as String?,serverType: freezed == serverType ? _self.serverType : serverType // ignore: cast_nullable_to_non_nullable
 as String?,serverVersion: freezed == serverVersion ? _self.serverVersion : serverVersion // ignore: cast_nullable_to_non_nullable
 as String?,isOpenSubsonic: null == isOpenSubsonic ? _self.isOpenSubsonic : isOpenSubsonic // ignore: cast_nullable_to_non_nullable

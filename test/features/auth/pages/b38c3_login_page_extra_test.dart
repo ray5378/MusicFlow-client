@@ -20,10 +20,9 @@ import 'package:musicflow_client/providers/auth/auth_provider.dart';
 import 'package:musicflow_client/providers/library/library_provider.dart';
 import 'package:mocktail/mocktail.dart';
 
-ServerCapabilities _caps({required bool supportsApiKey}) => ServerCapabilities(
+ServerCapabilities _caps() => ServerCapabilities(
       isOpenSubsonic: true,
       serverType: 'Subsonic',
-      supportsApiKey: supportsApiKey,
     );
 
 Future<void> _enter(WidgetTester tester, int index, String text) async {
@@ -94,7 +93,7 @@ void main() {
   testWidgets('地址标签框提交软键盘动作 → 触发服务器检测', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: false),
+      capabilities: _caps(),
     );
 
     // 第一步三个输入框：服务器地址(0) / 库名(1) / 地址标签(2，done)。
@@ -112,7 +111,7 @@ void main() {
   testWidgets('密码框提交软键盘动作 → 触发登录链路', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: false),
+      capabilities: _caps(),
     );
 
     await _enter(tester, 0, 'https://server.example');
@@ -165,18 +164,6 @@ class _FakeAuthRepository extends AuthRepository {
     String? addressLabel,
   }) async {
     loginCalls.add('password');
-    return _result();
-  }
-
-  @override
-  Future<LoginResult> loginWithApiKey({
-    required String serverUrl,
-    required String username,
-    required String apiKey,
-    String? libraryName,
-    String? addressLabel,
-  }) async {
-    loginCalls.add('apikey');
     return _result();
   }
 

@@ -506,17 +506,7 @@ class SubsonicApiClient {
       return;
     }
 
-    if (_library!.authType == MusicLibraryAuthType.apiKey &&
-        _library!.apiKey != null) {
-      params.addAll(
-        SubsonicAuth.generateApiKeyAuthParams(
-          apiKey: _library!.apiKey!,
-          version: ApiConstants.apiVersion,
-          clientName: ApiConstants.clientName,
-          format: ApiConstants.format,
-        ),
-      );
-    } else if (_library!.password != null) {
+    if (_library!.password != null) {
       _ensureTokenAuth(_library!.password!);
       params.addAll({
         'u': _library!.username ?? '',

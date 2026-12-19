@@ -61,15 +61,6 @@ class $MusicLibrariesTable extends MusicLibraries
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _apiKeyMeta = const VerificationMeta('apiKey');
-  @override
-  late final GeneratedColumn<String> apiKey = GeneratedColumn<String>(
-    'api_key',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
   static const VerificationMeta _serverTypeMeta = const VerificationMeta(
     'serverType',
   );
@@ -162,7 +153,6 @@ class $MusicLibrariesTable extends MusicLibraries
     authType,
     username,
     password,
-    apiKey,
     serverType,
     serverVersion,
     isOpenSubsonic,
@@ -212,12 +202,6 @@ class $MusicLibrariesTable extends MusicLibraries
       context.handle(
         _passwordMeta,
         password.isAcceptableOrUnknown(data['password']!, _passwordMeta),
-      );
-    }
-    if (data.containsKey('api_key')) {
-      context.handle(
-        _apiKeyMeta,
-        apiKey.isAcceptableOrUnknown(data['api_key']!, _apiKeyMeta),
       );
     }
     if (data.containsKey('server_type')) {
@@ -301,10 +285,6 @@ class $MusicLibrariesTable extends MusicLibraries
         DriftSqlType.string,
         data['${effectivePrefix}password'],
       ),
-      apiKey: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}api_key'],
-      ),
       serverType: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}server_type'],
@@ -349,7 +329,6 @@ class MusicLibraryTableData extends DataClass
   final String authType;
   final String? username;
   final String? password;
-  final String? apiKey;
   final String? serverType;
   final String? serverVersion;
   final bool isOpenSubsonic;
@@ -363,7 +342,6 @@ class MusicLibraryTableData extends DataClass
     required this.authType,
     this.username,
     this.password,
-    this.apiKey,
     this.serverType,
     this.serverVersion,
     required this.isOpenSubsonic,
@@ -383,9 +361,6 @@ class MusicLibraryTableData extends DataClass
     }
     if (!nullToAbsent || password != null) {
       map['password'] = Variable<String>(password);
-    }
-    if (!nullToAbsent || apiKey != null) {
-      map['api_key'] = Variable<String>(apiKey);
     }
     if (!nullToAbsent || serverType != null) {
       map['server_type'] = Variable<String>(serverType);
@@ -414,9 +389,6 @@ class MusicLibraryTableData extends DataClass
       password: password == null && nullToAbsent
           ? const Value.absent()
           : Value(password),
-      apiKey: apiKey == null && nullToAbsent
-          ? const Value.absent()
-          : Value(apiKey),
       serverType: serverType == null && nullToAbsent
           ? const Value.absent()
           : Value(serverType),
@@ -444,7 +416,6 @@ class MusicLibraryTableData extends DataClass
       authType: serializer.fromJson<String>(json['authType']),
       username: serializer.fromJson<String?>(json['username']),
       password: serializer.fromJson<String?>(json['password']),
-      apiKey: serializer.fromJson<String?>(json['apiKey']),
       serverType: serializer.fromJson<String?>(json['serverType']),
       serverVersion: serializer.fromJson<String?>(json['serverVersion']),
       isOpenSubsonic: serializer.fromJson<bool>(json['isOpenSubsonic']),
@@ -463,7 +434,6 @@ class MusicLibraryTableData extends DataClass
       'authType': serializer.toJson<String>(authType),
       'username': serializer.toJson<String?>(username),
       'password': serializer.toJson<String?>(password),
-      'apiKey': serializer.toJson<String?>(apiKey),
       'serverType': serializer.toJson<String?>(serverType),
       'serverVersion': serializer.toJson<String?>(serverVersion),
       'isOpenSubsonic': serializer.toJson<bool>(isOpenSubsonic),
@@ -480,7 +450,6 @@ class MusicLibraryTableData extends DataClass
     String? authType,
     Value<String?> username = const Value.absent(),
     Value<String?> password = const Value.absent(),
-    Value<String?> apiKey = const Value.absent(),
     Value<String?> serverType = const Value.absent(),
     Value<String?> serverVersion = const Value.absent(),
     bool? isOpenSubsonic,
@@ -494,7 +463,6 @@ class MusicLibraryTableData extends DataClass
     authType: authType ?? this.authType,
     username: username.present ? username.value : this.username,
     password: password.present ? password.value : this.password,
-    apiKey: apiKey.present ? apiKey.value : this.apiKey,
     serverType: serverType.present ? serverType.value : this.serverType,
     serverVersion: serverVersion.present
         ? serverVersion.value
@@ -512,7 +480,6 @@ class MusicLibraryTableData extends DataClass
       authType: data.authType.present ? data.authType.value : this.authType,
       username: data.username.present ? data.username.value : this.username,
       password: data.password.present ? data.password.value : this.password,
-      apiKey: data.apiKey.present ? data.apiKey.value : this.apiKey,
       serverType: data.serverType.present
           ? data.serverType.value
           : this.serverType,
@@ -539,7 +506,6 @@ class MusicLibraryTableData extends DataClass
           ..write('authType: $authType, ')
           ..write('username: $username, ')
           ..write('password: $password, ')
-          ..write('apiKey: $apiKey, ')
           ..write('serverType: $serverType, ')
           ..write('serverVersion: $serverVersion, ')
           ..write('isOpenSubsonic: $isOpenSubsonic, ')
@@ -558,7 +524,6 @@ class MusicLibraryTableData extends DataClass
     authType,
     username,
     password,
-    apiKey,
     serverType,
     serverVersion,
     isOpenSubsonic,
@@ -576,7 +541,6 @@ class MusicLibraryTableData extends DataClass
           other.authType == this.authType &&
           other.username == this.username &&
           other.password == this.password &&
-          other.apiKey == this.apiKey &&
           other.serverType == this.serverType &&
           other.serverVersion == this.serverVersion &&
           other.isOpenSubsonic == this.isOpenSubsonic &&
@@ -592,7 +556,6 @@ class MusicLibrariesCompanion extends UpdateCompanion<MusicLibraryTableData> {
   final Value<String> authType;
   final Value<String?> username;
   final Value<String?> password;
-  final Value<String?> apiKey;
   final Value<String?> serverType;
   final Value<String?> serverVersion;
   final Value<bool> isOpenSubsonic;
@@ -607,7 +570,6 @@ class MusicLibrariesCompanion extends UpdateCompanion<MusicLibraryTableData> {
     this.authType = const Value.absent(),
     this.username = const Value.absent(),
     this.password = const Value.absent(),
-    this.apiKey = const Value.absent(),
     this.serverType = const Value.absent(),
     this.serverVersion = const Value.absent(),
     this.isOpenSubsonic = const Value.absent(),
@@ -623,7 +585,6 @@ class MusicLibrariesCompanion extends UpdateCompanion<MusicLibraryTableData> {
     this.authType = const Value.absent(),
     this.username = const Value.absent(),
     this.password = const Value.absent(),
-    this.apiKey = const Value.absent(),
     this.serverType = const Value.absent(),
     this.serverVersion = const Value.absent(),
     this.isOpenSubsonic = const Value.absent(),
@@ -642,7 +603,6 @@ class MusicLibrariesCompanion extends UpdateCompanion<MusicLibraryTableData> {
     Expression<String>? authType,
     Expression<String>? username,
     Expression<String>? password,
-    Expression<String>? apiKey,
     Expression<String>? serverType,
     Expression<String>? serverVersion,
     Expression<bool>? isOpenSubsonic,
@@ -658,7 +618,6 @@ class MusicLibrariesCompanion extends UpdateCompanion<MusicLibraryTableData> {
       if (authType != null) 'auth_type': authType,
       if (username != null) 'username': username,
       if (password != null) 'password': password,
-      if (apiKey != null) 'api_key': apiKey,
       if (serverType != null) 'server_type': serverType,
       if (serverVersion != null) 'server_version': serverVersion,
       if (isOpenSubsonic != null) 'is_open_subsonic': isOpenSubsonic,
@@ -676,7 +635,6 @@ class MusicLibrariesCompanion extends UpdateCompanion<MusicLibraryTableData> {
     Value<String>? authType,
     Value<String?>? username,
     Value<String?>? password,
-    Value<String?>? apiKey,
     Value<String?>? serverType,
     Value<String?>? serverVersion,
     Value<bool>? isOpenSubsonic,
@@ -692,7 +650,6 @@ class MusicLibrariesCompanion extends UpdateCompanion<MusicLibraryTableData> {
       authType: authType ?? this.authType,
       username: username ?? this.username,
       password: password ?? this.password,
-      apiKey: apiKey ?? this.apiKey,
       serverType: serverType ?? this.serverType,
       serverVersion: serverVersion ?? this.serverVersion,
       isOpenSubsonic: isOpenSubsonic ?? this.isOpenSubsonic,
@@ -721,9 +678,6 @@ class MusicLibrariesCompanion extends UpdateCompanion<MusicLibraryTableData> {
     }
     if (password.present) {
       map['password'] = Variable<String>(password.value);
-    }
-    if (apiKey.present) {
-      map['api_key'] = Variable<String>(apiKey.value);
     }
     if (serverType.present) {
       map['server_type'] = Variable<String>(serverType.value);
@@ -760,7 +714,6 @@ class MusicLibrariesCompanion extends UpdateCompanion<MusicLibraryTableData> {
           ..write('authType: $authType, ')
           ..write('username: $username, ')
           ..write('password: $password, ')
-          ..write('apiKey: $apiKey, ')
           ..write('serverType: $serverType, ')
           ..write('serverVersion: $serverVersion, ')
           ..write('isOpenSubsonic: $isOpenSubsonic, ')
@@ -2073,11 +2026,7 @@ class $RecommendCachesTable extends RecommendCaches
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [
-    scope,
-    payload,
-    cachedAt,
-  ];
+  List<GeneratedColumn> get $columns => [scope, payload, cachedAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2091,7 +2040,10 @@ class $RecommendCachesTable extends RecommendCaches
     final context = VerificationContext();
     final data = instance.toColumns(true);
     if (data.containsKey('scope')) {
-      context.handle(_scopeMeta, scope.isAcceptableOrUnknown(data['scope']!, _scopeMeta));
+      context.handle(
+        _scopeMeta,
+        scope.isAcceptableOrUnknown(data['scope']!, _scopeMeta),
+      );
     } else if (isInserting) {
       context.missing(_scopeMeta);
     }
@@ -2201,9 +2153,7 @@ class RecommendCacheTableData extends DataClass
     payload: payload ?? this.payload,
     cachedAt: cachedAt ?? this.cachedAt,
   );
-  RecommendCacheTableData copyWithCompanion(
-    RecommendCachesCompanion data,
-  ) {
+  RecommendCacheTableData copyWithCompanion(RecommendCachesCompanion data) {
     return RecommendCacheTableData(
       scope: data.scope.present ? data.scope.value : this.scope,
       payload: data.payload.present ? data.payload.value : this.payload,
@@ -2354,7 +2304,6 @@ typedef $$MusicLibrariesTableCreateCompanionBuilder =
       Value<String> authType,
       Value<String?> username,
       Value<String?> password,
-      Value<String?> apiKey,
       Value<String?> serverType,
       Value<String?> serverVersion,
       Value<bool> isOpenSubsonic,
@@ -2371,7 +2320,6 @@ typedef $$MusicLibrariesTableUpdateCompanionBuilder =
       Value<String> authType,
       Value<String?> username,
       Value<String?> password,
-      Value<String?> apiKey,
       Value<String?> serverType,
       Value<String?> serverVersion,
       Value<bool> isOpenSubsonic,
@@ -2453,11 +2401,6 @@ class $$MusicLibrariesTableFilterComposer
 
   ColumnFilters<String> get password => $composableBuilder(
     column: $table.password,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get apiKey => $composableBuilder(
-    column: $table.apiKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2556,11 +2499,6 @@ class $$MusicLibrariesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get apiKey => $composableBuilder(
-    column: $table.apiKey,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<String> get serverType => $composableBuilder(
     column: $table.serverType,
     builder: (column) => ColumnOrderings(column),
@@ -2620,9 +2558,6 @@ class $$MusicLibrariesTableAnnotationComposer
 
   GeneratedColumn<String> get password =>
       $composableBuilder(column: $table.password, builder: (column) => column);
-
-  GeneratedColumn<String> get apiKey =>
-      $composableBuilder(column: $table.apiKey, builder: (column) => column);
 
   GeneratedColumn<String> get serverType => $composableBuilder(
     column: $table.serverType,
@@ -2714,7 +2649,6 @@ class $$MusicLibrariesTableTableManager
                 Value<String> authType = const Value.absent(),
                 Value<String?> username = const Value.absent(),
                 Value<String?> password = const Value.absent(),
-                Value<String?> apiKey = const Value.absent(),
                 Value<String?> serverType = const Value.absent(),
                 Value<String?> serverVersion = const Value.absent(),
                 Value<bool> isOpenSubsonic = const Value.absent(),
@@ -2729,7 +2663,6 @@ class $$MusicLibrariesTableTableManager
                 authType: authType,
                 username: username,
                 password: password,
-                apiKey: apiKey,
                 serverType: serverType,
                 serverVersion: serverVersion,
                 isOpenSubsonic: isOpenSubsonic,
@@ -2746,7 +2679,6 @@ class $$MusicLibrariesTableTableManager
                 Value<String> authType = const Value.absent(),
                 Value<String?> username = const Value.absent(),
                 Value<String?> password = const Value.absent(),
-                Value<String?> apiKey = const Value.absent(),
                 Value<String?> serverType = const Value.absent(),
                 Value<String?> serverVersion = const Value.absent(),
                 Value<bool> isOpenSubsonic = const Value.absent(),
@@ -2761,7 +2693,6 @@ class $$MusicLibrariesTableTableManager
                 authType: authType,
                 username: username,
                 password: password,
-                apiKey: apiKey,
                 serverType: serverType,
                 serverVersion: serverVersion,
                 isOpenSubsonic: isOpenSubsonic,
@@ -3660,6 +3591,178 @@ typedef $$CoverProviderConfigsTableProcessedTableManager =
       CoverProviderConfigData,
       PrefetchHooks Function()
     >;
+typedef $$RecommendCachesTableCreateCompanionBuilder =
+    RecommendCachesCompanion Function({
+      required String scope,
+      required String payload,
+      required int cachedAt,
+      Value<int> rowid,
+    });
+typedef $$RecommendCachesTableUpdateCompanionBuilder =
+    RecommendCachesCompanion Function({
+      Value<String> scope,
+      Value<String> payload,
+      Value<int> cachedAt,
+      Value<int> rowid,
+    });
+
+class $$RecommendCachesTableFilterComposer
+    extends Composer<_$AppDatabase, $RecommendCachesTable> {
+  $$RecommendCachesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cachedAt => $composableBuilder(
+    column: $table.cachedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RecommendCachesTableOrderingComposer
+    extends Composer<_$AppDatabase, $RecommendCachesTable> {
+  $$RecommendCachesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get cachedAt => $composableBuilder(
+    column: $table.cachedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RecommendCachesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RecommendCachesTable> {
+  $$RecommendCachesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get scope =>
+      $composableBuilder(column: $table.scope, builder: (column) => column);
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<int> get cachedAt =>
+      $composableBuilder(column: $table.cachedAt, builder: (column) => column);
+}
+
+class $$RecommendCachesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RecommendCachesTable,
+          RecommendCacheTableData,
+          $$RecommendCachesTableFilterComposer,
+          $$RecommendCachesTableOrderingComposer,
+          $$RecommendCachesTableAnnotationComposer,
+          $$RecommendCachesTableCreateCompanionBuilder,
+          $$RecommendCachesTableUpdateCompanionBuilder,
+          (
+            RecommendCacheTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $RecommendCachesTable,
+              RecommendCacheTableData
+            >,
+          ),
+          RecommendCacheTableData,
+          PrefetchHooks Function()
+        > {
+  $$RecommendCachesTableTableManager(
+    _$AppDatabase db,
+    $RecommendCachesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RecommendCachesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RecommendCachesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RecommendCachesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> scope = const Value.absent(),
+                Value<String> payload = const Value.absent(),
+                Value<int> cachedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RecommendCachesCompanion(
+                scope: scope,
+                payload: payload,
+                cachedAt: cachedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String scope,
+                required String payload,
+                required int cachedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => RecommendCachesCompanion.insert(
+                scope: scope,
+                payload: payload,
+                cachedAt: cachedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RecommendCachesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RecommendCachesTable,
+      RecommendCacheTableData,
+      $$RecommendCachesTableFilterComposer,
+      $$RecommendCachesTableOrderingComposer,
+      $$RecommendCachesTableAnnotationComposer,
+      $$RecommendCachesTableCreateCompanionBuilder,
+      $$RecommendCachesTableUpdateCompanionBuilder,
+      (
+        RecommendCacheTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $RecommendCachesTable,
+          RecommendCacheTableData
+        >,
+      ),
+      RecommendCacheTableData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3672,4 +3775,6 @@ class $AppDatabaseManager {
       $$LyricsProviderConfigsTableTableManager(_db, _db.lyricsProviderConfigs);
   $$CoverProviderConfigsTableTableManager get coverProviderConfigs =>
       $$CoverProviderConfigsTableTableManager(_db, _db.coverProviderConfigs);
+  $$RecommendCachesTableTableManager get recommendCaches =>
+      $$RecommendCachesTableTableManager(_db, _db.recommendCaches);
 }

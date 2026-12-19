@@ -38,19 +38,4 @@ class SubsonicAuth {
       'f': format,
     };
   }
-
-  /// 生成 API Key 认证参数
-  static Map<String, String> generateApiKeyAuthParams({
-    required String apiKey,
-    required String version,
-    required String clientName,
-    required String format,
-  }) {
-    return {
-      'apiKey': apiKey,
-      'v': version,
-      'c': clientName,
-      'f': format,
-    };
-  }
 }

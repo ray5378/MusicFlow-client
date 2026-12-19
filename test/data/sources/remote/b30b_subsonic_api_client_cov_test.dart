@@ -40,20 +40,9 @@ MusicLibrary _tokenLib() => MusicLibrary(
   updatedAt: DateTime(2020),
 );
 
-MusicLibrary _apiKeyLib() => MusicLibrary(
-  id: 'lib2',
-  name: 't',
-  authType: MusicLibraryAuthType.apiKey,
-  apiKey: 'k',
-  createdAt: DateTime(2020),
-  updatedAt: DateTime(2020),
-);
-
 MusicLibrary _incompleteLib() => MusicLibrary(
   id: 'lib3',
   name: 't',
-  authType: MusicLibraryAuthType.apiKey,
-  apiKey: null,
   createdAt: DateTime(2020),
   updatedAt: DateTime(2020),
 );
@@ -401,18 +390,6 @@ void main() {
       expect(url, contains('s='));
     });
 
-    test('getCoverArtUrl：apiKey 库注入 apiKey', () async {
-      final captured = <RequestOptions>[];
-      final dio = _baseDio();
-      final client = SubsonicApiClient(dio: dio)..setLibrary(_apiKeyLib());
-      dio.interceptors.add(
-        _fake(responder: (_) => <String, dynamic>{}, captured: captured),
-      );
-      final url = client.getCoverArtUrl('cover123');
-      expect(url, contains('apiKey=k'));
-      expect(url, isNot(contains('u=u')));
-    });
-
     test('getCoverArtUrl：无库 → 空串', () async {
       final dio = _baseDio();
       final client = SubsonicApiClient(dio: dio);
@@ -709,7 +686,7 @@ void main() {
       expect(qp.containsKey('u'), isFalse);
     });
 
-    test('apiKey 库但 apiKey 为空 → 走通用参数分支（else）', () async {
+    test('密码缺失的库 → 走通用参数分支（else）', () async {
       final captured = <RequestOptions>[];
       final dio = _baseDio();
       final client = SubsonicApiClient(dio: dio)..setLibrary(_incompleteLib());

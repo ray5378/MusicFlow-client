@@ -21,7 +21,7 @@ class LibraryRepository {
   LibraryRepository(this._db);
 
   /// 媒体库凭据字段：明文曾直接落在 drift(SQLite)，治理后只进钥匙串。
-  static const List<String> _credentialFields = ['password', 'apiKey'];
+  static const List<String> _credentialFields = ['password'];
 
   Stream<List<MusicLibrary>> watchLibraries() async* {
     // 凭据治理（幂等）：把历史遗留的明文凭据搬进系统钥匙串并清空 drift 列。
@@ -60,10 +60,7 @@ class LibraryRepository {
     var migrated = 0;
     for (final row in rows) {
       final legacyPassword = row.password;
-      final legacyApiKey = row.apiKey;
-      final hasPlaintext =
-          (legacyPassword != null && legacyPassword.isNotEmpty) ||
-          (legacyApiKey != null && legacyApiKey.isNotEmpty);
+      final hasPlaintext = legacyPassword != null && legacyPassword.isNotEmpty;
       if (!hasPlaintext) continue;
 
       // 钥匙串里已有的值优先（可能是更晚写入的），只补缺。
@@ -74,7 +71,6 @@ class LibraryRepository {
       );
       final desired = <String, String?>{
         'password': existing['password'] ?? legacyPassword,
-        'apiKey': existing['apiKey'] ?? legacyApiKey,
       };
       await CredentialsStore.writeAll(
         CredentialsStore.scopeLibrary,
@@ -105,7 +101,6 @@ class LibraryRepository {
           .write(
         MusicLibrariesCompanion(
           password: const Value<String?>(null),
-          apiKey: const Value<String?>(null),
         ),
       );
       migrated++;
@@ -124,7 +119,7 @@ class LibraryRepository {
     await CredentialsStore.writeAll(
       CredentialsStore.scopeLibrary,
       library.id,
-      {'password': library.password, 'apiKey': library.apiKey},
+      {'password': library.password},
     );
     await _db.transaction(() async {
       await _db
@@ -173,7 +168,7 @@ class LibraryRepository {
     await CredentialsStore.writeAll(
       CredentialsStore.scopeLibrary,
       library.id,
-      {'password': library.password, 'apiKey': library.apiKey},
+      {'password': library.password},
     );
     await _db.transaction(() async {
       await (_db.update(
@@ -184,7 +179,6 @@ class LibraryRepository {
           authType: Value(library.authType.name),
           username: Value(library.username),
           password: const Value<String?>(null),
-          apiKey: const Value<String?>(null),
           extensions: Value(jsonEncode(library.extensions)),
           updatedAt: Value(DateTime.now().millisecondsSinceEpoch),
           isActive: Value(
@@ -288,10 +282,12 @@ class LibraryRepository {
     return MusicLibrary(
       id: row.id,
       name: row.name,
-      authType: MusicLibraryAuthType.values.byName(row.authType),
+      authType: MusicLibraryAuthType.values.firstWhere(
+        (e) => e.name == row.authType,
+        orElse: () => MusicLibraryAuthType.token,
+      ),
       username: row.username,
       password: creds['password'] ?? row.password,
-      apiKey: creds['apiKey'] ?? row.apiKey,
       serverType: row.serverType,
       serverVersion: row.serverVersion,
       isOpenSubsonic: row.isOpenSubsonic,

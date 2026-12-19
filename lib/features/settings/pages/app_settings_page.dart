@@ -1141,9 +1141,7 @@ class _ServerSummary extends StatelessWidget {
           ),
           _SettingsInfoLine(
             label: loc.settings_auth_type,
-            value: library?.authType == MusicLibraryAuthType.apiKey
-                ? 'API Key'
-                : loc.settings_auth_password,
+            value: loc.settings_auth_password,
             showBottomSpacing: false,
           ),
         ],

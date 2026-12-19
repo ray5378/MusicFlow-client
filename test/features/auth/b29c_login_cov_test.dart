@@ -22,7 +22,7 @@ void main() {
   testWidgets('检测时会传入归一化后的服务器基地址', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: false),
+      capabilities: _caps(),
     );
 
     await _enter(tester, 0, '  https://server.example/login/  ');
@@ -34,7 +34,7 @@ void main() {
   });
 
   testWidgets('服务器地址为空或非法时拦截检测并给出对应校验文案', (tester) async {
-    final harness = await _pumpLogin(tester, capabilities: _caps(supportsApiKey: false));
+    final harness = await _pumpLogin(tester, capabilities: _caps());
 
     await tester.tap(find.text('下一步'));
     await tester.pump();
@@ -54,7 +54,7 @@ void main() {
   // ---------------------------------------------------------------------------
 
   testWidgets('首屏渲染服务器步骤、步骤指示与下一步按钮', (tester) async {
-    await _pumpLogin(tester, capabilities: _caps(supportsApiKey: true));
+    await _pumpLogin(tester, capabilities: _caps());
 
     expect(find.text('连接到服务器'), findsOneWidget);
     expect(find.text('先确认服务器地址'), findsOneWidget);
@@ -70,7 +70,7 @@ void main() {
   testWidgets('检测中显示状态条且主按钮为检测文案', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: false),
+      capabilities: _caps(),
       gateDetect: true,
     );
 
@@ -87,7 +87,7 @@ void main() {
   testWidgets('检测失败时留在第一步并提示无法连接', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: true),
+      capabilities: _caps(),
       throwOnDetect: true,
     );
 
@@ -102,7 +102,7 @@ void main() {
   });
 
   testWidgets('上一步可回到服务器步骤且步骤指示前进到第二步', (tester) async {
-    await _pumpLogin(tester, capabilities: _caps(supportsApiKey: false));
+    await _pumpLogin(tester, capabilities: _caps());
 
     await _enter(tester, 0, 'https://server.example');
     await tester.tap(find.text('下一步'));
@@ -122,13 +122,12 @@ void main() {
   // 认证步骤的能力分支
   // ---------------------------------------------------------------------------
 
-  testWidgets('OpenSubsonic 能力下渲染检测卡片与 API Key 字段', (tester) async {
+  testWidgets('OpenSubsonic 能力下渲染检测卡片与密码字段', (tester) async {
     await _pumpLogin(
       tester,
       capabilities: ServerCapabilities(
         isOpenSubsonic: true,
         serverType: 'Subsonic',
-        supportsApiKey: true,
       ),
     );
 
@@ -138,19 +137,18 @@ void main() {
 
     expect(find.text('已检测到 OpenSubsonic'), findsOneWidget);
     expect(find.text('Subsonic'), findsOneWidget);
-    expect(find.text('API Key（推荐）'), findsOneWidget);
-    expect(find.text('或使用密码'), findsOneWidget);
+    expect(find.text('API Key（推荐）'), findsNothing);
+    expect(find.text('或使用密码'), findsNothing);
     expect(find.text('登录'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('不支持 API Key 时隐藏 API Key 字段与分隔文案', (tester) async {
+  testWidgets('非 OpenSubsonic 时不渲染检测卡片', (tester) async {
     await _pumpLogin(
       tester,
       capabilities: ServerCapabilities(
         isOpenSubsonic: false,
         serverType: 'Other',
-        supportsApiKey: false,
       ),
     );
 
@@ -170,7 +168,6 @@ void main() {
       capabilities: ServerCapabilities(
         isOpenSubsonic: true,
         serverType: null,
-        supportsApiKey: true,
       ),
     );
 
@@ -185,7 +182,7 @@ void main() {
   testWidgets('认证步骤 username 为空时拦截登录', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: false),
+      capabilities: _caps(),
     );
 
     await _enter(tester, 0, 'https://server.example');
@@ -207,7 +204,7 @@ void main() {
   testWidgets('不支持 API Key 时走密码登录链路', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: false),
+      capabilities: _caps(),
     );
     // 让登录失败：留在登录页，断言点就只剩「链路选了哪一条」。
     harness.repository.failLogin = true;
@@ -232,7 +229,7 @@ void main() {
   testWidgets('密码为空且无 API Key 时提示密码必填', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: false),
+      capabilities: _caps(),
     );
 
     await _enter(tester, 0, 'https://server.example');
@@ -248,29 +245,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('填写 API Key 时走 API Key 登录链路', (tester) async {
-    final harness = await _pumpLogin(
-      tester,
-      capabilities: _caps(supportsApiKey: true),
-    );
-
-    await _enter(tester, 0, 'https://server.example');
-    await tester.tap(find.text('下一步'));
-    await tester.pumpAndSettle();
-    await _enter(tester, 0, 'alice');
-    await _enter(tester, 1, 'api-key-123');
-
-    await tester.tap(find.text('登录'));
-    await tester.pumpAndSettle();
-
-    expect(harness.repository.loginCalls, <String>['apikey']);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('登录失败时提示认证错误并清除错误态', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: false),
+      capabilities: _caps(),
     );
     harness.repository.failLogin = true;
     harness.repository.loginError = '用户名或密码错误';
@@ -294,7 +272,7 @@ void main() {
   testWidgets('登录进行中主按钮显示登录中并渲染验证状态', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: false),
+      capabilities: _caps(),
       gateLogin: true,
     );
 
@@ -318,7 +296,7 @@ void main() {
   testWidgets('登录成功后路由跳到首页且状态机置为已认证', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: false),
+      capabilities: _caps(),
     );
 
     await _enter(tester, 0, 'https://server.example');
@@ -343,7 +321,7 @@ void main() {
   testWidgets('HTTP 地址弹出不安全确认，确认后继续检测', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: true),
+      capabilities: _caps(),
     );
 
     await _enter(tester, 0, 'http://192.168.1.20:8118');
@@ -366,7 +344,7 @@ void main() {
   testWidgets('HTTP 不安全确认点取消则中止检测', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: true),
+      capabilities: _caps(),
     );
 
     await _enter(tester, 0, 'http://192.168.1.20:8118');
@@ -385,7 +363,7 @@ void main() {
   testWidgets('同一 HTTP 地址确认过后不再重复弹确认', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: true),
+      capabilities: _caps(),
     );
 
     await _enter(tester, 0, 'http://192.168.1.20:8118');
@@ -412,7 +390,7 @@ void main() {
   testWidgets('HTTPS 地址不触发不安全确认', (tester) async {
     final harness = await _pumpLogin(
       tester,
-      capabilities: _caps(supportsApiKey: true),
+      capabilities: _caps(),
     );
 
     await _enter(tester, 0, 'https://secure.example');
@@ -448,10 +426,9 @@ void main() {
 // 基础设施
 // -----------------------------------------------------------------------------
 
-ServerCapabilities _caps({required bool supportsApiKey}) => ServerCapabilities(
+ServerCapabilities _caps() => ServerCapabilities(
   isOpenSubsonic: true,
   serverType: 'Subsonic',
-  supportsApiKey: supportsApiKey,
 );
 
 /// 让出一次事件循环，再收敛所有挂起的帧：给「Future 链 + 帧」的双重推进留
@@ -552,7 +529,7 @@ Future<void> _pumpLoginIn(
   tester.view.physicalSize = const Size(1080, 1800);
   addTearDown(tester.view.reset);
 
-  final repository = _FakeAuthRepository(capabilities: _caps(supportsApiKey: false));
+  final repository = _FakeAuthRepository(capabilities: _caps());
   final libraryRepository = FakeLibraryRepository();
   when(() => libraryRepository.watchLibraries()).thenAnswer(
     (_) => Stream<List<MusicLibrary>>.value(const <MusicLibrary>[]),
@@ -651,18 +628,6 @@ class _FakeAuthRepository extends AuthRepository {
     String? addressLabel,
   }) async {
     loginCalls.add('password');
-    return _loginResult();
-  }
-
-  @override
-  Future<LoginResult> loginWithApiKey({
-    required String serverUrl,
-    required String username,
-    required String apiKey,
-    String? libraryName,
-    String? addressLabel,
-  }) async {
-    loginCalls.add('apikey');
     return _loginResult();
   }
 

@@ -1207,7 +1207,7 @@
   "@library_edit_auth_info": {
     "description": "library_edit_auth_info"
   },
-  "library_edit_auth_info_desc": "修改连接该音乐库的账号、密码或 API Key。填写 API Key 后将优先使用 API Key 认证。",
+  "library_edit_auth_info_desc": "修改连接该音乐库的账号和密码。",
   "@library_edit_auth_info_desc": {
     "description": "library_edit_auth_info_desc"
   },
@@ -3072,7 +3072,7 @@
   "login_verifying_auth": "正在验证认证信息",
   "login_cannot_connect": "无法连接到服务器，请检查地址是否正确",
   "login_http_insecure_title": "HTTP 连接不安全",
-  "login_http_insecure_body": "HTTP 不会加密传输。密码、API Key、令牌以及媒体请求都可能被同一网络中的其他人窃听或篡改。仅当你信任当前网络和该服务器时才继续。",
+  "login_http_insecure_body": "HTTP 不会加密传输。密码、令牌以及媒体请求都可能被同一网络中的其他人窃听或篡改。仅当你信任当前网络和该服务器时才继续。",
   "login_continue_anyway": "仍然继续",
   "login_server_section": "服务器",
   "login_server_section_desc": "MusicFlow 会先探测服务器能力，再决定可用的认证方式。",
@@ -3090,9 +3090,6 @@
   "login_opensubsonic_detected": "已检测到 OpenSubsonic",
   "login_unknown_server_type": "未知服务器类型",
   "login_username_required": "请输入用户名",
-  "login_api_key_label": "API Key（推荐）",
-  "login_api_key_helper": "填写 API Key 后将优先使用 API Key 认证。",
-  "login_or_password": "或使用密码",
   "login_password_required": "请输入密码",
   "login_step_semantics": "登录进度，第 {step} 步，共 {total} 步",
   "@login_step_semantics": {

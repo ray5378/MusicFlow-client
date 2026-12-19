@@ -36,7 +36,6 @@ void main() {
         () => table.authType,
         () => table.username,
         () => table.password,
-        () => table.apiKey,
         () => table.serverType,
         () => table.serverVersion,
         () => table.isOpenSubsonic,

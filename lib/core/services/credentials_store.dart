@@ -4,7 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:musicflow_client/core/utils/logger.dart';
 
-/// 凭据安全存储：password / apiKey 落系统钥匙串
+/// 凭据安全存储：password 落系统钥匙串
 /// （Windows 走 DPAPI 加密文件、Android 走 Keystore 加密的 SharedPreferences），
 /// 不再明文进 SharedPreferences / SQLite / 日志。
 ///

@@ -2862,7 +2862,7 @@ abstract class AppLocalizations {
   /// library_edit_auth_info_desc
   ///
   /// In zh, this message translates to:
-  /// **'修改连接该音乐库的账号、密码或 API Key。填写 API Key 后将优先使用 API Key 认证。'**
+  /// **'修改连接该音乐库的账号和密码。'**
   String get library_edit_auth_info_desc;
 
   /// library_edit_danger_zone
@@ -5231,7 +5231,7 @@ abstract class AppLocalizations {
   /// No description provided for @login_http_insecure_body.
   ///
   /// In zh, this message translates to:
-  /// **'HTTP 不会加密传输。密码、API Key、令牌以及媒体请求都可能被同一网络中的其他人窃听或篡改。仅当你信任当前网络和该服务器时才继续。'**
+  /// **'HTTP 不会加密传输。密码、令牌以及媒体请求都可能被同一网络中的其他人窃听或篡改。仅当你信任当前网络和该服务器时才继续。'**
   String get login_http_insecure_body;
 
   /// No description provided for @login_continue_anyway.
@@ -5335,24 +5335,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'请输入用户名'**
   String get login_username_required;
-
-  /// No description provided for @login_api_key_label.
-  ///
-  /// In zh, this message translates to:
-  /// **'API Key（推荐）'**
-  String get login_api_key_label;
-
-  /// No description provided for @login_api_key_helper.
-  ///
-  /// In zh, this message translates to:
-  /// **'填写 API Key 后将优先使用 API Key 认证。'**
-  String get login_api_key_helper;
-
-  /// No description provided for @login_or_password.
-  ///
-  /// In zh, this message translates to:
-  /// **'或使用密码'**
-  String get login_or_password;
 
   /// No description provided for @login_password_required.
   ///

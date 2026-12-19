@@ -3,7 +3,6 @@ class ServerConfig {
   final String serverUrl;
   final String username;
   final String? password;
-  final String? apiKey;
   final AuthType authType;
 
   // OpenSubsonic 信息
@@ -16,7 +15,6 @@ class ServerConfig {
     required this.serverUrl,
     required this.username,
     this.password,
-    this.apiKey,
     required this.authType,
     this.isOpenSubsonic = false,
     this.serverType,
@@ -31,7 +29,6 @@ class ServerConfig {
       serverUrl: json['serverUrl'] as String? ?? '',
       username: json['username'] as String? ?? '',
       password: json['password'] as String?,
-      apiKey: json['apiKey'] as String?,
       authType: AuthType.values.firstWhere(
         (e) => e.name == json['authType'],
         orElse: () => AuthType.token,
@@ -52,7 +49,6 @@ class ServerConfig {
       'serverUrl': serverUrl,
       'username': username,
       'password': password,
-      'apiKey': apiKey,
       'authType': authType.name,
       'isOpenSubsonic': isOpenSubsonic,
       'serverType': serverType,
@@ -66,7 +62,6 @@ class ServerConfig {
     String? serverUrl,
     String? username,
     String? password,
-    String? apiKey,
     AuthType? authType,
     bool? isOpenSubsonic,
     String? serverType,
@@ -77,7 +72,6 @@ class ServerConfig {
       serverUrl: serverUrl ?? this.serverUrl,
       username: username ?? this.username,
       password: password ?? this.password,
-      apiKey: apiKey ?? this.apiKey,
       authType: authType ?? this.authType,
       isOpenSubsonic: isOpenSubsonic ?? this.isOpenSubsonic,
       serverType: serverType ?? this.serverType,
@@ -90,5 +84,4 @@ class ServerConfig {
 /// 认证类型
 enum AuthType {
   token, // Token/Salt 认证（传统 Subsonic）
-  apiKey, // API Key 认证（OpenSubsonic 扩展）
 }

@@ -355,17 +355,6 @@ void main() {
       expect(params['f'], 'json');
       expect(params['t'], SubsonicAuth.generateToken('p', params['s']!));
     });
-
-    test('generateApiKeyAuthParams 只用 apiKey,不泄露密码', () {
-      final params = SubsonicAuth.generateApiKeyAuthParams(
-        apiKey: 'k',
-        version: '1.16.1',
-        clientName: 'MusicFlow',
-        format: 'json',
-      );
-      expect(params.keys.toSet(), {'apiKey', 'v', 'c', 'f'});
-      expect(params['apiKey'], 'k');
-    });
   });
 
   group('ServerShuffleSequence.advance', () {

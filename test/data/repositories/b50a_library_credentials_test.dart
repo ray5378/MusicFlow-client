@@ -12,7 +12,7 @@ import 'package:musicflow_client/data/sources/database/app_database.dart';
 /// P1 / ADR-3：媒体库凭据治理回归。
 ///
 /// 断言三件事：
-///   1. 写入路径不再把 password/apiKey 明文落进 drift（SQLite）；
+///   1. 写入路径不再把 password 明文落进 drift（SQLite）；
 ///   2. 读取路径（watchLibraries）从系统钥匙串回填凭据；
 ///   3. 历史明文一次性迁移进钥匙串并清空列；钥匙串不可用时保持明文兜底（不丢数据）。
 ///
@@ -47,7 +47,6 @@ void _installSecureMock() {
 }
 
 String _pwdKey(String id) => 'cred_library_${id}_password';
-String _apiKeyKey(String id) => 'cred_library_${id}_apiKey';
 
 AppDatabase? _sharedDb;
 AppDatabase get _db => _sharedDb ??= AppDatabase();
@@ -81,15 +80,11 @@ void main() {
         .setMockMethodCallHandler(_sec, null);
   });
 
-  MusicLibrary lib(String id, {String? password, String? apiKey}) => MusicLibrary(
+  MusicLibrary lib(String id, {String? password}) => MusicLibrary(
         id: id,
         name: 'L-$id',
-        authType: apiKey != null
-            ? MusicLibraryAuthType.apiKey
-            : MusicLibraryAuthType.token,
         username: 'u-$id',
         password: password,
-        apiKey: apiKey,
         createdAt: DateTime.fromMillisecondsSinceEpoch(1700000000000),
         updatedAt: DateTime.fromMillisecondsSinceEpoch(1700000000000),
       );
@@ -106,14 +101,12 @@ void main() {
   Future<void> insertRawPlaintext(
     String id, {
     String? password,
-    String? apiKey,
   }) async {
     await _db.into(_db.musicLibraries).insert(
           MusicLibrariesCompanion.insert(
             id: id,
             name: 'legacy-$id',
             password: Value(password),
-            apiKey: Value(apiKey),
             createdAt: 1700000000000,
             updatedAt: 1700000000000,
           ),
@@ -123,22 +116,19 @@ void main() {
   // ---------------------------------------------------------------------------
 
   test('addLibrary：凭据进钥匙串，drift 列保持 NULL（无明文落库）', () async {
-    await repo.addLibrary(lib('b50a-add', password: 'pw-1', apiKey: 'ak-1'));
+    await repo.addLibrary(lib('b50a-add', password: 'pw-1'));
 
     expect(_kv[_pwdKey('b50a-add')], 'pw-1');
-    expect(_kv[_apiKeyKey('b50a-add')], 'ak-1');
 
     final row = await rawRow('b50a-add');
     expect(row.password, isNull, reason: 'drift 不应存明文 password');
-    expect(row.apiKey, isNull, reason: 'drift 不应存明文 apiKey');
   });
 
-  test('watchLibraries：从钥匙串回填 password/apiKey', () async {
-    await repo.addLibrary(lib('b50a-read', password: 'pw-2', apiKey: 'ak-2'));
+  test('watchLibraries：从钥匙串回填 password', () async {
+    await repo.addLibrary(lib('b50a-read', password: 'pw-2'));
 
     final loaded = await watchOne('b50a-read');
     expect(loaded.password, 'pw-2');
-    expect(loaded.apiKey, 'ak-2');
   });
 
   test('updateLibrary：覆盖钥匙串且 drift 列仍为空', () async {
@@ -154,31 +144,27 @@ void main() {
   });
 
   test('deleteLibrary：连带清除钥匙串凭据', () async {
-    await repo.addLibrary(lib('b50a-del', password: 'pw-3', apiKey: 'ak-3'));
+    await repo.addLibrary(lib('b50a-del', password: 'pw-3'));
     expect(_kv.containsKey(_pwdKey('b50a-del')), isTrue);
 
     await repo.deleteLibrary('b50a-del');
 
     expect(_kv.containsKey(_pwdKey('b50a-del')), isFalse);
-    expect(_kv.containsKey(_apiKeyKey('b50a-del')), isFalse);
   });
 
   test('migrateLegacyCredentials：历史明文搬进钥匙串并清空 drift 列', () async {
-    await insertRawPlaintext('b50a-mig', password: 'legacy-pw', apiKey: 'legacy-ak');
+    await insertRawPlaintext('b50a-mig', password: 'legacy-pw');
 
     await repo.migrateLegacyCredentials();
 
     expect(_kv[_pwdKey('b50a-mig')], 'legacy-pw');
-    expect(_kv[_apiKeyKey('b50a-mig')], 'legacy-ak');
 
     final row = await rawRow('b50a-mig');
     expect(row.password, isNull);
-    expect(row.apiKey, isNull);
 
     // 迁移后读取路径仍能拿到原值。
     final loaded = await watchOne('b50a-mig');
     expect(loaded.password, 'legacy-pw');
-    expect(loaded.apiKey, 'legacy-ak');
   });
 
   test('watchLibraries：订阅时自动完成历史明文迁移（端到端）', () async {

@@ -1001,17 +1001,6 @@ void main() {
       expect(find.text('API Key'), findsNothing);
     });
 
-    testWidgets('11 apiKey 鉴权 → 显示 API Key', (tester) async {
-      libValue = <MusicLibrary>[
-        libraryOf(kLibA, 'A库', isActive: true, authType: MusicLibraryAuthType.apiKey, username: 'bob'),
-      ];
-      authLibraries = libValue;
-      await pumpPage(tester);
-
-      expect(find.text('API Key'), findsOneWidget);
-      expect(find.text(loc!.settings_auth_password), findsNothing);
-    });
-
     testWidgets('12 无库无地址 → 四项占位文案', (tester) async {
       libValue = <MusicLibrary>[];
       authLibraries = libValue;

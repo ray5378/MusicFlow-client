@@ -122,28 +122,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
     return _handleLoginResult(result);
   }
 
-  /// 使用 API Key 登录
-  Future<bool> loginWithApiKey({
-    required String serverUrl,
-    required String username,
-    required String apiKey,
-    String? libraryName,
-    String? addressLabel,
-  }) async {
-    Logger.infoWithTag('AUTH', 'API key login started');
-    state = state.copyWith(isLoading: true, errorMessage: null);
-
-    final result = await _repository.loginWithApiKey(
-      serverUrl: serverUrl,
-      username: username,
-      apiKey: apiKey,
-      libraryName: libraryName,
-      addressLabel: addressLabel,
-    );
-
-    return _handleLoginResult(result);
-  }
-
   Future<bool> _handleLoginResult(LoginResult result) async {
     if (result.success && result.library != null) {
       // Save to DB

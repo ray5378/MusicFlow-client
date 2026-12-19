@@ -32,7 +32,6 @@ bool _libraryKeyFieldsEqual(MusicLibrary a, MusicLibrary b) {
       a.authType != b.authType ||
       a.username != b.username ||
       a.password != b.password ||
-      a.apiKey != b.apiKey ||
       a.serverType != b.serverType ||
       a.serverVersion != b.serverVersion ||
       a.isOpenSubsonic != b.isOpenSubsonic ||

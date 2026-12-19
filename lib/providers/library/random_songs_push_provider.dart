@@ -77,7 +77,7 @@ class RandomSongsPushClient {
       if (next.url == _activeUrl) return;
       _reconnect();
     });
-    // 库变化(含 apiKey/token 认证信息变化)→ 重新解析 token 并连接。
+    // 库变化(含凭据变化)→ 重新解析 token 并连接。
     _ref.listen<MusicLibrary?>(activeLibraryProvider, (prev, next) {
       if (_disposed) return;
       if (next == null) return;
@@ -211,17 +211,10 @@ class RandomSongsPushClient {
     );
   }
 
-  /// 解析 WebSocket 认证 token:
-  /// - apiKey 认证:直接用服务端用户的长效 apiKey;
-  /// - token 认证:调用主项目登录接口换取 JWT(与 `?token=` 握手协议一致)。
+  /// 解析 WebSocket 认证 token:调用主项目登录接口换取 JWT(与 `?token=` 握手协议一致)。
   Future<String?> _resolveToken() async {
     final lib = _ref.read(activeLibraryProvider);
     if (lib == null) return null;
-    if (lib.authType == MusicLibraryAuthType.apiKey &&
-        lib.apiKey != null &&
-        lib.apiKey!.isNotEmpty) {
-      return lib.apiKey;
-    }
     if (lib.username != null &&
         lib.username!.isNotEmpty &&
         lib.password != null &&

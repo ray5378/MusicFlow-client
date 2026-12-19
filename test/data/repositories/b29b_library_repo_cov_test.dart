@@ -247,12 +247,11 @@ void main() {
     expect(lib.isActive, isFalse);
   });
 
-  test('库行带 apiKey / isOpenSubsonic 时映射透传', () async {
+  test('库行带 isOpenSubsonic 时映射透传', () async {
     await _db.into(_db.musicLibraries).insert(
       MusicLibrariesCompanion.insert(
         id: 'b29b-extra',
         name: 'Extra',
-        apiKey: Value('secret-key'),
         isOpenSubsonic: Value(true),
         isActive: Value(true),
         createdAt: 1700000000000,
@@ -261,7 +260,6 @@ void main() {
     );
 
     final lib = await _find(await _watch(), 'b29b-extra');
-    expect(lib.apiKey, 'secret-key');
     expect(lib.isOpenSubsonic, isTrue);
     expect(lib.isActive, isTrue);
   });

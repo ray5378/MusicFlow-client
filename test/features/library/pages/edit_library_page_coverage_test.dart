@@ -65,7 +65,6 @@ MusicLibrary lib({
   List<ServerAddress> addresses = const <ServerAddress>[],
   String? username = 'admin',
   String? password = 'secret',
-  String? apiKey,
   MusicLibraryAuthType authType = MusicLibraryAuthType.token,
 }) =>
     MusicLibrary(
@@ -73,7 +72,6 @@ MusicLibrary lib({
       name: name,
       username: username,
       password: password,
-      apiKey: apiKey,
       authType: authType,
       isActive: isActive,
       addresses: addresses,
@@ -290,10 +288,6 @@ void main() {
         tester.widget<MusicFlowTextField>(_field(loc.settings_auth_password)!).controller.text,
         'secret',
       );
-      expect(
-        tester.widget<MusicFlowTextField>(_field(loc.settings_api_key)!).controller.text,
-        isEmpty,
-      );
     });
 
     testWidgets('凭据为 null 时回填空串', (tester) async {
@@ -354,25 +348,6 @@ void main() {
       await _tapSave(tester);
       expect(find.text(loc.login_password_required), findsOneWidget);
       verifyNever(() => f.libraryRepository.updateLibrary(any()));
-    });
-
-    testWidgets('填了 API Key 后密码可为空，且 authType 判定为 apiKey',
-        (tester) async {
-      final f = _Fixture();
-      await pumpPage(tester, fixture: f, libraries: <MusicLibrary>[lib()]);
-      final loc = await _loc(tester);
-      await tester.enterText(_field(loc.settings_api_key)!, 'key-123');
-      await tester.enterText(_field(loc.settings_auth_password)!, '');
-      await _tapSave(tester);
-
-      final captured =
-          verify(() => f.libraryRepository.updateLibrary(captureAny()))
-              .captured;
-      expect(captured, hasLength(1));
-      final saved = captured.single as MusicLibrary;
-      expect(saved.authType, MusicLibraryAuthType.apiKey);
-      expect(saved.apiKey, 'key-123');
-      expect(saved.password, isEmpty);
     });
 
     testWidgets('未填 API Key 时 authType 判定为 token 且凭据 trim',

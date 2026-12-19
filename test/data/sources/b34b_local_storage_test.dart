@@ -276,7 +276,6 @@ void main() {
         serverUrl: 'https://srv.example.com',
         username: 'alice',
         password: 'secret',
-        apiKey: 'key-123',
         authType: AuthType.token,
       );
       await LocalStorage.saveServerConfig(config);
@@ -289,7 +288,6 @@ void main() {
       expect(loaded.authType, AuthType.token);
       // prefs 里凭据已被清洗，钥匙串在测试环境不可用 → 读回为空。
       expect(loaded.password, anyOf(isNull, 'secret'));
-      expect(loaded.apiKey, anyOf(isNull, 'key-123'));
 
       await LocalStorage.clearServerConfig();
       expect(await LocalStorage.hasServerConfig(), isFalse);
@@ -301,8 +299,7 @@ void main() {
         'serverUrl': 'https://old.example.com',
         'username': 'bob',
         'password': 'plaintext',
-        'apiKey': null,
-        'authType': 'apiKey',
+        'authType': 'token',
       };
       await raw({'server_config': jsonEncode(legacy)});
       final loaded = await LocalStorage.getServerConfig();

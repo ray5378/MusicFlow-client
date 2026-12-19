@@ -26,7 +26,6 @@ class _EditLibraryPageState extends ConsumerState<EditLibraryPage> {
   late final TextEditingController _nameController;
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
-  late final TextEditingController _apiKeyController;
 
   bool _initialized = false;
 
@@ -36,7 +35,6 @@ class _EditLibraryPageState extends ConsumerState<EditLibraryPage> {
     _nameController = TextEditingController();
     _usernameController = TextEditingController();
     _passwordController = TextEditingController();
-    _apiKeyController = TextEditingController();
   }
 
   @override
@@ -44,7 +42,6 @@ class _EditLibraryPageState extends ConsumerState<EditLibraryPage> {
     _nameController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
-    _apiKeyController.dispose();
     super.dispose();
   }
 
@@ -143,7 +140,6 @@ class _EditLibraryPageState extends ConsumerState<EditLibraryPage> {
     _nameController.text = library.name;
     _usernameController.text = library.username ?? '';
     _passwordController.text = library.password ?? '';
-    _apiKeyController.text = library.apiKey ?? '';
     _initialized = true;
   }
 
@@ -196,23 +192,12 @@ class _EditLibraryPageState extends ConsumerState<EditLibraryPage> {
         ),
         SizedBox(height: context.musicFlowSpacing.md),
         MusicFlowTextField(
-          controller: _apiKeyController,
-          label: loc.settings_api_key,
-          helperText: loc.login_api_key_helper,
-          leadingIcon: AppIcons.key,
-          obscureText: true,
-          textInputAction: TextInputAction.next,
-        ),
-        SizedBox(height: context.musicFlowSpacing.md),
-        MusicFlowTextField(
           controller: _passwordController,
           label: loc.settings_auth_password,
           leadingIcon: AppIcons.shield,
           obscureText: true,
           textInputAction: TextInputAction.done,
           validator: (value) {
-            // 填写 API Key 时优先用 API Key 认证，密码可留空。
-            if (_apiKeyController.text.trim().isNotEmpty) return null;
             if (value == null || value.isEmpty) return loc.login_password_required;
             return null;
           },
@@ -432,12 +417,7 @@ class _EditLibraryPageState extends ConsumerState<EditLibraryPage> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final username = _usernameController.text.trim();
-    final apiKey = _apiKeyController.text.trim();
     final password = _passwordController.text;
-    // 认证方式按填写自动判定：填了 API Key 就用 API Key，否则用 用户名+密码。
-    final authType = apiKey.isNotEmpty
-        ? MusicLibraryAuthType.apiKey
-        : MusicLibraryAuthType.token;
 
     final repository = ref.read(libraryRepositoryProvider);
     final extensions = Map<String, dynamic>.from(original.extensions);
@@ -447,8 +427,6 @@ class _EditLibraryPageState extends ConsumerState<EditLibraryPage> {
       name: _nameController.text,
       username: username,
       password: password,
-      apiKey: apiKey,
-      authType: authType,
       extensions: extensions,
       updatedAt: DateTime.now(),
     );

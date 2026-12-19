@@ -1638,7 +1638,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get library_edit_auth_info_desc =>
-      'Edit the account, password, or API Key used to connect to this library. If an API Key is provided, it takes priority.';
+      'Edit the account and password used to connect to this library.';
 
   @override
   String get library_edit_danger_zone => 'Danger zone';
@@ -3025,7 +3025,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get login_http_insecure_body =>
-      'HTTP does not encrypt traffic. Passwords, API keys, tokens and media requests may be intercepted or tampered with by others on the same network. Only continue if you trust the current network and this server.';
+      'HTTP does not encrypt traffic. Passwords, tokens and media requests may be intercepted or tampered with by others on the same network. Only continue if you trust the current network and this server.';
 
   @override
   String get login_continue_anyway => 'Continue anyway';
@@ -3082,16 +3082,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get login_username_required => 'Please enter a username';
-
-  @override
-  String get login_api_key_label => 'API Key (recommended)';
-
-  @override
-  String get login_api_key_helper =>
-      'Filling in an API Key will prioritize API Key authentication.';
-
-  @override
-  String get login_or_password => 'or use password';
 
   @override
   String get login_password_required => 'Please enter a password';

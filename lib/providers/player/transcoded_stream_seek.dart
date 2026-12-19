@@ -186,11 +186,9 @@ class SeekReloadPlan {
 /// 既不在 `/rest/stream` 路径下,也无法通过改写 URL 让服务端从指定位置重新出流。
 ///
 /// ★ 2026-09-23 真机事故:原先硬性要求 Subsonic 签名三件套(`u`/`t`/`s`),只覆盖
-/// 「用户名+密码登录」一条鉴权路径。客户端还有另外两种形态会让该判据恒 false:
-/// - **API Key 鉴权**:参数是 `apiKey`/`v`/`c`/`f`,**没有** `u`/`t`/`s`;
-/// - 密码登录但库记录里 `password` 缺失(老库/复用旧会话):只带 `v`/`c`/`f`。
-/// 判据一 false,重拉分支被整个跳过 → 又回到「拖到哪都从头播」。
-/// 现改为认「歌曲标识 **或** 任一鉴权痕迹」,两种鉴权都能命中。
+/// 「用户名+密码登录」一条鉴权路径。库记录里 `password` 缺失(老库/复用旧会话)
+/// 时只带 `v`/`c`/`f`,会让该判据恒 false,重拉分支被整个跳过 → 又回到「拖到哪都从头播」。
+/// 现改为认「歌曲标识 **或** 任一鉴权痕迹」,覆盖上述形态。
 bool isServerStreamUrl(String? url) {
   if (url == null || url.isEmpty) return false;
   final uri = Uri.tryParse(url);
@@ -203,11 +201,9 @@ bool isServerStreamUrl(String? url) {
   final q = uri.queryParameters;
   // 歌曲标识:`/rest/stream` 必带 `id`,`/rest/stream-remote` 必带 `provider`。
   final hasIdentity = q.containsKey('id') || q.containsKey('provider');
-  // 鉴权痕迹:token(`u`/`t`/`s`)或 API Key(`apiKey`)任一即可。
-  final hasAuth = q.containsKey('u') ||
-      q.containsKey('t') ||
-      q.containsKey('s') ||
-      q.containsKey('apiKey');
+  // 鉴权痕迹:token(`u`/`t`/`s`)任一即可。
+  final hasAuth =
+      q.containsKey('u') || q.containsKey('t') || q.containsKey('s');
   return hasIdentity || hasAuth;
 }
 

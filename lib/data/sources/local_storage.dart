@@ -234,18 +234,17 @@ class LocalStorage {
 
   /// 保存服务器配置。
   ///
-  /// 凭据（password/apiKey）移入系统钥匙串（CredentialsStore，
+  /// 凭据（password）移入系统钥匙串（CredentialsStore，
   /// Windows DPAPI / Android Keystore 加密），SharedPreferences 只落非敏感配置。
   static Future<void> saveServerConfig(ServerConfig config) async {
     await CredentialsStore.writeAll(
       CredentialsStore.scopeServerConfig,
       'main',
-      {'password': config.password, 'apiKey': config.apiKey},
+      {'password': config.password},
     );
     final prefs = await getPrefs();
     final sanitized = Map<String, dynamic>.from(config.toJson())
-      ..['password'] = null
-      ..['apiKey'] = null;
+      ..['password'] = null;
     await prefs.setString(_keyServerConfig, jsonEncode(sanitized));
     Logger.infoWithTag(_logTag, 'server config saved');
   }
@@ -262,17 +261,13 @@ class LocalStorage {
     try {
       final map = Map<String, dynamic>.from(jsonDecode(json) as Map);
       // 旧版本迁移：prefs 里残留的明文凭据 → 移入钥匙串并从 prefs 清除。
-      if (map['password'] != null || map['apiKey'] != null) {
+      if (map['password'] != null) {
         await CredentialsStore.writeAll(
           CredentialsStore.scopeServerConfig,
           'main',
-          {
-            'password': map['password'] as String?,
-            'apiKey': map['apiKey'] as String?,
-          },
+          {'password': map['password'] as String?},
         );
         map['password'] = null;
-        map['apiKey'] = null;
         await prefs.setString(_keyServerConfig, jsonEncode(map));
         Logger.infoWithTag(
           _logTag,
@@ -283,10 +278,9 @@ class LocalStorage {
       final creds = await CredentialsStore.readAll(
         CredentialsStore.scopeServerConfig,
         'main',
-        const ['password', 'apiKey'],
+        const ['password'],
       );
       map['password'] = creds['password'];
-      map['apiKey'] = creds['apiKey'];
       Logger.debugWithTag(_logTag, 'server config loaded');
       return ServerConfig.fromJson(map);
     } catch (e) {
@@ -300,7 +294,7 @@ class LocalStorage {
     await CredentialsStore.deleteAll(
       CredentialsStore.scopeServerConfig,
       'main',
-      const ['password', 'apiKey'],
+      const ['password'],
     );
     final prefs = await getPrefs();
     await prefs.remove(_keyServerConfig);

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -59,9 +60,25 @@ MusicLibrary _lib() => MusicLibrary(
       name: 'Test',
       createdAt: DateTime(2024),
       updatedAt: DateTime(2024),
-      authType: MusicLibraryAuthType.apiKey,
-      apiKey: 'tk-1',
+      username: 'alice',
+      password: 'secret',
     );
+
+/// 登录桩:WS token 由 /rest/api/v1/auth/login 换取。
+Dio _stubLoginDio() {
+  final dio = Dio();
+  dio.interceptors.clear();
+  dio.interceptors.add(InterceptorsWrapper(
+    onRequest: (options, handler) {
+      handler.resolve(Response<dynamic>(
+        requestOptions: options,
+        data: <String, dynamic>{'token': 'tk-1'},
+        statusCode: 200,
+      ));
+    },
+  ));
+  return dio;
+}
 
 ServerAddress _addr(String url) => ServerAddress(
       id: 'a1',
@@ -132,6 +149,7 @@ void main() {
     return ProviderContainer(overrides: <Override>[
       activeAddressProvider.overrideWith((ref) => address ?? _addr(server.url)),
       activeLibraryProvider.overrideWithValue(_lib()),
+      dioProvider.overrideWithValue(_stubLoginDio()),
       subsonicApiClientProvider.overrideWithValue(api),
       playerProvider.overrideWith(() => player),
       peerRemoteControlProvider.overrideWith(() {
@@ -262,6 +280,7 @@ void main() {
     container = ProviderContainer(overrides: <Override>[
       activeAddressProvider.overrideWith((ref) => null),
       activeLibraryProvider.overrideWithValue(_lib()),
+      dioProvider.overrideWithValue(_stubLoginDio()),
       subsonicApiClientProvider.overrideWithValue(api),
       playerProvider.overrideWith(() => player),
       peerRemoteControlProvider.overrideWith(() {

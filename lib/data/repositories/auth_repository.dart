@@ -49,10 +49,9 @@ class AuthRepository {
           isOpenSubsonic: result.isOpenSubsonic,
           serverType: result.serverType,
           serverVersion: result.serverVersion,
-          supportsApiKey: result.isOpenSubsonic,
         );
       } catch (e) {
-        return ServerCapabilities(isOpenSubsonic: false, supportsApiKey: false);
+        return ServerCapabilities(isOpenSubsonic: false);
       }
     } catch (e) {
       Logger.error('Failed to detect server capabilities', e);
@@ -78,30 +77,11 @@ class AuthRepository {
     );
   }
 
-  /// Login with API Key
-  Future<LoginResult> loginWithApiKey({
-    required String serverUrl,
-    required String username,
-    required String apiKey,
-    String? libraryName,
-    String? addressLabel,
-  }) async {
-    return _attemptLogin(
-      serverUrl: serverUrl,
-      username: username,
-      authType: MusicLibraryAuthType.apiKey,
-      apiKey: apiKey,
-      libraryName: libraryName,
-      addressLabel: addressLabel,
-    );
-  }
-
   Future<LoginResult> _attemptLogin({
     required String serverUrl,
     required String username,
     required MusicLibraryAuthType authType,
     String? password,
-    String? apiKey,
     String? libraryName,
     String? addressLabel,
   }) async {
@@ -123,7 +103,6 @@ class AuthRepository {
         authType: authType,
         username: username,
         password: password,
-        apiKey: apiKey,
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
       );
@@ -334,13 +313,10 @@ class ServerCapabilities {
   final bool isOpenSubsonic;
   final String? serverType;
   final String? serverVersion;
-  final bool supportsApiKey;
-
   ServerCapabilities({
     required this.isOpenSubsonic,
     this.serverType,
     this.serverVersion,
-    required this.supportsApiKey,
   });
 }
 
