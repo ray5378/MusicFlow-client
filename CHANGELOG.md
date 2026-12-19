@@ -2,6 +2,17 @@
 
 本文件记录各版本的主要变更。版本号遵循语义化版本，仅在打 `vX.Y.Z` tag 时由 CI 构建并发布（产物：Android APK / Windows 安装包）。
 
+## [5.17.40]
+
+### Feat
+
+- 安卓8（API 26）64 位兼容：`android/app/build.gradle.kts` 显式锁定 `minSdk = 24`（Android 7.0），不再跟随 `flutter.minSdkVersion` 随 Flutter 升级漂移；新增 CI 守卫 `tool/check-android-minsdk.mjs`（Android minSdk Guard workflow），强制校验 minSdk 显式锁定且 ≤ 26、构建保留 `android-arm64`、AndroidManifest 不得覆盖 minSdk。
+- 音乐库认证移除 API Key：添加 / 编辑音乐库只保留用户名 + 密码登录；清理模型 / 数据库 / 本地存储 / Subsonic 请求参数 / WebSocket token / l10n 文案与相关测试中的 API Key 认证路径；数据库升级至 schemaVersion 7，移除 `music_libraries.api_key` 列并把历史 `auth_type=apiKey` 归一为 `token`。
+
+### Fix
+
+- 安卓 versionCode（buildNumber）改为按提交数单调递增（每条提交占 10 个号，正式版 +1、预发布 +2），修复 main 预发布与同号正式版先后构建时 versionCode 倒挂导致系统拒绝升级的问题。
+
 ## [5.17.39]
 
 ### Feat
