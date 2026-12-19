@@ -33,6 +33,7 @@ import 'package:musicflow_client/providers/cast/dlna_provider.dart';
 import 'package:musicflow_client/providers/library/playlist_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
 
+import '../../../helpers/hover_float_press_scale.dart';
 import '../../../helpers/mocks.dart';
 import '../../player/test_player_notifier.dart';
 
@@ -506,6 +507,10 @@ void main() {
     await _settle(tester);
 
     expect(find.byType(MediaDetailAlbumTile), findsNWidgets(2));
+    expectHoverFloatCardDoesNotShrink(
+      tester,
+      find.byType(MediaDetailAlbumTile).first,
+    );
     expect(find.text('专辑一'), findsOneWidget);
     expect(find.text('专辑二'), findsOneWidget);
     // 歌曲区已收起。

@@ -325,6 +325,51 @@ void main() {
     });
   });
 
+  group('MusicFlowPressable press scale toggle', () {
+    Future<({Size rest, Size pressed})> pressAndMeasure(
+      WidgetTester tester, {
+      required bool enablePressScale,
+    }) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        app(
+          MusicFlowPressable(
+            enablePressScale: enablePressScale,
+            onPressed: () => taps++,
+            child: const SizedBox(
+              key: ValueKey<String>('press-target'),
+              width: 120,
+              height: 80,
+            ),
+          ),
+        ),
+      );
+      final target = find.byKey(const ValueKey<String>('press-target'));
+      final rest = tester.getRect(target).size;
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(MusicFlowPressable)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final pressed = tester.getRect(target).size;
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1, reason: '无论是否缩放，松开后都应触发 onPressed');
+      return (rest: rest, pressed: pressed);
+    }
+
+    testWidgets('默认按下会缩小', (tester) async {
+      final sizes = await pressAndMeasure(tester, enablePressScale: true);
+      expect(sizes.pressed.width, lessThan(sizes.rest.width));
+      expect(sizes.pressed.height, lessThan(sizes.rest.height));
+    });
+
+    testWidgets('enablePressScale=false 点击不缩小（浮窗卡片回归）', (tester) async {
+      final sizes = await pressAndMeasure(tester, enablePressScale: false);
+      expect(sizes.pressed, sizes.rest);
+    });
+  });
+
   group('MusicFlowPressable secondary-button (right-click)', () {
     testWidgets('mouse right-click invokes onLongPress, not onPressed', (
       tester,

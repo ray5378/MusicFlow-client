@@ -15,6 +15,8 @@ import 'package:musicflow_client/data/models/album.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_album_widgets.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 
+import '../../../helpers/hover_float_press_scale.dart';
+
 final List<Album> kAlbums = <Album>[
   Album(
     id: 'al1',
@@ -187,6 +189,10 @@ void main() {
         reason: 'artist 为空时 metadata 只有 songCount 一段',
       );
       expect(find.text('专辑三'), findsOneWidget);
+      expectHoverFloatCardDoesNotShrink(
+        tester,
+        find.byType(DiscoverRecentAlbumCard),
+      );
       expect(tester.takeException(), isNull);
     });
 

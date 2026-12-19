@@ -19,6 +19,8 @@ import 'package:musicflow_client/features/discover/widgets/discover_recommend_wi
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
 
+import '../../../helpers/hover_float_press_scale.dart';
+
 Widget _wrap(
   WidgetTester tester,
   Widget child, {
@@ -208,6 +210,10 @@ void main() {
         ),
       );
       await settle(tester);
+      expectHoverFloatCardDoesNotShrink(
+        tester,
+        find.byType(DiscoverRecommendTile),
+      );
 
       await tester.tap(find.text('可点歌单'));
       await settle(tester);

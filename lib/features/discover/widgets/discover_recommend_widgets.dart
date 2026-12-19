@@ -56,6 +56,7 @@ class DiscoverRecommendTile extends StatelessWidget {
         hoverColor: colors.raised,
         builder: (context, hovered) => MusicFlowPressable(
           semanticLabel: semanticLabel,
+          enablePressScale: false,
           onPressed: onPressed,
           onLongPress: onLongPress,
           minimumSize: const Size(double.infinity, 72),

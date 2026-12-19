@@ -277,6 +277,7 @@ class SearchAlbumCard extends StatelessWidget {
       baseShadows: musicFlowCardRestShadows(context),
       border: Border.all(color: colors.divider),
       builder: (context, hovered) => MusicFlowPressable(
+        enablePressScale: false,
         onPressed: onOpen,
         borderRadius: radius,
         child: ClipRRect(
@@ -405,6 +406,7 @@ class SearchArtistCard extends StatelessWidget {
       baseShadows: musicFlowCardRestShadows(context),
       border: Border.all(color: colors.divider),
       builder: (context, hovered) => MusicFlowPressable(
+        enablePressScale: false,
         onPressed: onOpen,
         borderRadius: radius,
         child: ClipRRect(
@@ -520,6 +522,7 @@ class SearchPlaylistCard extends StatelessWidget {
       baseShadows: musicFlowCardRestShadows(context),
       border: Border.all(color: colors.divider),
       builder: (context, hovered) => MusicFlowPressable(
+        enablePressScale: false,
         onPressed: onOpen,
         borderRadius: radius,
         child: ClipRRect(

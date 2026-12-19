@@ -680,6 +680,7 @@ class _StarredPlaylistTile extends StatelessWidget {
             playlist.name,
             '${playlist.songCount}',
           ),
+          enablePressScale: false,
           onPressed: onPressed,
           onLongPress: onLongPress,
           minimumSize: const Size(96, 96),

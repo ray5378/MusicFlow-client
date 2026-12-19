@@ -258,6 +258,7 @@ class MediaDetailAlbumTile extends StatelessWidget {
             album.name,
             metadata,
           ),
+          enablePressScale: false,
           onPressed: onPressed,
           onLongPress: onLongPress,
           minimumSize: const Size(double.infinity, 64),

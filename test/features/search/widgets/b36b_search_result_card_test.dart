@@ -17,6 +17,8 @@ import 'package:musicflow_client/data/models/search.dart';
 import 'package:musicflow_client/features/search/widgets/search_result_card.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 
+import '../../../helpers/hover_float_press_scale.dart';
+
 SearchSong _song(String id, String name, {String artist = '', String platformLabel = ''}) =>
     SearchSong(id: id, name: name, artist: artist, platformLabel: platformLabel);
 
@@ -134,6 +136,7 @@ void main() {
       );
       expect(error, isNull);
       expect(find.text('酷狗'), findsOneWidget);
+      expectHoverFloatCardDoesNotShrink(tester, find.byType(SearchAlbumCard));
     });
 
     testWidgets('只显示播放按钮 → 仅 1 个图标按钮', (tester) async {
@@ -179,6 +182,7 @@ void main() {
       );
       expect(error, isNull);
       expect(find.text('QQ音乐'), findsOneWidget);
+      expectHoverFloatCardDoesNotShrink(tester, find.byType(SearchPlaylistCard));
     });
 
     testWidgets('trackCount 非空 → 显示「共 N 首」而不是来源', (tester) async {
@@ -212,6 +216,7 @@ void main() {
       expect(error, isNull);
       expect(find.text('某歌手'), findsOneWidget);
       expect(find.text('虾米'), findsOneWidget);
+      expectHoverFloatCardDoesNotShrink(tester, find.byType(SearchArtistCard));
     });
   });
 }

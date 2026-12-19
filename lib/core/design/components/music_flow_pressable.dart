@@ -32,6 +32,7 @@ enum MusicFlowPressableSemanticsMode {
 ///
 /// 统一交互反馈：按下时子组件按 [MusicFlowInteraction.pressedScale] 轻微缩小、
 /// 松开/取消时回弹，全平台(触屏/鼠标/触控板)一律生效；鼠标中键不触发。
+/// 悬浮浮起卡片等容器可传 `enablePressScale: false`：点击不再缩小，仍保留按压高亮。
 /// 鼠标右键按下时立即触发 [onLongPress]（桌面端「右键 = 长按菜单」语义，
 /// InkWell 的长按只响应主按钮，故右键在此处 raw 指针层补上），且不产生
 /// 按压缩放反馈；禁用时(a11y 关闭动画)自动退化为瞬时过渡，不产生缩放。
@@ -50,6 +51,7 @@ class MusicFlowPressable extends StatefulWidget {
     this.semanticsMode = MusicFlowPressableSemanticsMode.singleNode,
     this.enableHaptics = false,
     this.autofocus = false,
+    this.enablePressScale = true,
     this.hoverOverlayColor,
     this.pressedOverlayColor,
   }) : assert(
@@ -73,6 +75,11 @@ class MusicFlowPressable extends StatefulWidget {
   final MusicFlowPressableSemanticsMode semanticsMode;
   final bool enableHaptics;
   final bool autofocus;
+
+  /// 是否在按下时触发按压缩放（默认 true）。
+  /// 悬浮浮起卡片（`MusicFlowHoverFloat`）本身已有悬停上浮/阴影/底色反馈，
+  /// 点击时再缩小会显得突兀，这类容器应传 false：关闭缩放但仍保留按压高亮。
+  final bool enablePressScale;
 
   /// 覆盖 hover 高亮色(默认取主题 accent)。供标题栏这类有特殊 hover 语义的
   /// 控件使用，例如「关闭」按钮 hover 用错误色。传全透明色（alpha == 0）可
@@ -264,8 +271,11 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
         child: pressable,
         builder: (context, child) {
           final v = _feedback.value;
+          final pressedScale = widget.enablePressScale
+              ? 1.0 - (1.0 - interaction.pressedScale) * v
+              : 1.0;
           return Transform.scale(
-            scale: 1.0 - (1.0 - interaction.pressedScale) * v,
+            scale: pressedScale,
             child: Container(
               foregroundDecoration: BoxDecoration(
                 borderRadius: radius,
