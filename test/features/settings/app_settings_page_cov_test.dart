@@ -715,20 +715,24 @@ Future<ProviderContainer> pumpPageWithRouter(WidgetTester tester) async {
   return c;
 }
 
-/// GitHub Releases API 的响应体。
+/// GitHub Releases API（`/releases` 列表）的响应体。
 String releaseJson({
   required String tag,
   String? body,
   String? htmlUrl,
   List<Map<String, Object?>> assets = const <Map<String, Object?>>[],
 }) {
-  return jsonEncode(<String, Object?>{
-    'tag_name': tag,
-    // 不给默认值：留 null 才能走到「发布页 URL 为 null」那半条判断。
-    'html_url': htmlUrl,
-    'body': body,
-    'assets': assets,
-  });
+  return jsonEncode(<Map<String, Object?>>[
+    <String, Object?>{
+      'tag_name': tag,
+      // 不给默认值：留 null 才能走到「发布页 URL 为 null」那半条判断。
+      'html_url': htmlUrl,
+      'body': body,
+      'assets': assets,
+      'draft': false,
+      'prerelease': tag.contains('-'),
+    },
+  ]);
 }
 
 const Map<String, Object?> kWinAsset = <String, Object?>{
@@ -1329,10 +1333,21 @@ void main() {
 
       expect(fakeHttp.calls.length, 1);
       expect(fakeHttp.calls.single, contains('api.github.com'));
+      expect(fakeHttp.calls.single, contains('/releases?'));
       expect(
         find.textContaining(loc!.settings_update_latest('1.0.0')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('30b 最新发布为同号提交版本（main 自动构建 pre-release）→ 视为新版本可升级', (tester) async {
+      fakeHttp.body = releaseJson(tag: 'v1.0.0-28b6c62');
+      await pumpPage(tester);
+
+      await tapCheckUpdate(tester);
+
+      expect(find.text(loc!.settings_update_found), findsOneWidget);
+      expect(find.text('1.0.0 → 1.0.0-28b6c62'), findsOneWidget);
     });
 
     testWidgets('31 网络失败 → 走 atom 兜底也失败后仍报失败', (tester) async {

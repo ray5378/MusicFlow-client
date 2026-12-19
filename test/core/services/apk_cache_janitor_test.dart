@@ -165,6 +165,16 @@ void main() {
     expect(compareAppVersions('5.14', '5.14.0'), 0, reason: '缺位补 0');
     expect(compareAppVersions('5.14.1', '5.14.1.1'), lessThan(0));
     expect(compareAppVersions('x.y.z', '0.0.0'), 0, reason: '非数字按 0');
+    expect(
+      compareAppVersions('5.17.38-28b6c62', '5.17.38'),
+      0,
+      reason: 'main 自动构建的 -提交号后缀不参与数字号比较',
+    );
+    expect(compareAppVersions('5.17.38+123', '5.17.38'), 0);
+    expect(
+      compareAppVersions('5.17.39-abc1234', '5.17.38-28b6c62'),
+      greaterThan(0),
+    );
   });
 
   test('旁车 meta 是 JSON，往返一致（版本 + 下载时刻）', () async {

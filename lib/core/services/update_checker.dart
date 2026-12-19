@@ -95,8 +95,10 @@ class UpdateChecker {
   static const _logTag = 'UPDATE';
   static const _owner = 'ray5378';
   static const _repo = 'MusicFlow-client';
+  /// 发布列表接口（含 pre-release）：不再用 `/releases/latest`，因为它只返回
+  /// 非预发布正式版，会看不到 main 自动构建的提交版本（`vX.Y.Z-<sha>`）。
   static const _apiUrl =
-      'https://api.github.com/repos/$_owner/$_repo/releases/latest';
+      'https://api.github.com/repos/$_owner/$_repo/releases?per_page=30';
   static const _releasesAtomUrl =
       'https://github.com/$_owner/$_repo/releases.atom';
 
@@ -118,6 +120,10 @@ class UpdateChecker {
   );
 
   /// Check for updates against the latest GitHub release.
+  ///
+  /// 拉取 `/releases` 列表（含 pre-release）并选取最新发布的一条：除正式版外，
+  /// main 分支自动构建的提交版本（`v5.17.38-<sha>`）也参与「最新版本」竞争，
+  /// 客户端可直接升级到这些提交版本。
   static Future<UpdateCheckResult> check() async {
     Logger.infoWithTag(_logTag, 'checking for updates…');
 
@@ -126,18 +132,24 @@ class UpdateChecker {
 
     try {
       final response = await _dio.get(_apiUrl);
-      final data = response.data as Map<String, dynamic>;
+      final data = response.data;
+      final latest = pickLatestRelease(
+        data is List ? data : const <dynamic>[],
+      );
+      if (latest == null) {
+        throw const FormatException('releases: no release with tag found');
+      }
 
-      // tag_name is typically "v0.4.0" or "0.4.0"
-      final tagName = (data['tag_name'] as String?) ?? '';
+      // tag_name is typically "v0.4.0" or "0.4.0"（提交版本形如 "v5.17.38-<sha>"）
+      final tagName = (latest['tag_name'] as String?) ?? '';
       final latestVersion = tagName.startsWith('v')
           ? tagName.substring(1)
           : tagName;
 
-      final releaseUrl = data['html_url'] as String?;
-      final releaseNotes = data['body'] as String?;
+      final releaseUrl = latest['html_url'] as String?;
+      final releaseNotes = latest['body'] as String?;
 
-      final rawAssets = data['assets'] as List<dynamic>? ?? [];
+      final rawAssets = latest['assets'] as List<dynamic>? ?? [];
       final assets = rawAssets.map((a) {
         final m = a as Map<String, dynamic>;
         return ReleaseAsset(
@@ -147,7 +159,10 @@ class UpdateChecker {
         );
       }).toList();
 
-      final hasUpdate = _compareVersions(currentVersion, latestVersion) < 0;
+      final hasUpdate = isNewerVersion(
+        currentVersion: currentVersion,
+        latestVersion: latestVersion,
+      );
 
       Logger.infoWithTag(
         _logTag,
@@ -204,12 +219,59 @@ class UpdateChecker {
       _tagFromReleaseUrl(latest.$2, latest.$1),
     );
     return UpdateCheckResult(
-      hasUpdate: _compareVersions(currentVersion, latest.$1) < 0,
+      hasUpdate: isNewerVersion(
+        currentVersion: currentVersion,
+        latestVersion: latest.$1,
+      ),
       currentVersion: currentVersion,
       latestVersion: latest.$1,
       releaseUrl: latest.$2,
       assets: assets,
     );
+  }
+
+  /// 从 GitHub `/releases` 列表里选出最新发布的一条（**含 pre-release**）。
+  ///
+  /// 按 `published_at`（缺失回退 `created_at`）倒序；忽略草稿、没有 tag_name
+  /// 的条目。列表本身已按发布时间倒序，所以只有严格更新才替换，保持稳定。
+  static Map<String, dynamic>? pickLatestRelease(List<dynamic> releases) {
+    Map<String, dynamic>? latest;
+    DateTime? latestAt;
+    for (final raw in releases) {
+      if (raw is! Map) continue;
+      final r = Map<String, dynamic>.from(raw);
+      if (r['draft'] == true) continue;
+      final tag = r['tag_name'];
+      if (tag is! String || tag.trim().isEmpty) continue;
+      final rawStamp = r['published_at'] ?? r['created_at'];
+      final stamp =
+          (rawStamp is String ? DateTime.tryParse(rawStamp) : null) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      if (latest == null || stamp.isAfter(latestAt!)) {
+        latest = r;
+        latestAt = stamp;
+      }
+    }
+    return latest;
+  }
+
+  /// 判断 [latestVersion] 相对 [currentVersion] 是否为可升级的新版本。
+  ///
+  /// · 数字号不同：按数字号比较（`5.17.37 < 5.17.38`）；
+  /// · 数字号相同：正式版 → 提交版本（`5.17.38` → `5.17.38-28b6c62`）以及
+  ///   旧提交版本 → 新提交版本都视为有更新（提交版本也参与「最新版本」）；
+  ///   提交版本 → 同号正式版不算更新（同号正式版是提交版本的 tag 基线，
+  ///   避免出现同号降级提示）。
+  static bool isNewerVersion({
+    required String currentVersion,
+    required String latestVersion,
+  }) {
+    final current = currentVersion.trim();
+    final latest = latestVersion.trim();
+    if (current == latest) return false;
+    final cmp = compareVersions(current, latest);
+    if (cmp != 0) return cmp < 0;
+    return RegExp(r'[-+]').hasMatch(latest);
   }
 
   /// 从 release 页 URL 里取回 tag 原文（atom 的 link 形如
@@ -303,9 +365,19 @@ class UpdateChecker {
 
   /// Compare two semver-like version strings.
   /// Returns negative if a < b, 0 if equal, positive if a > b.
-  static int _compareVersions(String a, String b) {
-    final aParts = a.split('.').map((s) => int.tryParse(s) ?? 0).toList();
-    final bParts = b.split('.').map((s) => int.tryParse(s) ?? 0).toList();
+  ///
+  /// 只比较数字主体，忽略 `-<提交号/预发布>` / `+<构建元数据>` 后缀：
+  /// main 自动构建的 `5.17.38-28b6c62` 数字号仍为 `5.17.38`。
+  static int compareVersions(String a, String b) {
+    List<int> parts(String s) {
+      // 版本主体在第一个 '-' 或 '+' 之前，例如
+      // `5.17.38-28b6c62` → `5.17.38`、`5.17.38+123` → `5.17.38`。
+      final core = s.trim().split(RegExp(r'[-+]')).first;
+      return core.split('.').map((e) => int.tryParse(e.trim()) ?? 0).toList();
+    }
+
+    final aParts = parts(a);
+    final bParts = parts(b);
     final length = aParts.length > bParts.length
         ? aParts.length
         : bParts.length;

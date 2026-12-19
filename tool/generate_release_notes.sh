@@ -22,8 +22,9 @@ fi
 
 # Determine the previous version tag (largest v* tag < current), or fall back to
 # the root commit so the first release covers the whole history.
+# 只看纯数字正式 tag（vX.Y.Z），排除 main 自动构建的预发布 tag（vX.Y.Z-<sha>）。
 prev_tag="$(git tag --sort=-version:refname \
-  | grep -E '^v[0-9]' \
+  | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
   | grep -Fxv "$current_tag" \
   | head -n1 || true)"
 min="$(git rev-list --max-parents=0 "$current_tag" 2>/dev/null | tail -n1 || true)"

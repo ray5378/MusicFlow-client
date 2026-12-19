@@ -66,11 +66,17 @@ class ApkMeta {
 
 /// 比较两个 `x.y.z` 形式的版本号：a < b 返回负数，相等 0，a > b 正数。
 ///
-/// 与 `UpdateChecker` 内部的比较口径一致（缺位补 0、非数字按 0），但**刻意
-/// 单独实现**：检测逻辑是既有稳定代码，清理逻辑不该反过来依赖它的私有方法。
+/// 与 `UpdateChecker` 内部的比较口径一致（缺位补 0、非数字按 0，忽略
+/// `-<预发布>` / `+<构建元数据>` 后缀），但**刻意单独实现**：检测逻辑是既有
+/// 稳定代码，清理逻辑不该反过来依赖它的私有方法。
 int compareAppVersions(String a, String b) {
-  List<int> parts(String s) =>
-      s.split('.').map((e) => int.tryParse(e.trim()) ?? 0).toList();
+  List<int> parts(String s) {
+    // 版本主体在第一个 '-' 或 '+' 之前：main 自动构建的 `5.17.38-28b6c62`
+    // 按数字号 `5.17.38` 参与比较。
+    final core = s.trim().split(RegExp(r'[-+]')).first;
+    return core.split('.').map((e) => int.tryParse(e.trim()) ?? 0).toList();
+  }
+
   final aParts = parts(a);
   final bParts = parts(b);
   final length = aParts.length > bParts.length ? aParts.length : bParts.length;
