@@ -66,7 +66,8 @@ Color musicFlowSongRowMoreHoverFill(BuildContext context) {
 
 /// A media-first song row styled after MusicFlow Web's `SongTable` row:
 /// - 整行悬停：上浮 5px + 底部立体阴影 + 底色高亮；封面淡入播放遮罩、序号换播放图标。
-/// - 正在播放：黄色渐变底 + 黄色加粗标题 + 左侧跳动条。
+/// - 正在播放：黄色渐变底 + 黄色加粗标题 + 左侧跳动条；已有常驻高亮，
+///   不再响应悬停（避免鼠标移上去二次高亮/阴影透底把行压暗导致文字看不清）。
 /// - 列随窗口宽度自适应：宽屏显示序号/歌手/专辑/时长列，窄屏收敛为紧凑两行信息。
 class MusicFlowSongRow extends StatelessWidget {
   const MusicFlowSongRow({
@@ -192,7 +193,9 @@ class MusicFlowSongRow extends StatelessWidget {
           return RepaintBoundary(
             child: MusicFlowHoverFloat(
               borderRadius: _kSongRowBorderRadius,
-              // 正在播放：MF 黄色左右渐变底（悬停时保留渐变，仅做上浮/阴影）。
+              // 正在播放：MF 黄色左右渐变底；已有常驻高亮，关闭悬停响应 ——
+              // 悬停阴影是深色模糊块，会从半透明渐变底透出来把整行压暗，
+              // 叠加后黄色标题看不清，因此不再上浮/投影/换底色。
               baseGradient: highlightCurrent
                   ? LinearGradient(
                       begin: Alignment.centerLeft,
@@ -203,6 +206,7 @@ class MusicFlowSongRow extends StatelessWidget {
                       ],
                     )
                   : null,
+              hoverEnabled: !highlightCurrent,
               hoverColor: highlightCurrent
                   ? null
                   : musicFlowSongRowHoverFill(context),

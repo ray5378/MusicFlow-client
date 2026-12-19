@@ -125,6 +125,7 @@ class MusicFlowHoverFloat extends StatefulWidget {
     this.border,
     this.lift = kMusicFlowHoverLift,
     this.sheen = true,
+    this.hoverEnabled = true,
     this.hoverShadows,
     this.baseShadows,
   });
@@ -149,6 +150,13 @@ class MusicFlowHoverFloat extends StatefulWidget {
 
   final double lift;
   final bool sheen;
+
+  /// 是否响应鼠标悬停（默认 true）。
+  ///
+  /// 置 false 时不追踪悬停：不上浮、不投影、不切换底色、不触发扫光，
+  /// [builder] 的 `hovered` 恒为 false。用于本身已有常驻高亮的容器
+  /// （如正在播放的歌曲行），避免鼠标移上去再次高亮导致内容看不清。
+  final bool hoverEnabled;
 
   /// 悬停阴影；为 null 时用主题化的默认底部立体阴影
   /// （见 [musicFlowCardHoverShadows]）。
@@ -183,7 +191,7 @@ class _MusicFlowHoverFloatState extends State<MusicFlowHoverFloat>
   }
 
   void _handleEnter(PointerEnterEvent event) {
-    if (_hovered) return;
+    if (!widget.hoverEnabled || _hovered) return;
     setState(() => _hovered = true);
     if (widget.sheen && !context.musicFlowReduceMotion) {
       _ensureSheenController().forward(from: 0);
@@ -200,20 +208,20 @@ class _MusicFlowHoverFloatState extends State<MusicFlowHoverFloat>
   /// 避免 AnimatedContainer 在 decoration 与 null 之间插值：
   /// Flutter 的 BoxDecoration.scale/BoxShadow.scale 只缩偏移与模糊、不缩阴影颜色，
   /// 动画中途会留下一个边缘清晰、颜色不衰减的黑色实心块（鼠标移出时整行发黑）。
-  ({Color? color, Gradient? gradient}) _resolveFill() {
+  ({Color? color, Gradient? gradient}) _resolveFill(bool hovered) {
     final hasGradient =
         widget.baseGradient != null || widget.hoverGradient != null;
     if (hasGradient) {
       final rest = widget.baseGradient ?? widget.hoverGradient!.scale(0.0);
       final hot = widget.hoverGradient ?? widget.baseGradient!;
-      return (color: null, gradient: _hovered ? hot : rest);
+      return (color: null, gradient: hovered ? hot : rest);
     }
     if (widget.baseColor == null && widget.hoverColor == null) {
       return (color: null, gradient: null);
     }
     final rest = widget.baseColor ?? widget.hoverColor!.withValues(alpha: 0.0);
     final hot = widget.hoverColor ?? widget.baseColor!;
-    return (color: _hovered ? hot : rest, gradient: null);
+    return (color: hovered ? hot : rest, gradient: null);
   }
 
   /// 常态阴影：未显式给出时，用与悬停阴影同数量、同几何但全透明的阴影占位，
@@ -241,7 +249,8 @@ class _MusicFlowHoverFloatState extends State<MusicFlowHoverFloat>
     final motion = context.musicFlowMotion;
     final radius = widget.borderRadius ?? BorderRadius.zero;
     final duration = motion.resolve(context, kMusicFlowHoverDuration);
-    final fill = _resolveFill();
+    final hovered = widget.hoverEnabled && _hovered;
+    final fill = _resolveFill(hovered);
     final hoverShadows =
         widget.hoverShadows ?? musicFlowCardHoverShadows(context);
     final restShadows = _resolveRestShadows(hoverShadows);
@@ -252,18 +261,18 @@ class _MusicFlowHoverFloatState extends State<MusicFlowHoverFloat>
       child: AnimatedContainer(
         duration: duration,
         curve: motion.easeOut,
-        transform: Matrix4.translationValues(0, _hovered ? -widget.lift : 0, 0),
+        transform: Matrix4.translationValues(0, hovered ? -widget.lift : 0, 0),
         decoration: BoxDecoration(
           color: fill.color,
           gradient: fill.gradient,
           borderRadius: radius,
-          boxShadow: _hovered ? hoverShadows : restShadows,
+          boxShadow: hovered ? hoverShadows : restShadows,
         ),
         child: Stack(
           fit: StackFit.passthrough,
           clipBehavior: Clip.none,
           children: <Widget>[
-            widget.builder(context, _hovered),
+            widget.builder(context, hovered),
             if (widget.sheen)
               Positioned.fill(
                 child: IgnorePointer(

@@ -5,6 +5,7 @@ import 'package:musicflow_client/core/theme/app_theme.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/widgets/song_list_item.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,7 +55,10 @@ void main() {
       ),
     );
     await tester.pump();
-    expectHoverFloatCardHasNoPressFeedback(tester, find.byType(MusicFlowSongRow));
+    expectHoverFloatCardHasNoPressFeedback(
+      tester,
+      find.byType(MusicFlowSongRow),
+    );
 
     final rowSemantics = find.bySemanticsLabel(RegExp('正在播放.*已收藏.*试听'));
     final moreSemantics = find.bySemanticsLabel('${song.title}，更多操作');
@@ -76,6 +80,67 @@ void main() {
     await tester.tap(rowSemantics);
     await tester.tap(moreSemantics);
     expect((playCount, moreCount), (1, 1));
+  });
+
+  testWidgets('正在播放行已有高亮：鼠标悬停不再二次高亮（不上浮/不投影/不遮罩）', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: MusicFlowSongRow(
+              song: song,
+              isCurrent: true,
+              onPressed: () {},
+              onMorePressed: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    Container floatContainer() => tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byType(MusicFlowHoverFloat),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    BoxDecoration floatDecoration() =>
+        floatContainer().decoration! as BoxDecoration;
+
+    final rest = floatDecoration();
+    expect(rest.gradient, isA<LinearGradient>(), reason: '正在播放行应有常驻黄色渐变底');
+    expect(rest.color, isNull);
+    expect(rest.boxShadow!.every((shadow) => shadow.color.a == 0), isTrue);
+    expect(find.byIcon(AppIcons.play), findsNothing);
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await tester.pump();
+
+    await gesture.moveTo(tester.getCenter(find.byType(MusicFlowSongRow)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final hovered = floatDecoration();
+    expect(hovered.gradient, rest.gradient, reason: '悬停不得换掉正在播放的高亮底色');
+    for (final shadow in hovered.boxShadow!) {
+      expect(shadow.color.a, 0, reason: '深色悬停阴影不得透过半透明渐变底把整行压暗');
+    }
+    expect(floatContainer().transform?.getTranslation().y ?? 0, 0);
+    expect(
+      find.byIcon(AppIcons.play),
+      findsNothing,
+      reason: '正在播放行悬停不叠加封面播放遮罩',
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('legacy row maps its long-press menu to a visible more target', (

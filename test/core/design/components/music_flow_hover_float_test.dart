@@ -113,6 +113,61 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('hoverEnabled=false：悬停不上浮/不投影/不换底色，builder 恒为未悬停', (
+    tester,
+  ) async {
+    final hoveredStates = <bool>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: MusicFlowHoverFloat(
+              borderRadius: BorderRadius.circular(8),
+              hoverColor: _hoverFill,
+              hoverEnabled: false,
+              sheen: false,
+              builder: (context, hovered) {
+                hoveredStates.add(hovered);
+                return const SizedBox(
+                  width: 320,
+                  height: 64,
+                  child: Text('static'),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    final containerFinder = find
+        .descendant(
+          of: find.byType(AnimatedContainer),
+          matching: find.byType(Container),
+        )
+        .first;
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await tester.pump();
+    expect(_decorationOf(tester).color?.a ?? 0, 0);
+
+    await gesture.moveTo(tester.getCenter(find.byType(MusicFlowHoverFloat)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final decoration = _decorationOf(tester);
+    expect(decoration.color?.a ?? 0, 0);
+    for (final shadow in decoration.boxShadow!) {
+      expect(shadow.color.a, 0);
+    }
+    final container = tester.widget<Container>(containerFinder);
+    expect(container.transform?.getTranslation().y ?? 0, 0);
+    expect(hoveredStates, isNotEmpty);
+    expect(hoveredStates, everyElement(isFalse));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('悬停渐变底色（播放中行）回退时同样逐项插值', (tester) async {
     const gradient = LinearGradient(
       colors: <Color>[Color(0x2EF8BF28), Color(0x08F8BF28)],
