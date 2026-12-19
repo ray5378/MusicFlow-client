@@ -128,6 +128,7 @@ class MusicFlowHoverFloat extends StatefulWidget {
     this.hoverEnabled = true,
     this.hoverShadows,
     this.baseShadows,
+    this.shadowOutsideOnly = false,
   });
 
   final Widget Function(BuildContext context, bool hovered) builder;
@@ -164,6 +165,14 @@ class MusicFlowHoverFloat extends StatefulWidget {
 
   /// 常态阴影；为 null 时常态不投阴影（悬停才出现）。
   final List<BoxShadow>? baseShadows;
+
+  /// 是否把悬停阴影限制在卡片外侧（不铺到卡片内部）。
+  ///
+  /// 半透明底色（如正在播放行的黄色渐变底）用普通 `BoxDecoration` 阴影时，
+  /// 深色阴影会垫在底色下面透出来把整行压暗。置 true 后改为单独一层只画
+  /// 圆角卡片外侧的阴影（底部托举感不变），行内底色保持原样；上浮、底色、
+  /// 扫光、描边等其余行为不变。
+  final bool shadowOutsideOnly;
 
   @override
   State<MusicFlowHoverFloat> createState() => _MusicFlowHoverFloatState();
@@ -255,61 +264,165 @@ class _MusicFlowHoverFloatState extends State<MusicFlowHoverFloat>
         widget.hoverShadows ?? musicFlowCardHoverShadows(context);
     final restShadows = _resolveRestShadows(hoverShadows);
 
+    final card = AnimatedContainer(
+      duration: duration,
+      curve: motion.easeOut,
+      transform: Matrix4.translationValues(0, hovered ? -widget.lift : 0, 0),
+      decoration: BoxDecoration(
+        color: fill.color,
+        gradient: fill.gradient,
+        borderRadius: radius,
+        // 半透明底色时阴影改由下层「只画外侧」的阴影层负责，避免透底压暗。
+        boxShadow: widget.shadowOutsideOnly
+            ? null
+            : (hovered ? hoverShadows : restShadows),
+      ),
+      child: Stack(
+        fit: StackFit.passthrough,
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          widget.builder(context, hovered),
+          if (widget.sheen)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: AnimatedBuilder(
+                    animation: _ensureSheenController(),
+                    builder: (context, _) {
+                      final controller = _ensureSheenController();
+                      if (controller.value == 0 || controller.value == 1) {
+                        return const SizedBox.shrink();
+                      }
+                      return CustomPaint(
+                        painter: _HoverSheenPainter(
+                          progress: controller.value,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          if (widget.border != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    border: widget.border,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (!widget.shadowOutsideOnly) {
+      return MouseRegion(
+        onEnter: _handleEnter,
+        onExit: _handleExit,
+        child: card,
+      );
+    }
+
+    // 阴影层垫在卡片下面、只画圆角矩形外侧；与卡片共用同一悬停进度，
+    // 让阴影随上浮一起出现/收起，同时不会透进半透明底色把行内压暗。
     return MouseRegion(
       onEnter: _handleEnter,
       onExit: _handleExit,
-      child: AnimatedContainer(
-        duration: duration,
-        curve: motion.easeOut,
-        transform: Matrix4.translationValues(0, hovered ? -widget.lift : 0, 0),
-        decoration: BoxDecoration(
-          color: fill.color,
-          gradient: fill.gradient,
-          borderRadius: radius,
-          boxShadow: hovered ? hoverShadows : restShadows,
-        ),
-        child: Stack(
-          fit: StackFit.passthrough,
-          clipBehavior: Clip.none,
-          children: <Widget>[
-            widget.builder(context, hovered),
-            if (widget.sheen)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ClipRRect(
-                    borderRadius: radius,
-                    child: AnimatedBuilder(
-                      animation: _ensureSheenController(),
-                      builder: (context, _) {
-                        final controller = _ensureSheenController();
-                        if (controller.value == 0 || controller.value == 1) {
-                          return const SizedBox.shrink();
-                        }
-                        return CustomPaint(
-                          painter: _HoverSheenPainter(
-                            progress: controller.value,
-                          ),
-                        );
-                      },
-                    ),
+      child: Stack(
+        fit: StackFit.passthrough,
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Positioned.fill(
+            child: IgnorePointer(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: hovered ? 1 : 0),
+                duration: duration,
+                curve: motion.easeOut,
+                builder: (context, progress, _) => CustomPaint(
+                  key: const Key('music-flow-hover-shadow-outside'),
+                  painter: _OutsideHoverShadowPainter(
+                    progress: progress,
+                    restShadows: restShadows,
+                    hoverShadows: hoverShadows,
+                    radius: radius,
+                    lift: widget.lift,
                   ),
                 ),
               ),
-            if (widget.border != null)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      border: widget.border,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+            ),
+          ),
+          card,
+        ],
       ),
     );
+  }
+}
+
+/// 只画在圆角卡片外侧的悬停阴影：用 evenOdd 裁剪挖掉卡片内部，
+/// 再把各层模糊阴影画到外侧（避免深色块透过半透明底色）。
+class _OutsideHoverShadowPainter extends CustomPainter {
+  const _OutsideHoverShadowPainter({
+    required this.progress,
+    required this.restShadows,
+    required this.hoverShadows,
+    required this.radius,
+    required this.lift,
+  });
+
+  final double progress;
+  final List<BoxShadow> restShadows;
+  final List<BoxShadow> hoverShadows;
+  final BorderRadius radius;
+  final double lift;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || progress <= 0) return;
+    final rect = Rect.fromLTWH(
+      0,
+      -lift * progress,
+      size.width,
+      size.height,
+    );
+    final cardRRect = radius.toRRect(rect);
+    // 裁剪区域 = 很大的外框 − 卡片圆角矩形。
+    final outside = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(const Rect.fromLTRB(-4096, -4096, 4096, 4096))
+      ..addRRect(cardRRect);
+    canvas.save();
+    canvas.clipPath(outside);
+    for (var i = 0; i < hoverShadows.length; i++) {
+      final rest = i < restShadows.length ? restShadows[i] : hoverShadows[i];
+      final hover = hoverShadows[i];
+      final color = Color.lerp(rest.color, hover.color, progress);
+      if (color == null || color.a <= 0) continue;
+      final offset =
+          Offset.lerp(rest.offset, hover.offset, progress) ?? Offset.zero;
+      final blur = (rest.blurRadius + (hover.blurRadius - rest.blurRadius) * progress);
+      final spread =
+          rest.spreadRadius + (hover.spreadRadius - rest.spreadRadius) * progress;
+      final paint = Paint()..color = color;
+      if (blur > 0) {
+        // 与 BoxShadow.toPaint 相同的模糊半径换算（0.57735 * blur + 0.5）。
+        paint.maskFilter = MaskFilter.blur(BlurStyle.normal, blur * 0.57735 + 0.5);
+      }
+      canvas.drawRRect(cardRRect.shift(offset).inflate(spread), paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _OutsideHoverShadowPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.restShadows != restShadows ||
+        oldDelegate.hoverShadows != hoverShadows ||
+        oldDelegate.radius != radius ||
+        oldDelegate.lift != lift;
   }
 }
 

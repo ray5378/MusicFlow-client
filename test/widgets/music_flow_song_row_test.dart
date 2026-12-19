@@ -82,7 +82,7 @@ void main() {
     expect((playCount, moreCount), (1, 1));
   });
 
-  testWidgets('正在播放行已有高亮：鼠标悬停不再二次高亮（不上浮/不投影/不遮罩）', (tester) async {
+  testWidgets('正在播放行悬停：只上浮 + 底部外阴影，不二次高亮、封面不动', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -117,7 +117,7 @@ void main() {
     final rest = floatDecoration();
     expect(rest.gradient, isA<LinearGradient>(), reason: '正在播放行应有常驻黄色渐变底');
     expect(rest.color, isNull);
-    expect(rest.boxShadow!.every((shadow) => shadow.color.a == 0), isTrue);
+    expect(rest.boxShadow, isNull, reason: '阴影由独立外侧阴影层绘制，不垫在渐变底下');
     expect(find.byIcon(AppIcons.play), findsNothing);
 
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -131,14 +131,31 @@ void main() {
 
     final hovered = floatDecoration();
     expect(hovered.gradient, rest.gradient, reason: '悬停不得换掉正在播放的高亮底色');
-    for (final shadow in hovered.boxShadow!) {
-      expect(shadow.color.a, 0, reason: '深色悬停阴影不得透过半透明渐变底把整行压暗');
-    }
-    expect(floatContainer().transform?.getTranslation().y ?? 0, 0);
+    expect(hovered.color, isNull, reason: '不得叠加第二层悬停底色');
+    expect(
+      hovered.boxShadow,
+      isNull,
+      reason: '半透明渐变底不得用普通 BoxDecoration 阴影（会透底压暗整行）',
+    );
+    expect(
+      find.byKey(const Key('music-flow-hover-shadow-outside')),
+      findsOneWidget,
+      reason: '悬停阴影改由只画卡片外侧的独立阴影层负责',
+    );
+    expect(
+      floatContainer().transform?.getTranslation().y,
+      -kMusicFlowHoverLift,
+      reason: '正在播放行悬停也要上浮',
+    );
     expect(
       find.byIcon(AppIcons.play),
       findsNothing,
       reason: '正在播放行悬停不叠加封面播放遮罩',
+    );
+    expect(
+      find.byKey(const Key('music-flow-song-playing-bars')),
+      findsOneWidget,
+      reason: '悬停时左侧仍显示正在播放跳动条',
     );
     expect(tester.takeException(), isNull);
   });
