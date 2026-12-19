@@ -35,7 +35,7 @@ import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
 
-import '../../../helpers/hover_float_press_scale.dart';
+import '../../../helpers/hover_float_press_feedback.dart';
 
 Album _album({
   String id = 'al-1',
@@ -126,7 +126,7 @@ void main() {
       expect(find.text('王菲'), findsOneWidget);
       // 封面 id 为空 → 音乐占位图标。
       expect(find.byIcon(AppIcons.music), findsOneWidget);
-      expectHoverFloatCardDoesNotShrink(
+      expectHoverFloatCardHasNoPressFeedback(
         tester,
         find.byType(MusicFlowAlbumTile),
       );
@@ -188,7 +188,7 @@ void main() {
       expect(find.text('王菲'), findsOneWidget);
       expect(find.byIcon(AppIcons.heart), findsOneWidget);
       expect(find.byIcon(AppIcons.chevronRight), findsOneWidget);
-      expectHoverFloatCardDoesNotShrink(tester, find.byType(MusicFlowAlbumRow));
+      expectHoverFloatCardHasNoPressFeedback(tester, find.byType(MusicFlowAlbumRow));
 
       await tester.tap(find.text('寓言'));
       await tester.pump();
@@ -234,7 +234,7 @@ void main() {
       expect(find.textContaining('5'), findsOneWidget, reason: '专辑数标签应渲染数字 5');
       // coverArt 为空 → 人像占位图标。
       expect(find.byIcon(AppIcons.profile), findsOneWidget);
-      expectHoverFloatCardDoesNotShrink(
+      expectHoverFloatCardHasNoPressFeedback(
         tester,
         find.byType(MusicFlowArtistRow),
       );

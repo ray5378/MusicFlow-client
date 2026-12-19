@@ -52,7 +52,7 @@ class MusicFlowAlbumTile extends StatelessWidget {
         border: Border.all(color: colors.divider),
         builder: (context, hovered) => MusicFlowPressable(
           semanticLabel: semanticLabel,
-          enablePressScale: false,
+          pressedOverlayColor: Colors.transparent,
           onPressed: onPressed,
           onLongPress: onLongPress,
           minimumSize: const Size(96, 96),
@@ -196,7 +196,7 @@ class MusicFlowAlbumRow extends StatelessWidget {
           if (artist.isNotEmpty) artist,
           if (album.starred) loc.widgets_song_favorite,
         ].join('，'),
-        enablePressScale: false,
+        pressedOverlayColor: Colors.transparent,
         onPressed: onPressed,
         onLongPress: onLongPress,
         minimumSize: Size(
@@ -308,7 +308,7 @@ class MusicFlowArtistRow extends StatelessWidget {
           if (albumCount != null)
             loc.library_album_count(albumCount.toString()),
         ].join('，'),
-        enablePressScale: false,
+        pressedOverlayColor: Colors.transparent,
         onPressed: onPressed,
         onLongPress: onLongPress,
         minimumSize: Size(
@@ -408,7 +408,7 @@ class MusicFlowArtistTile extends StatelessWidget {
             if (albumCount != null)
               loc.library_album_count(albumCount.toString()),
           ].join('，'),
-          enablePressScale: false,
+          pressedOverlayColor: Colors.transparent,
           onPressed: onPressed,
           onLongPress: onLongPress,
           minimumSize: const Size(96, 96),

@@ -244,7 +244,7 @@ class MusicFlowSongRow extends StatelessWidget {
                 final main = hasMainAction
                     ? MusicFlowPressable(
                         semanticLabel: semanticLabel,
-                        enablePressScale: false,
+                        pressedOverlayColor: Colors.transparent,
                         selected: selectionMode
                             ? selected
                             : (isCurrent ? true : null),

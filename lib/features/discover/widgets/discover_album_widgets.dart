@@ -165,7 +165,7 @@ class DiscoverRecentAlbumCard extends StatelessWidget {
           border: Border.all(color: colors.divider),
           builder: (context, hovered) => MusicFlowPressable(
             semanticLabel: semanticLabel,
-            enablePressScale: false,
+            pressedOverlayColor: Colors.transparent,
             onPressed: onPressed,
             onLongPress: onLongPress,
             minimumSize: Size(width, height),

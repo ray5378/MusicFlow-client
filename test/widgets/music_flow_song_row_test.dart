@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/hover_float_press_scale.dart';
+import '../helpers/hover_float_press_feedback.dart';
 
 void main() {
   final song = Song(
@@ -54,7 +54,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expectHoverFloatCardDoesNotShrink(tester, find.byType(MusicFlowSongRow));
+    expectHoverFloatCardHasNoPressFeedback(tester, find.byType(MusicFlowSongRow));
 
     final rowSemantics = find.bySemanticsLabel(RegExp('正在播放.*已收藏.*试听'));
     final moreSemantics = find.bySemanticsLabel('${song.title}，更多操作');

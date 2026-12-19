@@ -20,7 +20,7 @@ import 'package:musicflow_client/features/discover/widgets/discover_playlist_wid
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
 
-import '../../../helpers/hover_float_press_scale.dart';
+import '../../../helpers/hover_float_press_feedback.dart';
 
 Playlist _playlist({String? coverArt}) => Playlist(
   id: 'pl-1',
@@ -71,7 +71,7 @@ void main() {
       expect(find.text('晨间歌单'), findsOneWidget);
       expect(find.byIcon(AppIcons.playlist), findsOneWidget);
       expect(find.byType(CoverArtImage), findsNothing);
-      expectHoverFloatCardDoesNotShrink(
+      expectHoverFloatCardHasNoPressFeedback(
         tester,
         find.byType(DiscoverPlaylistTile),
       );
@@ -137,7 +137,7 @@ void main() {
       );
       expect(find.text('推荐歌单'), findsOneWidget);
       expect(find.byIcon(AppIcons.playlist), findsOneWidget);
-      expectHoverFloatCardDoesNotShrink(
+      expectHoverFloatCardHasNoPressFeedback(
         tester,
         find.byType(DiscoverPlaylistCard),
       );

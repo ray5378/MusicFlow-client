@@ -427,4 +427,46 @@ void main() {
     expect(cover.left, greaterThan(tile.left), reason: '封面不应紧贴列左缘');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('随机歌曲行点击：不缩小且不出现内部二次高亮', (tester) async {
+    final h = _Harness(
+      width: 360,
+      cache: _FakeCache(
+        cached: (
+          songs: <Song>[_song('s1', '晴天'), _song('s2', '七里香')],
+          cachedAt: DateTime.now(),
+        ),
+      ),
+      fetchResult: <Song>[_song('s1', '晴天'), _song('s2', '七里香')],
+    );
+    await h.pump(tester, size: const Size(360, 800));
+
+    final tile = find.byType(DiscoverSongTile).first;
+    final pressable = find
+        .descendant(of: tile, matching: find.byType(MusicFlowPressable))
+        .first;
+    expect(
+      tester.widget<MusicFlowPressable>(pressable).pressedOverlayColor,
+      Colors.transparent,
+      reason: '浮窗歌曲行应关闭内部按下次级高亮',
+    );
+
+    final rest = tester.getRect(pressable).size;
+    final gesture = await tester.startGesture(tester.getCenter(pressable));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.getRect(pressable).size, rest, reason: '点击不缩小');
+    expect(
+      find.descendant(
+        of: pressable,
+        matching: find.byKey(
+          const ValueKey<String>('music-flow-press-highlight'),
+        ),
+      ),
+      findsNothing,
+      reason: '点击不出现内部二次高亮层',
+    );
+    await gesture.cancel();
+    await tester.pump(const Duration(milliseconds: 300));
+  });
 }

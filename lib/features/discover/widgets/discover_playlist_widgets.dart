@@ -32,7 +32,7 @@ class DiscoverPlaylistTile extends StatelessWidget {
           semanticLabel:
               '${playlist.name}，'
               '${loc.discover_track_count('${playlist.songCount}')}',
-          enablePressScale: false,
+          pressedOverlayColor: Colors.transparent,
           onPressed: onPressed,
           onLongPress: onLongPress,
           minimumSize: const Size(double.infinity, 72),
@@ -248,7 +248,7 @@ class DiscoverPlaylistCard extends StatelessWidget {
           builder: (context, hovered) => Semantics(
             label: semanticLabel,
             child: MusicFlowPressable(
-              enablePressScale: false,
+              pressedOverlayColor: Colors.transparent,
               onPressed: onPressed,
               onLongPress: onLongPress,
               minimumSize: Size(width, width),

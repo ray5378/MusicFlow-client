@@ -325,16 +325,14 @@ void main() {
     });
   });
 
-  group('MusicFlowPressable press scale toggle', () {
-    Future<({Size rest, Size pressed})> pressAndMeasure(
-      WidgetTester tester, {
-      required bool enablePressScale,
-    }) async {
+  group('MusicFlowPressable press feedback', () {
+    const highlightKey = ValueKey<String>('music-flow-press-highlight');
+
+    testWidgets('按下不缩小，仍触发回调', (tester) async {
       var taps = 0;
       await tester.pumpWidget(
         app(
           MusicFlowPressable(
-            enablePressScale: enablePressScale,
             onPressed: () => taps++,
             child: const SizedBox(
               key: ValueKey<String>('press-target'),
@@ -354,19 +352,53 @@ void main() {
       final pressed = tester.getRect(target).size;
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(taps, 1, reason: '无论是否缩放，松开后都应触发 onPressed');
-      return (rest: rest, pressed: pressed);
-    }
-
-    testWidgets('默认按下会缩小', (tester) async {
-      final sizes = await pressAndMeasure(tester, enablePressScale: true);
-      expect(sizes.pressed.width, lessThan(sizes.rest.width));
-      expect(sizes.pressed.height, lessThan(sizes.rest.height));
+      expect(taps, 1, reason: '松开后应触发 onPressed');
+      expect(pressed, rest, reason: '按压缩放已全局移除，点击不缩小');
     });
 
-    testWidgets('enablePressScale=false 点击不缩小（浮窗卡片回归）', (tester) async {
-      final sizes = await pressAndMeasure(tester, enablePressScale: false);
-      expect(sizes.pressed, sizes.rest);
+    testWidgets('默认按下时绘制前景色高亮层', (tester) async {
+      await tester.pumpWidget(
+        app(
+          MusicFlowPressable(
+            onPressed: () {},
+            child: const SizedBox(width: 120, height: 80),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(MusicFlowPressable)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final highlight = find.byKey(highlightKey);
+      expect(highlight, findsOneWidget);
+      final container = tester.widget<Container>(highlight);
+      final decoration = container.foregroundDecoration! as BoxDecoration;
+      expect(decoration.color!.a, greaterThan(0));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('pressedOverlayColor 透明时关闭内部次级高亮', (tester) async {
+      await tester.pumpWidget(
+        app(
+          MusicFlowPressable(
+            pressedOverlayColor: Colors.transparent,
+            onPressed: () {},
+            child: const SizedBox(width: 120, height: 80),
+          ),
+        ),
+      );
+      final highlight = find.byKey(highlightKey);
+      expect(highlight, findsNothing);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(MusicFlowPressable)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(highlight, findsNothing, reason: '透明按下高亮不渲染前景色层');
+      await gesture.up();
+      await tester.pumpAndSettle();
     });
   });
 

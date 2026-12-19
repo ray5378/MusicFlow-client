@@ -19,7 +19,7 @@ import 'package:musicflow_client/features/discover/widgets/discover_recommend_wi
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/cover_art_image.dart';
 
-import '../../../helpers/hover_float_press_scale.dart';
+import '../../../helpers/hover_float_press_feedback.dart';
 
 Widget _wrap(
   WidgetTester tester,
@@ -210,7 +210,7 @@ void main() {
         ),
       );
       await settle(tester);
-      expectHoverFloatCardDoesNotShrink(
+      expectHoverFloatCardHasNoPressFeedback(
         tester,
         find.byType(DiscoverRecommendTile),
       );

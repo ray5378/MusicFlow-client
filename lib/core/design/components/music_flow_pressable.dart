@@ -30,12 +30,12 @@ enum MusicFlowPressableSemanticsMode {
 /// target still has an accessible keyboard path without changing its pointer
 /// tap behavior.
 ///
-/// 统一交互反馈：按下时子组件按 [MusicFlowInteraction.pressedScale] 轻微缩小、
-/// 松开/取消时回弹，全平台(触屏/鼠标/触控板)一律生效；鼠标中键不触发。
-/// 悬浮浮起卡片等容器可传 `enablePressScale: false`：点击不再缩小，仍保留按压高亮。
+/// 统一交互反馈：按下时只叠加前景色按压高亮（不再缩放子组件），松开/取消时
+/// 经 240ms 渐淡消失，全平台(触屏/鼠标/触控板)一律生效；鼠标中键与鼠标右键
+/// 都不产生按压反馈。悬浮浮起卡片等外层已统一铺高亮底色的容器可传透明
+/// [pressedOverlayColor] 关闭按下次级高亮，交由外层容器统一反馈。
 /// 鼠标右键按下时立即触发 [onLongPress]（桌面端「右键 = 长按菜单」语义，
-/// InkWell 的长按只响应主按钮，故右键在此处 raw 指针层补上），且不产生
-/// 按压缩放反馈；禁用时(a11y 关闭动画)自动退化为瞬时过渡，不产生缩放。
+/// InkWell 的长按只响应主按钮，故右键在此处 raw 指针层补上）。
 class MusicFlowPressable extends StatefulWidget {
   const MusicFlowPressable({
     super.key,
@@ -51,7 +51,6 @@ class MusicFlowPressable extends StatefulWidget {
     this.semanticsMode = MusicFlowPressableSemanticsMode.singleNode,
     this.enableHaptics = false,
     this.autofocus = false,
-    this.enablePressScale = true,
     this.hoverOverlayColor,
     this.pressedOverlayColor,
   }) : assert(
@@ -76,17 +75,14 @@ class MusicFlowPressable extends StatefulWidget {
   final bool enableHaptics;
   final bool autofocus;
 
-  /// 是否在按下时触发按压缩放（默认 true）。
-  /// 悬浮浮起卡片（`MusicFlowHoverFloat`）本身已有悬停上浮/阴影/底色反馈，
-  /// 点击时再缩小会显得突兀，这类容器应传 false：关闭缩放但仍保留按压高亮。
-  final bool enablePressScale;
-
   /// 覆盖 hover 高亮色(默认取主题 accent)。供标题栏这类有特殊 hover 语义的
   /// 控件使用，例如「关闭」按钮 hover 用错误色。传全透明色（alpha == 0）可
   /// 关闭 InkWell 的 hover 叠色，交由外层容器统一绘制悬停底色。
   final Color? hoverOverlayColor;
 
-  /// 覆盖按下高亮色(默认取主题 accent)。
+  /// 覆盖按下高亮色(默认取主题 accent)。传全透明色（alpha == 0）可关闭
+  /// 按下次级高亮（不绘制前景色层，交由外层容器统一反馈），例如
+  /// 悬浮浮起卡片/歌曲行这类已有整行高亮底板的容器。
   final Color? pressedOverlayColor;
 
   @override
@@ -116,6 +112,9 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
 
   /// 是否仍处于物理按下状态(决定松开后是从峰值回弹而非停在半途)。
   bool _pressed = false;
+
+  /// 是否启用前景色按压高亮（[pressedOverlayColor] 传全透明色时关闭）。
+  bool get _pressFeedbackEnabled => widget.pressedOverlayColor?.a != 0;
 
   bool get _interactive =>
       widget.onPressed != null ||
@@ -235,7 +234,7 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
                         states,
                       ) {
                         if (!_interactive) return Colors.transparent;
-                        // 按下高亮由下方按压缩放反馈(Transform+前景色)统一绘制,
+                        // 按下高亮由下方前景色按压反馈统一绘制,
                         // InkWell 仅保留 hover 高亮,避免叠加浑浊。
                         if (states.contains(WidgetState.hovered)) {
                           // 透明视为「关闭 hover 叠色」（如歌曲行由外层统一铺整行底色），
@@ -257,37 +256,37 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
     );
 
     // 按压反馈：用 raw 指针监听(透明、不参与手势竞技场,不吞事件、不干扰滚动/
-    // 拖拽)追踪按下/松开,由 [_feedback] 控制器统一驱动「缩放 + 高亮闪现」。
+    // 拖拽)追踪按下/松开,由 [_feedback] 控制器驱动前景色高亮闪现——
+    // 全局只做高亮、不做缩放（浮窗/卡片/歌曲行点击均不缩小）。
     // 点按后经 [_pressOut] 渐淡回弹,因此快速点按与桌面端鼠标左键都能看清反馈;
     // 鼠标中键与 hover 不触发；鼠标右键单独在 [_handlePointerDown] 中
     // 触发 [onLongPress]（菜单语义），同样不产生按压反馈。
+    // [pressedOverlayColor] 为全透明时关闭前景色高亮层，交由外层容器反馈。
+    final Widget feedback = _pressFeedbackEnabled
+        ? AnimatedBuilder(
+            animation: _feedback,
+            child: pressable,
+            builder: (context, child) {
+              final v = _feedback.value;
+              return Container(
+                key: const ValueKey<String>('music-flow-press-highlight'),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: radius,
+                  color: pressedOverlay.withValues(
+                    alpha: _pressHighlightAlpha * v,
+                  ),
+                ),
+                child: child,
+              );
+            },
+          )
+        : pressable;
     return Listener(
       onPointerDown: _handlePointerDown,
       onPointerUp: (_) => _handlePointerRelease(),
       onPointerCancel: (_) => _handlePointerRelease(),
       behavior: HitTestBehavior.deferToChild,
-      child: AnimatedBuilder(
-        animation: _feedback,
-        child: pressable,
-        builder: (context, child) {
-          final v = _feedback.value;
-          final pressedScale = widget.enablePressScale
-              ? 1.0 - (1.0 - interaction.pressedScale) * v
-              : 1.0;
-          return Transform.scale(
-            scale: pressedScale,
-            child: Container(
-              foregroundDecoration: BoxDecoration(
-                borderRadius: radius,
-                color: pressedOverlay.withValues(
-                  alpha: _pressHighlightAlpha * v,
-                ),
-              ),
-              child: child,
-            ),
-          );
-        },
-      ),
+      child: feedback,
     );
   }
 
@@ -311,6 +310,8 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
     }
     // 排除鼠标中键：仅主键(触屏或鼠标左键)触发按压反馈。
     if (event.buttons == kMiddleMouseButton) return;
+    // 外层已统一反馈（pressedOverlayColor 透明）时不再启动高亮动画。
+    if (!_pressFeedbackEnabled) return;
     _pressed = true;
     _feedback.animateTo(1.0, duration: _pressIn);
   }
@@ -327,6 +328,7 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
 
   /// 键盘激活(Enter/Space)时也闪现一次按压反馈,保证无障碍用户可见。
   void _activatePulse() {
+    if (!_pressFeedbackEnabled) return;
     _feedback.value = 0;
     _feedback.animateTo(1.0, duration: _pressIn).whenComplete(() {
       if (mounted && !_pressed) _feedback.animateBack(0.0, duration: _pressOut);

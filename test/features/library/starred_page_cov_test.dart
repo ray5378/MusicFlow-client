@@ -18,7 +18,7 @@ import 'package:musicflow_client/providers/library/playlist_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
 
 import '../player/test_player_notifier.dart';
-import '../../helpers/hover_float_press_scale.dart';
+import '../../helpers/hover_float_press_feedback.dart';
 
 void main() {
   final emptyStarred = StarredResult(
@@ -65,7 +65,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('收藏歌单'), findsOneWidget);
-    expectHoverFloatCardDoesNotShrink(
+    expectHoverFloatCardHasNoPressFeedback(
       tester,
       find.byType(MusicFlowHoverFloat).first,
     );
@@ -96,7 +96,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('收藏歌手'), findsOneWidget);
-    expectHoverFloatCardDoesNotShrink(
+    expectHoverFloatCardHasNoPressFeedback(
       tester,
       find.byType(MusicFlowArtistTile).first,
     );
