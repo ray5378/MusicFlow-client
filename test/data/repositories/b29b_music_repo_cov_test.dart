@@ -623,6 +623,25 @@ void main() {
       expect(result.albums.single.id, 'sa1');
       expect(result.songs.single.id, 'ss1');
       expect(result.isEmpty, isFalse);
+      // 响应未带总数时回退为列表长度。
+      expect(result.songTotal, 1);
+      expect(result.albumTotal, 1);
+      expect(result.artistTotal, 1);
+    });
+
+    test('解析 starred2 的 songTotal / albumTotal / artistTotal 总数', () async {
+      api.scripted['/rest/getStarred2'] = <dynamic>[
+        _json('{"starred2":{"songTotal":123,"albumTotal":45,"artistTotal":6,'
+            '"artist":[{"id":"sr1","name":"SR1"}],'
+            '"album":[{"id":"sa1","name":"SA1"}],'
+            '"song":[{"id":"ss1"}]}}'),
+      ];
+
+      final result = await repo.getStarred();
+
+      expect(result.songTotal, 123);
+      expect(result.albumTotal, 45);
+      expect(result.artistTotal, 6);
     });
 
     test('缺少 starred2 时返回空结果', () async {

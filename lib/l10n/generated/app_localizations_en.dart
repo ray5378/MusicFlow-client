@@ -2150,6 +2150,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String library_starred_label_with_count(String label, String count) {
+    return '$label (favorites, $count)';
+  }
+
+  @override
   String get library_starred_load_failed => 'Favorites load failed';
 
   @override

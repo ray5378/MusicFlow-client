@@ -2025,6 +2025,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String library_starred_label_with_count(String label, String count) {
+    return '$label（收藏，$count 项）';
+  }
+
+  @override
   String get library_starred_load_failed => '收藏加载失败';
 
   @override

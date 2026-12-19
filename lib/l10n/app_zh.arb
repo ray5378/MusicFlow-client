@@ -1889,6 +1889,17 @@
       }
     }
   },
+  "library_starred_label_with_count": "{label}（收藏，{count} 项）",
+  "@library_starred_label_with_count": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "library_starred_load_failed": "收藏加载失败",
   "@library_starred_load_failed": {
     "description": "library_starred_load_failed"

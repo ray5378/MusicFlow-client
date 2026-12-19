@@ -103,6 +103,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('分栏标题显示服务端总数（歌单/歌曲/专辑/歌手）', (tester) async {
+    await _pumpStarred(
+      tester,
+      starred: StarredResult(
+        artists: <Artist>[Artist(id: 'artist-1', name: '收藏歌手', starred: true)],
+        albums: <Album>[
+          Album(
+            id: 'album-1',
+            name: '收藏专辑',
+            artist: '收藏歌手',
+            songCount: 1,
+            duration: 200,
+            starred: true,
+          ),
+        ],
+        songs: <Song>[Song(id: 'song-1', title: '收藏歌曲', starred: true)],
+        // 总数取服务端字段，不依赖当前页/列表长度。
+        artistTotal: 9,
+        albumTotal: 12,
+        songTotal: 321,
+      ),
+      playlists: <Playlist>[
+        _playlist(),
+        Playlist(
+          id: 'playlist-2',
+          name: '收藏歌单二',
+          songCount: 3,
+          duration: 600,
+          favorite: true,
+        ),
+      ],
+    );
+
+    String countOf(StarredTab tab) => tester
+        .widget<Text>(
+          find.byKey(ValueKey<String>('starred-tab-count-${tab.name}')),
+        )
+        .data!;
+
+    expect(countOf(StarredTab.playlists), '2');
+    expect(countOf(StarredTab.songs), '321');
+    expect(countOf(StarredTab.albums), '12');
+    expect(countOf(StarredTab.artists), '9');
+    expect(find.text('共收藏 344 项'), findsOneWidget);
+
+    // 标签文本保持独立，切换到其它分区后计数仍常驻。
+    await tester.tap(find.text('专辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('收藏专辑'), findsOneWidget);
+    expect(countOf(StarredTab.playlists), '2');
+    expect(countOf(StarredTab.songs), '321');
+    expect(countOf(StarredTab.albums), '12');
+    expect(countOf(StarredTab.artists), '9');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('大字体时歌单和专辑改用列表布局', (tester) async {
     await _pumpStarred(
       tester,
@@ -274,8 +330,7 @@ Future<void> _pumpStarredWithOverrides(
   await tester.pumpWidget(
     ProviderScope(
       overrides: <Override>[
-        playerProvider.overrideWith(() => player ?? _RecordingPlayerNotifier(),
-        ),
+        playerProvider.overrideWith(() => player ?? _RecordingPlayerNotifier()),
         ...overrides,
       ],
       child: MaterialApp(

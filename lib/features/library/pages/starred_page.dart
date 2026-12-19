@@ -49,12 +49,23 @@ class StarredPage extends ConsumerWidget {
     final loadFailed = ref.watch(starredLoadFailedProvider);
     final playlistsLoadFailed = ref.watch(favoritePlaylistsLoadFailedProvider);
     final value = starredAsync.valueOrNull;
-    final total = value == null
+    final playlists = playlistsAsync.valueOrNull;
+    final playlistsCount = playlistsLoadFailed ? null : playlists?.length;
+    final countsReady = value != null && !loadFailed;
+    // 各分区数量来自服务端总数（歌曲/专辑/歌手取 getStarred2 的 *Total，
+    // 歌单取分页接口 total 对应的完整收藏歌单数），与 Web 收藏页一致。
+    final tabCounts = <int?>[
+      playlistsCount,
+      countsReady ? value.songTotal : null,
+      countsReady ? value.albumTotal : null,
+      countsReady ? value.artistTotal : null,
+    ];
+    final total = !countsReady
         ? null
-        : value.songs.length +
-              value.albums.length +
-              value.artists.length +
-              (playlistsAsync.valueOrNull?.length ?? 0);
+        : value.songTotal +
+              value.albumTotal +
+              value.artistTotal +
+              (playlistsCount ?? 0);
     // 标题下方只显示收藏总数。
     final subtitleText = total == null
         ? null
@@ -84,7 +95,7 @@ class StarredPage extends ConsumerWidget {
                     title: loc.library_starred_title,
                     subtitle: subtitleText,
                   ),
-                  _StarredTabStrip(controller: controller),
+                  _StarredTabStrip(controller: controller, counts: tabCounts),
                   const MusicFlowDivider(),
                 ],
               ),
@@ -541,9 +552,12 @@ class StarredPage extends ConsumerWidget {
 }
 
 class _StarredTabStrip extends StatefulWidget {
-  const _StarredTabStrip({required this.controller});
+  const _StarredTabStrip({required this.controller, required this.counts});
 
   final TabController controller;
+
+  /// 四个分区（歌单/歌曲/专辑/歌手）对应的数量；尚未加载或加载失败时为 null。
+  final List<int?> counts;
 
   @override
   State<_StarredTabStrip> createState() => _StarredTabStripState();
@@ -599,50 +613,90 @@ class _StarredTabStripState extends State<_StarredTabStrip> {
           children: <Widget>[
             for (var index = 0; index < labels.length; index++)
               Expanded(
-                child: MusicFlowPressable(
-                  semanticLabel: loc.library_starred_label(labels[index]),
-                  selected: widget.controller.index == index,
-                  onPressed: () => widget.controller.animateTo(
-                    index,
-                    duration: context.musicFlowMotion.resolve(
-                      context,
-                      context.musicFlowMotion.state,
-                    ),
-                    curve: context.musicFlowMotion.easeOut,
-                  ),
-                  minimumSize: Size(
-                    double.infinity,
-                    context.musicFlowInteraction.minimumTouchTarget,
-                  ),
-                  borderRadius: context.musicFlowRadii.control,
-                  child: Ink(
-                    decoration: BoxDecoration(
-                      color: widget.controller.index == index
-                          ? context.musicFlowColors.accent.withValues(
-                              alpha: 0.14,
-                            )
-                          : Colors.transparent,
-                      borderRadius: context.musicFlowRadii.control,
-                    ),
-                    child: Center(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: context.musicFlowSpacing.xs,
-                        ),
-                        child: Text(
-                          labels[index],
-                          style: context.musicFlowTypography.label.copyWith(
-                            color: widget.controller.index == index
-                                ? context.musicFlowColors.accent
-                                : context.musicFlowColors.muted,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                child: _buildTab(
+                  context,
+                  loc: loc,
+                  index: index,
+                  label: labels[index],
+                  count: index < widget.counts.length
+                      ? widget.counts[index]
+                      : null,
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTab(
+    BuildContext context, {
+    required AppLocalizations loc,
+    required int index,
+    required String label,
+    required int? count,
+  }) {
+    final colors = context.musicFlowColors;
+    final selected = widget.controller.index == index;
+    final foreground = selected ? colors.accent : colors.muted;
+    final semanticLabel = count == null
+        ? loc.library_starred_label(label)
+        : loc.library_starred_label_with_count(label, '$count');
+    return MusicFlowPressable(
+      semanticLabel: semanticLabel,
+      selected: selected,
+      onPressed: () => widget.controller.animateTo(
+        index,
+        duration: context.musicFlowMotion.resolve(
+          context,
+          context.musicFlowMotion.state,
+        ),
+        curve: context.musicFlowMotion.easeOut,
+      ),
+      minimumSize: Size(
+        double.infinity,
+        context.musicFlowInteraction.minimumTouchTarget,
+      ),
+      borderRadius: context.musicFlowRadii.control,
+      child: Ink(
+        decoration: BoxDecoration(
+          color: selected
+              ? colors.accent.withValues(alpha: 0.14)
+              : Colors.transparent,
+          borderRadius: context.musicFlowRadii.control,
+        ),
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.musicFlowSpacing.xs,
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    label,
+                    style: context.musicFlowTypography.label.copyWith(
+                      color: foreground,
+                    ),
+                  ),
+                  if (count != null) ...<Widget>[
+                    SizedBox(width: context.musicFlowSpacing.xxs),
+                    Text(
+                      '$count',
+                      key: ValueKey<String>(
+                        'starred-tab-count-${StarredTab.values[index].name}',
+                      ),
+                      style: context.musicFlowTypography.metadata.copyWith(
+                        color: foreground,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

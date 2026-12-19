@@ -503,7 +503,16 @@ class MusicRepository {
               .toList() ??
           [];
 
-      return StarredResult(artists: artists, albums: albums, songs: songs);
+      return StarredResult(
+        artists: artists,
+        albums: albums,
+        songs: songs,
+        // 总数以服务端字段为准（与 Web 收藏页一致：分页/缺失引用时
+        // 列表长度可能小于总数）。
+        artistTotal: (starred['artistTotal'] as num?)?.toInt(),
+        albumTotal: (starred['albumTotal'] as num?)?.toInt(),
+        songTotal: (starred['songTotal'] as num?)?.toInt(),
+      );
     } catch (e) {
       Logger.error('Failed to get starred', e);
       rethrow;
@@ -575,16 +584,32 @@ class SearchResult {
 }
 
 /// 收藏结果
+///
+/// 除三类收藏列表外，还保存服务端 `getStarred2` 返回的 `songTotal` /
+/// `albumTotal` / `artistTotal`（对齐 Web 收藏页的分栏计数来源）。
+/// 未显式给出总数时（本地缓存或测试构造）回退为列表长度。
 class StarredResult {
   final List<Artist> artists;
   final List<Album> albums;
   final List<Song> songs;
+  final int? _artistTotal;
+  final int? _albumTotal;
+  final int? _songTotal;
 
   StarredResult({
     required this.artists,
     required this.albums,
     required this.songs,
-  });
+    int? artistTotal,
+    int? albumTotal,
+    int? songTotal,
+  }) : _artistTotal = artistTotal,
+       _albumTotal = albumTotal,
+       _songTotal = songTotal;
+
+  int get artistTotal => _artistTotal ?? artists.length;
+  int get albumTotal => _albumTotal ?? albums.length;
+  int get songTotal => _songTotal ?? songs.length;
 
   bool get isEmpty => artists.isEmpty && albums.isEmpty && songs.isEmpty;
 }

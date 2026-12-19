@@ -3735,6 +3735,12 @@ abstract class AppLocalizations {
   /// **'{label}（收藏）'**
   String library_starred_label(String label);
 
+  /// No description provided for @library_starred_label_with_count.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label}（收藏，{count} 项）'**
+  String library_starred_label_with_count(String label, String count);
+
   /// library_starred_load_failed
   ///
   /// In zh, this message translates to:

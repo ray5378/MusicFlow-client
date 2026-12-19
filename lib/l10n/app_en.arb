@@ -1889,6 +1889,17 @@
       }
     }
   },
+  "library_starred_label_with_count": "{label} (favorites, {count})",
+  "@library_starred_label_with_count": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "library_starred_load_failed": "Favorites load failed",
   "@library_starred_load_failed": {
     "description": "library_starred_load_failed"
