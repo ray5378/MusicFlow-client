@@ -52,6 +52,47 @@ void main() {
       expect(latest?['tag_name'], 'v5.17.38-28b6c62');
     });
 
+    test('pickLatestRelease 数字号优先，同号提交版本按发布时间取新', () {
+      // 数字号更大者胜出，即使发布时间更早。
+      final byNumber = UpdateChecker.pickLatestRelease(<dynamic>[
+        <String, dynamic>{
+          'tag_name': 'v5.17.39',
+          'published_at': '2026-12-19T06:00:00Z',
+        },
+        <String, dynamic>{
+          'tag_name': 'v5.17.38-fffffff',
+          'published_at': '2026-12-19T08:00:00Z',
+        },
+      ]);
+      expect(byNumber?['tag_name'], 'v5.17.39');
+
+      // 同数字号：带提交号后缀的预发布晚于同号正式版，与发布时间无关。
+      final suffixWins = UpdateChecker.pickLatestRelease(<dynamic>[
+        <String, dynamic>{
+          'tag_name': 'v5.17.38-28b6c62',
+          'published_at': '2026-12-18T00:00:00Z',
+        },
+        <String, dynamic>{
+          'tag_name': 'v5.17.38',
+          'published_at': '2026-12-19T00:00:00Z',
+        },
+      ]);
+      expect(suffixWins?['tag_name'], 'v5.17.38-28b6c62');
+
+      // 同号两个提交版本：发布时间更晚的是最新 main 提交。
+      final newerCommit = UpdateChecker.pickLatestRelease(<dynamic>[
+        <String, dynamic>{
+          'tag_name': 'v5.17.38-28b6c62',
+          'published_at': '2026-12-19T07:13:00Z',
+        },
+        <String, dynamic>{
+          'tag_name': 'v5.17.38-a1b2c3d',
+          'published_at': '2026-12-19T08:20:00Z',
+        },
+      ]);
+      expect(newerCommit?['tag_name'], 'v5.17.38-a1b2c3d');
+    });
+
     test('pickLatestRelease 忽略草稿与缺 tag 条目', () {
       final latest = UpdateChecker.pickLatestRelease(<dynamic>[
         <String, dynamic>{
@@ -78,6 +119,14 @@ void main() {
           latestVersion: '5.17.38-28b6c62',
         ),
         isTrue,
+      );
+      expect(
+        UpdateChecker.isNewerVersion(
+          currentVersion: '5.17.37',
+          latestVersion: '5.17.38-28b6c62',
+        ),
+        isTrue,
+        reason: '数字号不同按数字号比较',
       );
       expect(
         UpdateChecker.isNewerVersion(

@@ -5,8 +5,9 @@ name: Version Guard
 # ⚠️ 这里刻意监听 tags: ["*"] 而不是 ["v*"] —— 只监听 v* 的话,误打一个名为 "main"
 # 的 tag 根本不会触发任何检查,等于没拦;监听全部 tag 才能让非法 tag **进来就被判红**。
 # 客户端正式发版走 tag；main 推送自动构建以 pre-release 发布（版本号形如
-# vX.Y.Z-<sha>，数字号不变 + 提交号，仍须通过本守卫）。本守卫负责在版本号
-# 被解析出来之前拦住非数字版本，并禁止 workflow 把 github.ref_name 当版本号。
+# vX.Y.Z-<sha>，数字号不变 + 提交号，客户端检查更新也会纳入这些提交版本）。
+# 本守卫负责在版本号被解析出来之前拦住非数字版本，并禁止 workflow 把
+# github.ref_name 当版本号。
 on:
   push:
     branches: [main]

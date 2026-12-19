@@ -167,14 +167,62 @@ void main() {
     expect(compareAppVersions('x.y.z', '0.0.0'), 0, reason: '非数字按 0');
     expect(
       compareAppVersions('5.17.38-28b6c62', '5.17.38'),
-      0,
-      reason: 'main 自动构建的 -提交号后缀不参与数字号比较',
+      greaterThan(0),
+      reason: '同数字号的提交版本晚于正式版（否则待装提交包会被误判为已装）',
     );
     expect(compareAppVersions('5.17.38+123', '5.17.38'), 0);
     expect(
       compareAppVersions('5.17.39-abc1234', '5.17.38-28b6c62'),
       greaterThan(0),
     );
+    expect(
+      compareAppVersions('5.17.38-28b6c62', '5.17.38-a1b2c3d'),
+      0,
+      reason: '不同提交后缀仅凭字符串无法排序，返回 0 交给调用方保守处理',
+    );
+    expect(sameAppVersion('5.17.38-28b6c62', '5.17.38'), isFalse);
+    expect(sameAppVersion('5.17.38-28b6c62', '5.17.38-28b6c62'), isTrue);
+    expect(
+      sameAppVersion('5.17.38-28b6c62', '5.17.38-28b6c62+123'),
+      isTrue,
+      reason: '+构建元数据不参与版本身份',
+    );
+    expect(
+      sameAppVersion('5.17.38-28b6c62', '5.17.38-a1b2c3d'),
+      isFalse,
+    );
+  });
+
+  test('已装正式版时，刚下载的同号提交版本更新包不被清理', () async {
+    final apk = await makeApk('MusicFlow-v51738-28b6c62-android.apk');
+    final now = DateTime.utc(2026, 12, 19, 10);
+    await writeMeta(apk, '5.17.38-28b6c62', now.subtract(const Duration(hours: 1)));
+
+    await cleanupInstalledApks(
+      pkgInfo: () async => '5.17.38',
+      dirs: <Directory>[dir],
+      now: () => now,
+    );
+
+    expect(
+      await apk.exists(),
+      isTrue,
+      reason: '5.17.38 -> 5.17.38-<sha> 的待装包还没安装，不能当「已装」删掉',
+    );
+  });
+
+  test('已装同号提交版本后，正式版旧包被清理', () async {
+    final apk = await makeApk('MusicFlow-v51738-android.apk');
+    final now = DateTime.utc(2026, 12, 19, 10);
+    await writeMeta(apk, '5.17.38', now.subtract(const Duration(hours: 1)));
+
+    await cleanupInstalledApks(
+      pkgInfo: () async => '5.17.38-28b6c62',
+      dirs: <Directory>[dir],
+      now: () => now,
+    );
+
+    expect(await apk.exists(), isFalse, reason: '正式版包低于当前运行的提交版本，已过期');
   });
 
   test('旁车 meta 是 JSON，往返一致（版本 + 下载时刻）', () async {

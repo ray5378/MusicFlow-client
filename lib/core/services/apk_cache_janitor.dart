@@ -141,8 +141,15 @@ bool _shouldDelete(
 }) {
   // 孤儿包：没有 meta 就无从判断版本，留着只会在「未知版本」上继续堆。
   if (meta == null) return true;
-  // 已装成功：meta 版本 <= 当前运行版本 ⇒ 这个包已经被装上去了。
-  if (compareAppVersions(meta.version, currentVersion) <= 0) return true;
+  // 已装成功：meta 版本低于当前运行版本，或与当前运行版本完全一致（含提交
+  // 号后缀）⇒ 这个包已经被装上去了。
+  // 同号但提交号不同（例如当前跑正式版 5.17.38、刚下完待装的
+  // 5.17.38-<sha>）不能当「已装」删掉，否则用户下载的更新包会被启动清理吞掉；
+  // 无法排序时交给 24 小时兜底。
+  final cmp = compareAppVersions(meta.version, currentVersion);
+  if (cmp < 0 || (cmp == 0 && sameAppVersion(meta.version, currentVersion))) {
+    return true;
+  }
   // 装了但没成：超过 24 小时就当垃圾。
   return now.difference(meta.downloadedAt) > kApkRetainAfterFailure;
 }

@@ -230,12 +230,18 @@ class UpdateChecker {
     );
   }
 
-  /// 从 GitHub `/releases` 列表里选出最新发布的一条（**含 pre-release**）。
+  /// 从 GitHub `/releases` 列表里选出最新的一项（**含 pre-release**）。
   ///
-  /// 按 `published_at`（缺失回退 `created_at`）倒序；忽略草稿、没有 tag_name
-  /// 的条目。列表本身已按发布时间倒序，所以只有严格更新才替换，保持稳定。
+  /// 选取口径与「提交版本也是正式版本序列的一员」一致：
+  /// · 先比数字号，数字号大者优先（`5.17.39` 胜过 `5.17.38-<sha>`，与发布时间无关）；
+  /// · 数字号相同时，带 `-提交号` 后缀的预发布版本晚于同号正式版；
+  /// · 数字号相同且都带提交号后缀时，取发布时间（`published_at`，缺失回退
+  ///   `created_at`）更新的一条 —— main 每次推送都会发布一条 pre-release，
+  ///   发布时间最新即最新 main 提交。
+  /// 忽略草稿、没有 tag_name 的条目。
   static Map<String, dynamic>? pickLatestRelease(List<dynamic> releases) {
     Map<String, dynamic>? latest;
+    String? latestVersion;
     DateTime? latestAt;
     for (final raw in releases) {
       if (raw is! Map) continue;
@@ -243,25 +249,67 @@ class UpdateChecker {
       if (r['draft'] == true) continue;
       final tag = r['tag_name'];
       if (tag is! String || tag.trim().isEmpty) continue;
+      final trimmed = tag.trim();
+      final version = trimmed.startsWith('v') ? trimmed.substring(1) : trimmed;
       final rawStamp = r['published_at'] ?? r['created_at'];
       final stamp =
           (rawStamp is String ? DateTime.tryParse(rawStamp) : null) ??
           DateTime.fromMillisecondsSinceEpoch(0);
-      if (latest == null || stamp.isAfter(latestAt!)) {
+      var better = latest == null;
+      if (!better) {
+        final numeric = compareVersions(version, latestVersion!);
+        if (numeric != 0) {
+          better = numeric > 0;
+        } else {
+          final suffixCmp = _compareSameNumericSuffix(version, latestVersion);
+          if (suffixCmp != 0) {
+            better = suffixCmp > 0;
+          } else if (stamp.isAfter(latestAt!)) {
+            better = true;
+          }
+        }
+      }
+      if (better) {
         latest = r;
+        latestVersion = version;
         latestAt = stamp;
       }
     }
     return latest;
   }
 
+  /// 同数字号下比较后缀有无：无后缀（正式版）< 有 `-提交号` 后缀。
+  /// 两个不同的提交后缀仅凭字符串无法排序，返回 0 交回发布时间决定；
+  /// 后缀完全相同也返回 0（同 tag 重复时以发布时间兜底）。
+  static int _compareSameNumericSuffix(String a, String b) {
+    final as = _splitVersion(a).suffix;
+    final bs = _splitVersion(b).suffix;
+    if (as == null && bs == null) return 0;
+    if (as == null) return -1;
+    if (bs == null) return 1;
+    return 0;
+  }
+
+  /// 拆出版本号数字主体与 `-` 后的提交号/预发布后缀（`+` 构建元数据忽略）。
+  static ({String core, String? suffix}) _splitVersion(String raw) {
+    var s = raw.trim();
+    final plus = s.indexOf('+');
+    if (plus >= 0) s = s.substring(0, plus);
+    final dash = s.indexOf('-');
+    if (dash < 0) return (core: s, suffix: null);
+    final suffix = s.substring(dash + 1).trim();
+    return (core: s.substring(0, dash), suffix: suffix.isEmpty ? null : suffix);
+  }
+
   /// 判断 [latestVersion] 相对 [currentVersion] 是否为可升级的新版本。
   ///
   /// · 数字号不同：按数字号比较（`5.17.37 < 5.17.38`）；
-  /// · 数字号相同：正式版 → 提交版本（`5.17.38` → `5.17.38-28b6c62`）以及
-  ///   旧提交版本 → 新提交版本都视为有更新（提交版本也参与「最新版本」）；
-  ///   提交版本 → 同号正式版不算更新（同号正式版是提交版本的 tag 基线，
-  ///   避免出现同号降级提示）。
+  /// · 数字号相同：
+  ///   - 正式版 → 同号提交版本（`5.17.38` → `5.17.38-新提交号`）算更新；
+  ///   - 旧提交版本 → 新提交版本（`5.17.38-旧提交号` → `5.17.38-新提交号`）算更新
+  ///     （[latestVersion] 由 [pickLatestRelease] 选出，即最新发布的 main 提交）；
+  ///   - 提交号相同（已是最新提交）不提示；
+  ///   - 提交版本 → 同号正式版不算更新（避免同号降级提示）。
   static bool isNewerVersion({
     required String currentVersion,
     required String latestVersion,
@@ -271,7 +319,14 @@ class UpdateChecker {
     if (current == latest) return false;
     final cmp = compareVersions(current, latest);
     if (cmp != 0) return cmp < 0;
-    return RegExp(r'[-+]').hasMatch(latest);
+    final currentSuffix = _splitVersion(current).suffix;
+    final latestSuffix = _splitVersion(latest).suffix;
+    // 同号无后缀（正式版）不比任何同号版本新。
+    if (latestSuffix == null) return false;
+    // 同号正式版 → 提交版本：视为有更新。
+    if (currentSuffix == null) return true;
+    // 两个提交版本：提交号不同即最新提交已前进；相同则已是最新。
+    return currentSuffix.toLowerCase() != latestSuffix.toLowerCase();
   }
 
   /// 从 release 页 URL 里取回 tag 原文（atom 的 link 形如
@@ -367,12 +422,13 @@ class UpdateChecker {
   /// Returns negative if a < b, 0 if equal, positive if a > b.
   ///
   /// 只比较数字主体，忽略 `-<提交号/预发布>` / `+<构建元数据>` 后缀：
-  /// main 自动构建的 `5.17.38-28b6c62` 数字号仍为 `5.17.38`。
+  /// main 自动构建的 `5.17.38-28b6c62` 数字号仍为 `5.17.38`。同数字号下
+  /// 提交版本与正式版/新旧提交的升级判定由 [isNewerVersion] 负责。
   static int compareVersions(String a, String b) {
     List<int> parts(String s) {
       // 版本主体在第一个 '-' 或 '+' 之前，例如
       // `5.17.38-28b6c62` → `5.17.38`、`5.17.38+123` → `5.17.38`。
-      final core = s.trim().split(RegExp(r'[-+]')).first;
+      final core = _splitVersion(s).core;
       return core.split('.').map((e) => int.tryParse(e.trim()) ?? 0).toList();
     }
 

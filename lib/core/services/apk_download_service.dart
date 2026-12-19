@@ -561,7 +561,13 @@ class ApkDownloadService {
     try {
       final current = (await _currentVersionReader()).trim();
       if (current.isEmpty) return false;
-      if (compareAppVersions(current, previousVersion) <= 0) {
+      // 版本发生变化 = 当前版本高于更新前版本；同数字号的提交版本（如
+      // 5.17.38 → 5.17.38-<sha>）也算变化。两者同为提交版本但后缀不同
+      // （compare == 0 且完整版本不同）同样视为已替换。
+      final cmp = compareAppVersions(current, previousVersion);
+      final changed = cmp > 0 ||
+          (cmp == 0 && !sameAppVersion(current, previousVersion));
+      if (!changed) {
         Logger.infoWithTag(
           _logTag,
           'version unchanged ($current), keep apk for retry',

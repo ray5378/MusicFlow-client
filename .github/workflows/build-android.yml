@@ -3,14 +3,22 @@ name: Build Client
 # 两路触发：
 #   · 版本 tag (vX.Y.Z)：正式发版，版本号 = tag，发布正式 GitHub Release。
 #   · 推送 main：自动构建最新提交，版本数字号沿用最近正式版本 tag 并追加
-#     短提交号（如 5.17.38-28b6c62），以 pre-release 发布，不进入正式更新
-#     通道（/releases/latest 忽略预发布）。
+#     短提交号（如 5.17.38-28b6c62），以 pre-release 发布。客户端「检查更新」
+#     读取 /releases 列表（含 pre-release）：最新 main 提交版本视为最新版本，
+#     同数字号下提交号更新的会提示升级。
 # 不监听手动 dispatch；版本号一律显式解析，禁止把 github.ref_name 当版本
 # （见 tool/check-version-guard.mjs R3）。
 on:
   push:
     branches: [main]
     tags: ['v*']
+
+# 同一分支的构建串行化：main 连续推送时取消上一次未完成的构建，只保留最新
+# 提交，既省构建资源，也避免旧提交的预发布发布时间反超新提交，导致客户端
+# 按发布时间把旧提交误判为「最新 main 提交」。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 permissions:
   contents: write
@@ -44,7 +52,12 @@ jobs:
           base_tag=""
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             ver="${GITHUB_REF#refs/tags/v}"
-            prerelease="false"
+            # 预发布 tag（vX.Y.Z-<后缀>，如手动重跑 main 预发布）仍按预发布发布。
+            if [[ "$ver" == *-* ]]; then
+              prerelease="true"
+            else
+              prerelease="false"
+            fi
           elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
             # 只认纯数字正式 tag（vX.Y.Z），排除 main 自动构建产生的预发布
             # tag（vX.Y.Z-<sha>），避免提交号层层叠加、数字号漂移。

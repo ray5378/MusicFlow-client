@@ -373,5 +373,43 @@ void main() {
       expect(applied, isFalse);
       expect(await apk.exists(), isTrue, reason: '留 24h 让用户直接重试，不必重下几十 MB');
     });
+
+    test('正式版 → 同号提交版本（5.17.38 → 5.17.38-<sha>）→ 视为已装，删包', () async {
+      final apk = File(pathIn('commit-update.apk'));
+      await apk.writeAsBytes(_apkBytes(256));
+      final service = ApkDownloadService(
+        platform: TargetPlatform.android,
+        currentVersionReader: () async => '5.17.38-28b6c62',
+        downloadsDirProvider: () async => dir,
+        cacheDirProvider: () async => dir,
+      );
+
+      final applied = await service.recheckInstalledVersion(
+        apkPath: apk.path,
+        previousVersion: '5.17.38',
+      );
+
+      expect(applied, isTrue);
+      expect(await apk.exists(), isFalse);
+    });
+
+    test('仍停留在同号正式版（提交版本没装上）→ 留着包返回 false', () async {
+      final apk = File(pathIn('commit-pending.apk'));
+      await apk.writeAsBytes(_apkBytes(256));
+      final service = ApkDownloadService(
+        platform: TargetPlatform.android,
+        currentVersionReader: () async => '5.17.38',
+        downloadsDirProvider: () async => dir,
+        cacheDirProvider: () async => dir,
+      );
+
+      final applied = await service.recheckInstalledVersion(
+        apkPath: apk.path,
+        previousVersion: '5.17.38-28b6c62',
+      );
+
+      expect(applied, isFalse);
+      expect(await apk.exists(), isTrue);
+    });
   });
 }

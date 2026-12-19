@@ -64,28 +64,67 @@ class ApkMeta {
   String toString() => 'ApkMeta(version: $version, at: $downloadedAt)';
 }
 
-/// 比较两个 `x.y.z` 形式的版本号：a < b 返回负数，相等 0，a > b 正数。
-///
-/// 与 `UpdateChecker` 内部的比较口径一致（缺位补 0、非数字按 0，忽略
-/// `-<预发布>` / `+<构建元数据>` 后缀），但**刻意单独实现**：检测逻辑是既有
-/// 稳定代码，清理逻辑不该反过来依赖它的私有方法。
-int compareAppVersions(String a, String b) {
-  List<int> parts(String s) {
-    // 版本主体在第一个 '-' 或 '+' 之前：main 自动构建的 `5.17.38-28b6c62`
-    // 按数字号 `5.17.38` 参与比较。
-    final core = s.trim().split(RegExp(r'[-+]')).first;
-    return core.split('.').map((e) => int.tryParse(e.trim()) ?? 0).toList();
-  }
+/// 拆出版本号数字主体与 `-` 后的提交号/预发布后缀（`+` 构建元数据忽略）。
+({String core, String? suffix}) _splitAppVersion(String s) {
+  var v = s.trim();
+  final plus = v.indexOf('+');
+  if (plus >= 0) v = v.substring(0, plus);
+  final dash = v.indexOf('-');
+  if (dash < 0) return (core: v, suffix: null);
+  final suffix = v.substring(dash + 1).trim();
+  return (core: v.substring(0, dash), suffix: suffix.isEmpty ? null : suffix);
+}
 
-  final aParts = parts(a);
-  final bParts = parts(b);
-  final length = aParts.length > bParts.length ? aParts.length : bParts.length;
+List<int> _appVersionNumericParts(String core) =>
+    core.split('.').map((e) => int.tryParse(e.trim()) ?? 0).toList();
+
+int _compareNumericParts(List<int> aParts, List<int> bParts) {
+  final length = aParts.length > bParts.length
+      ? aParts.length
+      : bParts.length;
   for (var i = 0; i < length; i++) {
     final av = i < aParts.length ? aParts[i] : 0;
     final bv = i < bParts.length ? bParts[i] : 0;
     if (av != bv) return av.compareTo(bv);
   }
   return 0;
+}
+
+/// 比较两个版本号的新旧：a < b 返回负数，a > b 返回正数。
+///
+/// · 数字段不同：按数字段比较（`5.17.38 < 5.17.39`，缺位补 0、非数字按 0，
+///   忽略 `+<构建元数据>`）；
+/// · 数字段相同：无后缀正式版 < 带 `-提交号` 的提交版本（`5.17.38 <
+///   5.17.38-28b6c62`）；
+/// · 两个不同的提交后缀：仅凭字符串无法判定先后，返回 0；是否同一版本请用
+///   [sameAppVersion] 判断。
+int compareAppVersions(String a, String b) {
+  final pa = _splitAppVersion(a);
+  final pb = _splitAppVersion(b);
+  final cmp = _compareNumericParts(
+    _appVersionNumericParts(pa.core),
+    _appVersionNumericParts(pb.core),
+  );
+  if (cmp != 0) return cmp;
+  if (pa.suffix == null && pb.suffix == null) return 0;
+  if (pa.suffix == null) return -1;
+  if (pb.suffix == null) return 1;
+  return 0;
+}
+
+/// 是否同一个完整版本：数字段相同且 `-` 后缀相同（忽略 `+` 构建元数据，
+/// 提交号大小写不敏感）。同号正式版与提交版本不算同一版本。
+bool sameAppVersion(String a, String b) {
+  final pa = _splitAppVersion(a);
+  final pb = _splitAppVersion(b);
+  if (_compareNumericParts(
+        _appVersionNumericParts(pa.core),
+        _appVersionNumericParts(pb.core),
+      ) !=
+      0) {
+    return false;
+  }
+  return (pa.suffix ?? '').toLowerCase() == (pb.suffix ?? '').toLowerCase();
 }
 
 /// DownloadManager 落点目录（不保证已存在；获取失败返回 null）。
