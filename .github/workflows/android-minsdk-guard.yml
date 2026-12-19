@@ -1,0 +1,24 @@
+name: Android minSdk Guard
+
+# 安卓8（API 26）兼容守卫：
+#   1) minSdk 必须显式锁定为数字（禁止 flutter.minSdkVersion 随 Flutter 升级漂移）；
+#   2) minSdk 不得高于 26（Android 8.0），否则安卓8 设备装不上；
+#   3) build-android.yml 的构建命令保留 android-arm64（安卓8 64位设备）。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  android-minsdk-guard:
+    name: 安卓8 minSdk 守卫(锁定 ≤ 26)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # 零依赖脚本，无需 npm install。
+      - name: 运行 minSdk 守卫
+        run: node tool/check-android-minsdk.mjs

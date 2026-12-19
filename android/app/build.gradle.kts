@@ -50,7 +50,9 @@ android {
 
     defaultConfig {
         applicationId = "com.musicflow.app"
-        minSdk = flutter.minSdkVersion
+        // 显式锁定 24（Android 7.0）：覆盖安卓8（API 26）64位设备，不随 Flutter SDK 升级漂移。
+        // 改动此值须同步 tool/check-android-minsdk.mjs（守卫会拦截 > 26）。
+        minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

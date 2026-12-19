@@ -26,7 +26,7 @@
 
 ## 3. 各仓发版流程 checklist
 
-- **MusicFlow-client**:发版前预跑 9 项静态守卫 + `flutter analyze lib/`;CHANGELOG(LF)→ push main → `git tag -a vX.Y.Z` → push tag → 8 workflow 全绿 → Release 产物(APK + Windows setup)。
+- **MusicFlow-client**:发版前预跑 10 项静态守卫（含 `tool/check-android-minsdk.mjs`：minSdk 显式锁定且 ≤ 26，守安卓8 兼容）+ `flutter analyze lib/`;CHANGELOG(LF)→ push main → `git tag -a vX.Y.Z` → push tag → 8 workflow 全绿 → Release 产物(APK + Windows setup)。
   推送 main 也会触发自动构建：版本号沿用最近正式 tag 的数字号并追加短提交号（如 `5.17.38-28b6c62`），以 pre-release 发布。客户端检查更新读取 `/releases` 列表（含 pre-release）：最新 main 提交版本视为最新版本，同数字号下提交号更新的会提示升级，数字号不同按数字号比较。
 - **MusicFlow(服务端)**:CHANGELOG(CRLF,条目间恰 1 空行)→ tag v* → build.yml(全量测试门禁)→ ghcr + DockerHub 双镜像 → 240 部署(pull → compose up -d → /ping)。
 - **hass-musicflow-card**:改 `CARD_VERSION` → tag vX.Y.Z → 卡片发布流程。
