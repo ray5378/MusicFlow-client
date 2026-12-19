@@ -81,9 +81,20 @@ jobs:
           echo "artifact_tag=v${ver//./}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
           echo "base_tag=${base_tag}" >> "$GITHUB_OUTPUT"
-          # 用每次运行自增的序号作为内部 buildNumber(安卓 versionCode)，
-          # 保证新构建的版本号一定大于旧版本。
-          echo "build_number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          # 安卓 versionCode（内部 buildNumber）必须严格随版本新旧递增，
+          # 否则系统安装器会以「已安装更高版本」拒绝升级。
+          # 不能用 GITHUB_RUN_NUMBER：同一提交先跑 main 预发布（如 run 667）、
+          # 后跑 tag 正式版（run 668）时，提交版本 versionCode 反而比同号正式版
+          # 小，装在正式版上的用户就装不了同号的带提交号版本。
+          # 改为按提交数分配号段：每条提交占 10 个号，正式版 +1、预发布 +2，
+          # 保证「同一提交：提交版本 > 正式版」「后续提交 > 之前提交」。
+          commit_count="$(git rev-list --count HEAD)"
+          if [[ "$prerelease" == "true" ]]; then
+            build_code=$(( commit_count * 10 + 2 ))
+          else
+            build_code=$(( commit_count * 10 + 1 ))
+          fi
+          echo "build_number=${build_code}" >> "$GITHUB_OUTPUT"
 
   test-dlna:
     name: DLNA Feature Tests
