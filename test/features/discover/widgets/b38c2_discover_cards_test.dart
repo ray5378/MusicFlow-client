@@ -6,6 +6,8 @@
 //     桌面端「悬停才浮出播放按钮」的两态切换。
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,30 +33,30 @@ class _FailingHttpClient implements HttpClient {
 }
 
 Widget _host(Widget child) => ProviderScope(
-      child: MaterialApp(
-        theme: AppTheme.light(),
-        locale: const Locale('zh', 'CN'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: Scaffold(body: Center(child: child)),
-      ),
-    );
+  child: MaterialApp(
+    theme: AppTheme.light(),
+    locale: const Locale('zh', 'CN'),
+    supportedLocales: AppLocalizations.supportedLocales,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    home: Scaffold(body: Center(child: child)),
+  ),
+);
 
 /// 桌面端默认窗口类（非 compact）下，播放按钮平时 opacity=0、悬停后 1。
 Finder get _playButtonOpacity => find.byWidgetPredicate(
-      (Widget widget) =>
-          widget is AnimatedOpacity &&
-          widget.duration == const Duration(milliseconds: 150),
-    );
+  (Widget widget) =>
+      widget is AnimatedOpacity &&
+      widget.duration == const Duration(milliseconds: 150),
+);
 
 /// 播放按钮外层的 MouseRegion（同时带 onEnter/onExit）。
 Finder get _playButtonHoverRegion => find.byWidgetPredicate(
-      (Widget widget) =>
-          widget is MouseRegion &&
-          widget.onEnter != null &&
-          widget.onExit != null &&
-          widget.child is AnimatedOpacity,
-    );
+  (Widget widget) =>
+      widget is MouseRegion &&
+      widget.onEnter != null &&
+      widget.onExit != null &&
+      widget.child is AnimatedOpacity,
+);
 
 void main() {
   testWidgets('DiscoverPlaylistLoading 渲染骨架占位（91）', (tester) async {
@@ -79,10 +81,7 @@ void main() {
   testWidgets('DiscoverPlaylistLoading 支持自定义条数（91）', (tester) async {
     await tester.pumpWidget(
       _host(
-        const SizedBox(
-          width: 400,
-          child: DiscoverPlaylistLoading(count: 5),
-        ),
+        const SizedBox(width: 400, child: DiscoverPlaylistLoading(count: 5)),
       ),
     );
     await tester.pump();
@@ -96,8 +95,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('桌面端悬停浮出封面播放按钮：onEnter/onExit（354/355）',
-      (tester) async {
+  testWidgets('桌面端悬停浮出封面播放按钮：onEnter/onExit（354/355）', (tester) async {
+    // 悬停仅桌面端（鼠标）生效；Widget 测试默认平台为 Android（触屏常驻）。
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     debugNetworkImageHttpClientProvider = _FailingHttpClient.new;
     addTearDown(() => debugNetworkImageHttpClientProvider = null);
 
@@ -150,6 +151,38 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // 还原 painting 调试变量（否则用例末尾的 invariant 校验会报「被修改」）。
+    debugNetworkImageHttpClientProvider = null;
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('Android 宽屏（横屏/平板，非 compact）：播放按钮常驻可点', (tester) async {
+    // 默认测试平台即 Android；视口 800 宽 → 窗口类 medium（非 compact）。
+    // 触屏没有 hover，不能只靠 compact 判断，否则宽屏安卓看不到播放按钮。
+    debugNetworkImageHttpClientProvider = _FailingHttpClient.new;
+    addTearDown(() => debugNetworkImageHttpClientProvider = null);
+
+    var played = 0;
+    await tester.pumpWidget(
+      _host(
+        DiscoverPlaylistCard(
+          title: '安卓宽屏歌单',
+          onPressed: () {},
+          onPlay: () => played++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<AnimatedOpacity>(_playButtonOpacity).opacity,
+      1,
+      reason: '触屏端不依赖 hover，播放按钮应常驻可见',
+    );
+    await tester.tap(find.byIcon(AppIcons.play));
+    await tester.pumpAndSettle();
+    expect(played, 1, reason: '常驻播放按钮点击应触发 onPlay');
+    expect(tester.takeException(), isNull);
+
     debugNetworkImageHttpClientProvider = null;
   });
 }

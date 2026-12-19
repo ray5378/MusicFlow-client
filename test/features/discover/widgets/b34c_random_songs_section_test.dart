@@ -40,6 +40,7 @@ import 'package:musicflow_client/providers/library/library_provider.dart';
 import 'package:musicflow_client/providers/library/playlist_provider.dart';
 import 'package:musicflow_client/providers/library/metadata_cache_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
+import 'package:musicflow_client/widgets/music_flow_artwork.dart';
 
 import '../../player/test_player_notifier.dart';
 
@@ -101,8 +102,7 @@ class _FakeCache extends MetadataCacheRepository {
   @override
   Future<({List<Song> songs, DateTime cachedAt})?> getRandomSongsWithMeta(
     String libraryId,
-  ) async =>
-      cached;
+  ) async => cached;
 }
 
 Song _song(String id, String title) =>
@@ -115,10 +115,12 @@ Future<void> settle(WidgetTester tester, {int frames = 8}) async {
 }
 
 class _Harness {
-  _Harness({this.cache, List<Song>? fetchResult})
-      : player = _RecordingPlayer() {
+  _Harness({this.cache, List<Song>? fetchResult, this.width = 900})
+    : player = _RecordingPlayer() {
     fetched = fetchResult ?? <Song>[];
   }
+
+  final double width;
 
   final _RecordingPlayer player;
   _FakeCache? cache;
@@ -173,18 +175,15 @@ class _Harness {
         theme: AppTheme.light(),
         home: Scaffold(
           body: SingleChildScrollView(
-            child: SizedBox(
-              width: 900,
-              child: RandomSongsSection(),
-            ),
+            child: SizedBox(width: width, child: const RandomSongsSection()),
           ),
         ),
       ),
     );
   }
 
-  Future<void> pump(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(900, 1600);
+  Future<void> pump(WidgetTester tester, {Size? size}) async {
+    tester.view.physicalSize = size ?? const Size(900, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -207,8 +206,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('无内容 + loadFailed → 整块隐藏；3s 自愈重试 Timer 推掉不悬挂',
-      (tester) async {
+  testWidgets('无内容 + loadFailed → 整块隐藏；3s 自愈重试 Timer 推掉不悬挂', (tester) async {
     final h = _Harness(fetchResult: <Song>[]);
     await h.pump(tester);
     h.container.read(randomSongsLoadFailedProvider.notifier).state = true;
@@ -326,8 +324,11 @@ void main() {
 
     expect(h.fetchCount, greaterThanOrEqualTo(1), reason: '下一轮触发远程拉取');
     expect(h.player.playQueueCalls, hasLength(2));
-    expect(h.player.playQueueCalls[1], <String>['s1', 's2', 's3'],
-        reason: '保留旧轮次 + 追加去重新批');
+    expect(h.player.playQueueCalls[1], <String>[
+      's1',
+      's2',
+      's3',
+    ], reason: '保留旧轮次 + 追加去重新批');
     expect(h.player.playQueueStartIndices[1], 2, reason: '从新批首接续播放');
     expect(tester.takeException(), isNull);
   });
@@ -360,14 +361,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('歌单变更推送但未在播放随机轮次 → 只刷新展示不追加队列',
-      (tester) async {
+  testWidgets('歌单变更推送但未在播放随机轮次 → 只刷新展示不追加队列', (tester) async {
     final h = _Harness(
       cache: _FakeCache(
-        cached: (
-          songs: <Song>[_song('s1', '晴天')],
-          cachedAt: DateTime.now(),
-        ),
+        cached: (songs: <Song>[_song('s1', '晴天')], cachedAt: DateTime.now()),
       ),
       fetchResult: <Song>[_song('s9', '新歌')],
     );
@@ -405,6 +402,29 @@ void main() {
     // DiscoverSongTile 的 isCurrent 由 currentSongId 匹配；至少两个 tile 中
     // 第一个应带当前播放标记。这里断言组件树可稳定重建且行仍渲染。
     expect(find.byType(DiscoverSongTile), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('安卓 compact(360dp) 首页随机歌曲：封面相对列左缘留 16px', (tester) async {
+    // 默认测试平台即 Android；360 宽视口 → compact（与安卓手机一致）。
+    // 回归：随机歌曲行不得只在桌面宽屏生效，安卓上同样要在高亮底板内部
+    // 给封面留出 16px 左边距（而不是紧贴列左缘）。
+    final h = _Harness(
+      width: 360,
+      cache: _FakeCache(
+        cached: (
+          songs: <Song>[_song('s1', '晴天'), _song('s2', '七里香')],
+          cachedAt: DateTime.now(),
+        ),
+      ),
+      fetchResult: <Song>[_song('s1', '晴天'), _song('s2', '七里香')],
+    );
+    await h.pump(tester, size: const Size(360, 800));
+
+    final tile = tester.getRect(find.byType(DiscoverSongTile).first);
+    final cover = tester.getRect(find.byType(MusicFlowArtwork).first);
+    expect(cover.left - tile.left, 16, reason: '安卓 compact 封面左留白 16px');
+    expect(cover.left, greaterThan(tile.left), reason: '封面不应紧贴列左缘');
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'package:musicflow_client/core/design/tokens/music_flow_breakpoints.dart';
@@ -24,15 +26,18 @@ extension MusicFlowDesignContext on BuildContext {
   }
 
   MusicFlowSpacing get musicFlowSpacing {
-    return Theme.of(this).extension<MusicFlowSpacing>() ?? MusicFlowSpacing.standard;
+    return Theme.of(this).extension<MusicFlowSpacing>() ??
+        MusicFlowSpacing.standard;
   }
 
   MusicFlowRadii get musicFlowRadii {
-    return Theme.of(this).extension<MusicFlowRadii>() ?? MusicFlowRadii.standard;
+    return Theme.of(this).extension<MusicFlowRadii>() ??
+        MusicFlowRadii.standard;
   }
 
   MusicFlowMotion get musicFlowMotion {
-    return Theme.of(this).extension<MusicFlowMotion>() ?? MusicFlowMotion.standard;
+    return Theme.of(this).extension<MusicFlowMotion>() ??
+        MusicFlowMotion.standard;
   }
 
   MusicFlowInteraction get musicFlowInteraction {
@@ -54,6 +59,16 @@ extension MusicFlowDesignContext on BuildContext {
             .accessibilityFeatures
             .disableAnimations;
   }
+
+  /// 是否以触屏为主的移动端（Android / iOS）。
+  ///
+  /// 这些平台没有鼠标 hover：「悬停才浮出」的快捷操作在触屏上永远不可见、
+  /// 也不该依赖 hover 触发，须按平台常驻显示（不能只看窗口宽度 —— 安卓
+  /// 平板/横屏宽度 ≥ 600 时窗口类会变成 medium/expanded）。
+  bool get musicFlowTouchPlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   MusicFlowWindowClass get musicFlowWindowClass {
     final width = MediaQuery.maybeSizeOf(this)?.width ?? 0;

@@ -443,8 +443,15 @@ class _PlaylistCoverPlayButtonState extends State<_PlaylistCoverPlayButton> {
     final compact =
         context.musicFlowWindowClass == MusicFlowWindowClass.compact;
     final toggleMode = widget.isNowPlaying && widget.onTogglePlayback != null;
-    // 正在播放时按钮常亮；否则移动端常驻、桌面端 hover 卡片或按钮时显示。
-    final visible = toggleMode || compact || _hovered || widget.cardHovered;
+    // 正在播放时按钮常亮；否则移动端/触屏常驻（安卓平板、横屏宽度 ≥600
+    // 也属于触屏，不能只按 compact 宽度判断，否则 hover 永远不触发、按钮
+    // 不可见也点不到）、桌面端 hover 卡片或按钮时显示。
+    final visible =
+        toggleMode ||
+        compact ||
+        context.musicFlowTouchPlatform ||
+        _hovered ||
+        widget.cardHovered;
     final active = toggleMode && widget.isPlaying;
 
     // 按钮直径随封面等比缩放（160 基准：44）。

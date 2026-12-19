@@ -36,6 +36,14 @@ class _HoverableHorizontalScrollState extends State<HoverableHorizontalScroll>
   bool _canLeft = false;
   bool _canRight = false;
 
+  /// 鼠标是否悬停在滚动区域内。
+  ///
+  /// 左右箭头是「悬停才浮显」的桌面交互：触屏端（Android 等）没有 hover，
+  /// 箭头永远透明但 `GestureDetector` 仍会参与命中测试，透明箭头会在
+  /// 列表左右两侧 44px 宽的区域吞掉内容点击（表现为点歌/点卡片没反应、
+  /// 反而触发滚动）。因此只在实际悬停时放行箭头命中，触屏端直接穿透。
+  bool _hovered = false;
+
   /// 长按箭头时的持续滚动定时器（80ms/步）。
   Timer? _holdTimer;
 
@@ -108,14 +116,22 @@ class _HoverableHorizontalScrollState extends State<HoverableHorizontalScroll>
     _holdTimer = null;
   }
 
+  void _handleEnter() {
+    if (!_hovered) setState(() => _hovered = true);
+    _fadeCtrl.forward();
+    _checkBounds();
+  }
+
+  void _handleExit() {
+    if (_hovered) setState(() => _hovered = false);
+    _fadeCtrl.reverse();
+  }
+
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
-      onEnter: (_) {
-        _fadeCtrl.forward();
-        _checkBounds();
-      },
-      onExit: (_) => _fadeCtrl.reverse(),
+      onEnter: (_) => _handleEnter(),
+      onExit: (_) => _handleExit(),
       child: NotificationListener<ScrollMetricsNotification>(
         onNotification: (_) {
           // 子级滚动视图尺寸/边界变化（如窗口缩放、数据刷新后）时重算箭头。
@@ -132,17 +148,20 @@ class _HoverableHorizontalScrollState extends State<HoverableHorizontalScroll>
                 top: 0,
                 bottom: 0,
                 width: 44,
-                child: FadeTransition(
-                  opacity: _fade,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () => _scroll(-widget.scrollStep),
-                    onLongPressStart: (_) => _startHoldScroll(-1),
-                    onLongPressEnd: (_) => _stopHoldScroll(),
-                    onLongPressCancel: _stopHoldScroll,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: _ArrowBtn(icon: Icons.chevron_left),
+                child: IgnorePointer(
+                  ignoring: !_hovered,
+                  child: FadeTransition(
+                    opacity: _fade,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () => _scroll(-widget.scrollStep),
+                      onLongPressStart: (_) => _startHoldScroll(-1),
+                      onLongPressEnd: (_) => _stopHoldScroll(),
+                      onLongPressCancel: _stopHoldScroll,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: _ArrowBtn(icon: Icons.chevron_left),
+                      ),
                     ),
                   ),
                 ),
@@ -153,17 +172,20 @@ class _HoverableHorizontalScrollState extends State<HoverableHorizontalScroll>
                 top: 0,
                 bottom: 0,
                 width: 44,
-                child: FadeTransition(
-                  opacity: _fade,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () => _scroll(widget.scrollStep),
-                    onLongPressStart: (_) => _startHoldScroll(1),
-                    onLongPressEnd: (_) => _stopHoldScroll(),
-                    onLongPressCancel: _stopHoldScroll,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: _ArrowBtn(icon: Icons.chevron_right),
+                child: IgnorePointer(
+                  ignoring: !_hovered,
+                  child: FadeTransition(
+                    opacity: _fade,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () => _scroll(widget.scrollStep),
+                      onLongPressStart: (_) => _startHoldScroll(1),
+                      onLongPressEnd: (_) => _stopHoldScroll(),
+                      onLongPressCancel: _stopHoldScroll,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: _ArrowBtn(icon: Icons.chevron_right),
+                      ),
                     ),
                   ),
                 ),
