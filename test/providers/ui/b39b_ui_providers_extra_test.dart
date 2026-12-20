@@ -126,8 +126,36 @@ void main() {
   });
 
   group('AppVisibilityScope 窗口可见性通道', () {
-    testWidgets('原生上报 window-visible=false → windowOccluded 置 false（line 74-75）',
-        (tester) async {
+    testWidgets(
+      '原生上报 window-visible=false → windowOccluded 置 false（line 74-75）',
+      (tester) async {
+        await tester.pumpWidget(
+          const ProviderScope(
+            child: MaterialApp(
+              home: AppVisibilityScope(child: SizedBox.shrink()),
+            ),
+          ),
+        );
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(AppVisibilityScope)),
+          listen: false,
+        );
+        expect(container.read(windowOccludedProvider), isTrue);
+
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .handlePlatformMessage(
+              'com.musicflow.app/window-visible',
+              const StringCodec().encodeMessage('false'),
+              (ByteData? _) {},
+            );
+        await tester.pump();
+
+        expect(container.read(windowOccludedProvider), isFalse);
+      },
+    );
+
+    testWidgets('生命周期 resumed → windowOccluded 自愈复位（任务栏还原路径）', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -140,17 +168,21 @@ void main() {
         tester.element(find.byType(AppVisibilityScope)),
         listen: false,
       );
-      expect(container.read(windowOccludedProvider), isTrue);
 
       await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .handlePlatformMessage(
-        'com.musicflow.app/window-visible',
-        const StringCodec().encodeMessage('false'),
-        (ByteData? _) {},
-      );
+            'com.musicflow.app/window-visible',
+            const StringCodec().encodeMessage('false'),
+            (ByteData? _) {},
+          );
       await tester.pump();
-
       expect(container.read(windowOccludedProvider), isFalse);
+      expect(container.read(isRenderingActiveProvider), isFalse);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(container.read(windowOccludedProvider), isTrue);
+      expect(container.read(isRenderingActiveProvider), isTrue);
     });
   });
 

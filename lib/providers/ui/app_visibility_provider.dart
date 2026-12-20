@@ -86,6 +86,15 @@ class _AppVisibilityScopeState extends ConsumerState<AppVisibilityScope>
     // 仅最小化/完全隐藏(paused、hidden)与销毁(detached)视为不可见并冻结。
     ref.read(appVisibilityProvider.notifier).state =
         state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    // 前台恢复(resumed)证明窗口已可见：一并复位原生遮挡门控。
+    // Windows 最小化按钮会报 window-visible=false；若从任务栏还原时原生
+    // 通知缺失(旧版只在托盘路径补报 true)，windowOccludedProvider 会永久
+    // 停在 false → TickerMode 全局静音：路由转场停在 0.86 起点(旧页面残影)、
+    // 全屏播放页前景透明度停在 0(打不开全屏)。原生已按 WM_SIZE/WM_SHOWWINDOW
+    // 统一上报，这里再以 resumed 兜底自愈。
+    if (state == AppLifecycleState.resumed) {
+      ref.read(windowOccludedProvider.notifier).state = true;
+    }
     // 离线缓存索引兜底 flush：索引写入带 1s debounce，若在窗口内进程被杀，
     // 会留下"有文件无索引"的孤儿（下次启动被孤儿回收清掉）。退后台/销毁时立即落盘。
     if (state == AppLifecycleState.paused ||

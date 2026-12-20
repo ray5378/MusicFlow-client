@@ -28,10 +28,17 @@ std::wstring Utf8ToUtf16(const std::string& utf8) {
 // 在窗口消息路径（WM_CLOSE/SC_MINIMIZE）与托盘恢复路径（main.cpp）发送可见性。
 static flutter::BinaryMessenger* g_window_messenger = nullptr;
 static HWND g_main_window = nullptr;  // 主窗口句柄(歌词栏单击开关主窗口用)
+// 最近一次同步给 Dart 的窗口可见性(Dart 初始为可见,故从 true 起算)。
+// 只在真正翻转时下发一次,避免 WM_SIZE/WM_SHOWWINDOW 与显式调用重复上报。
+static bool g_window_visible_notified = true;
 
 }  // namespace
 
 void NotifyWindowVisible(bool visible) {
+  if (visible == g_window_visible_notified) {
+    return;
+  }
+  g_window_visible_notified = visible;
   if (!g_window_messenger) {
     return;
   }
@@ -410,6 +417,23 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // 窗口可见性统一跟随真实窗口消息,不只依赖个别显式调用点:
+  //   - 最小化(SW_MINIMIZE / 任务栏最小化) → WM_SIZE(SIZE_MINIMIZED) 报 false;
+  //   - 从任务栏还原 / 最大化 → WM_SIZE(SIZE_RESTORED|SIZE_MAXIMIZED) 报 true;
+  //   - 托盘 SW_HIDE / SW_SHOW → WM_SHOWWINDOW 报 false / true。
+  // 修复:此前只由「最小化」按钮显式报 false,从任务栏还原无人补报 true,
+  // windowOccludedProvider 永久停在 false → TickerMode 全局静音:路由转场
+  // 停在 0.86(旧页面残影)、全屏播放页前景停在 0(表现为打不开全屏)。
+  // 放在 HandleTopLevelWindowProc 之前,保证引擎消费消息时也能同步到。
+  if (message == WM_SIZE) {
+    if (wparam == SIZE_MINIMIZED) {
+      NotifyWindowVisible(false);
+    } else if (wparam == SIZE_RESTORED || wparam == SIZE_MAXIMIZED) {
+      NotifyWindowVisible(true);
+    }
+  } else if (message == WM_SHOWWINDOW) {
+    NotifyWindowVisible(wparam != FALSE);
+  }
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
