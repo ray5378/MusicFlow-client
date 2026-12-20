@@ -96,7 +96,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('三个推荐分区的空数据失败标记均渲染本地错误态', (tester) async {
+  testWidgets('两个推荐分区的空数据失败标记均渲染本地错误态', (tester) async {
     await _pumpSection(
       tester,
       const FixedRecommendSection(),
@@ -114,18 +114,6 @@ void main() {
 
     await _pumpSection(
       tester,
-      const PlatformRecommendSection(),
-      overrides: <Override>[
-        recommendChannelsProvider.overrideWith(
-          (ref) async => RecommendResult(providerId: '', channels: const []),
-        ),
-        recommendChannelsLoadFailedProvider.overrideWith((ref) => true),
-      ],
-    );
-    expect(find.text('插件推荐暂时不可用'), findsOneWidget);
-
-    await _pumpSection(
-      tester,
       const LocalPlatformRecommendSection(),
       overrides: <Override>[
         localRecommendChannelsProvider.overrideWith(
@@ -138,7 +126,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('四个列表分区 loading 分支各渲染四个骨架卡', (tester) async {
+  testWidgets('三个列表分区 loading 分支各渲染四个骨架卡', (tester) async {
     await _pumpSection(
       tester,
       const RecentPlaylistsSection(),
@@ -165,18 +153,6 @@ void main() {
 
     await _pumpSection(
       tester,
-      const PlatformRecommendSection(),
-      overrides: <Override>[
-        recommendChannelsProvider.overrideWith(
-          (ref) => Completer<RecommendResult>().future,
-        ),
-      ],
-      settle: false,
-    );
-    expect(find.byType(DiscoverPlaylistCardLoading), findsNWidgets(4));
-
-    await _pumpSection(
-      tester,
       const LocalPlatformRecommendSection(),
       overrides: <Override>[
         localRecommendChannelsProvider.overrideWith(
@@ -189,7 +165,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('四个列表分区 Future 异常各渲染远端错误态', (tester) async {
+  testWidgets('三个列表分区 Future 异常各渲染远端错误态', (tester) async {
     await _pumpSection(
       tester,
       const RecentPlaylistsSection(),
@@ -212,17 +188,6 @@ void main() {
       ],
     );
     expect(find.text('为你推荐加载失败'), findsOneWidget);
-
-    await _pumpSection(
-      tester,
-      const PlatformRecommendSection(),
-      overrides: <Override>[
-        recommendChannelsProvider.overrideWith(
-          (ref) => Future<RecommendResult>.error(StateError('plugin failed')),
-        ),
-      ],
-    );
-    expect(find.text('插件推荐加载失败'), findsOneWidget);
 
     await _pumpSection(
       tester,
@@ -265,51 +230,6 @@ void main() {
     expect(find.byType(DiscoverPlaylistCard), findsNWidgets(2));
     expect(find.text('固定卡'), findsOneWidget);
     expect(find.text('随机补位'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('插件推荐覆盖多频道、空曲数与导入中状态', (tester) async {
-    await _pumpSection(
-      tester,
-      const PlatformRecommendSection(),
-      overrides: <Override>[
-        recommendChannelsProvider.overrideWith(
-          (ref) async => RecommendResult(
-            providerId: 'netease',
-            channels: <RecommendChannel>[
-              RecommendChannel(
-                source: 'empty',
-                name: '空频道',
-                count: 0,
-                playlists: const <RecommendPlaylist>[],
-              ),
-              RecommendChannel(
-                source: 'netease',
-                name: '有内容频道',
-                count: 2,
-                playlists: <RecommendPlaylist>[
-                  _recommendPlaylist('导入中歌单', trackCount: '', id: 'loading'),
-                  _recommendPlaylist('可打开歌单', trackCount: '42', id: 'ready'),
-                ],
-              ),
-            ],
-          ),
-        ),
-        recommendImportingProvider.overrideWith((ref) => 'loading'),
-      ],
-      settle: false,
-    );
-
-    expect(find.text('空频道'), findsOneWidget);
-    expect(find.text('有内容频道'), findsOneWidget);
-    expect(find.text('导入中歌单'), findsOneWidget);
-    expect(find.text('可打开歌单'), findsOneWidget);
-    expect(find.byType(DiscoverPlaylistCard), findsNWidgets(2));
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-
-    await tester.tap(find.text('可打开歌单'));
-    await tester.pump();
-    expect(find.text('未连接到音乐库'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -406,18 +326,4 @@ Playlist _playlist(String name) => Playlist(
   name: name,
   songCount: 40,
   duration: 1800,
-);
-
-RecommendPlaylist _recommendPlaylist(
-  String name, {
-  required String trackCount,
-  required String id,
-}) => RecommendPlaylist(
-  id: id,
-  source: 'netease',
-  name: name,
-  creator: '官方',
-  trackCount: trackCount,
-  link: '',
-  imported: false,
 );

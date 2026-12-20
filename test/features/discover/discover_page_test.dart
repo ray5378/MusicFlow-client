@@ -36,15 +36,7 @@ void main() {
 
     // 分类入口(默认顺序):探索/喜欢/歌单/学习/歌曲/艺术家/专辑/已缓存。
     // 入口是横向可拖拽排序的懒加载列表，屏外项仍需能被查到(skipOffstage: false)。
-    for (final label in <String>[
-      '探索',
-      '喜欢',
-      '歌单',
-      '学习',
-      '歌曲',
-      '艺术家',
-      '专辑',
-    ]) {
+    for (final label in <String>['探索', '喜欢', '歌单', '学习', '歌曲', '艺术家', '专辑']) {
       expect(find.text(label, skipOffstage: false), findsOneWidget);
     }
     // 区块标题按序出现。
@@ -100,32 +92,10 @@ void main() {
     );
   });
 
-  testWidgets('platform recommend playlist cards show a cover play button', (
-    tester,
-  ) async {
-    // 回归：平台推荐(PlatformRecommendSection)此前只有 onPressed 打开详情,
-    // 没有 onPlay → 封面右下角播放按钮缺失(v3.4.60 补齐)。
-    await _pumpDiscover(tester);
-
-    final card = find.widgetWithText(DiscoverPlaylistCard, '平台推荐歌单');
-    expect(card, findsOneWidget);
-    expect(
-      find.descendant(
-        of: card,
-        matching: find.bySemanticsLabel('播放歌单'),
-      ),
-      findsOneWidget,
-      reason: '平台推荐歌单卡片应显示封面右下角半透明播放按钮',
-    );
-  });
-
   testWidgets('discover survives 320dp and 200 percent text scaling', (
     tester,
   ) async {
-    final songs = _songs(
-      titlePrefix: '这是一首标题很长用于验证窄屏排版的歌曲',
-      count: 3,
-    );
+    final songs = _songs(titlePrefix: '这是一首标题很长用于验证窄屏排版的歌曲', count: 3);
     await _pumpDiscover(
       tester,
       size: const Size(320, 900),
@@ -151,12 +121,14 @@ void main() {
 
     // 随机歌曲:刷新图标距标题最后一个字 15px。
     expect(
-      tester.getRect(
-        find.descendant(
-          of: find.bySemanticsLabel('换一批随机歌曲'),
-          matching: find.byType(Icon),
-        ),
-      ).left -
+      tester
+              .getRect(
+                find.descendant(
+                  of: find.bySemanticsLabel('换一批随机歌曲'),
+                  matching: find.byType(Icon),
+                ),
+              )
+              .left -
           tester.getRect(find.text('随机歌曲')).right,
       closeTo(15, 0.001),
     );
@@ -174,12 +146,14 @@ void main() {
     // 若未经 Align 左对齐直接放进 Expanded,紧约束会把按钮拉宽、图标被
     // Center 居中到行中间,此断言即失败。
     expect(
-      tester.getRect(
-        find.descendant(
-          of: find.bySemanticsLabel('刷新最近更新歌单'),
-          matching: find.byType(Icon),
-        ),
-      ).left -
+      tester
+              .getRect(
+                find.descendant(
+                  of: find.bySemanticsLabel('刷新最近更新歌单'),
+                  matching: find.byType(Icon),
+                ),
+              )
+              .left -
           tester.getRect(find.text('最近更新的歌单')).right,
       closeTo(15, 0.001),
     );
@@ -218,7 +192,6 @@ void main() {
     var randomLoads = 0;
     var recentLoads = 0;
     var cardsLoads = 0;
-    var channelsLoads = 0;
     var playlistsLoads = 0;
     final songs = _songs(count: 1);
     final playlists = <Playlist>[_playlist()];
@@ -226,7 +199,6 @@ void main() {
     final playlistsRefresh = Completer<List<Playlist>>();
     final recentRefresh = Completer<List<Playlist>>();
     final cardsRefresh = Completer<List<HomeCard>>();
-    final channelsRefresh = Completer<RecommendResult>();
 
     await _pumpDiscover(
       tester,
@@ -250,12 +222,6 @@ void main() {
           cardsLoads += 1;
           return cardsLoads == 1 ? <HomeCard>[] : cardsRefresh.future;
         }),
-        recommendChannelsProvider.overrideWith((ref) async {
-          channelsLoads += 1;
-          return channelsLoads == 1
-              ? RecommendResult(providerId: '', channels: const [])
-              : channelsRefresh.future;
-        }),
         // _refresh() 会 ref.refresh 这些 provider, 必须全部 override,
         // 否则走真实 HTTP 在测试环境永不完成, Future.wait 挂起(超时)。
         homeRecommendSectionProvider.overrideWith(
@@ -278,26 +244,22 @@ void main() {
     final trackedRefresh = refresh.then((_) => refreshCompleted = true);
     await tester.pump();
 
-    // recent/频道在 build 时即被 watch(初始 1 次),刷新后再加载 1 次 → 2;
+    // recent 在 build 时即被 watch(初始 1 次),刷新后再加载 1 次 → 2;
     // homeCardsProvider 为 autoDispose 且未被 widget watch(仅 _refresh/shouldRetry
     // 中 read),初始不加载,刷新时才首次执行 → 1。
     // randomSongs 走「广播变更信号 → 区块重拉」:信号在 _refresh 里 Future.wait
     // 全部完成之后才发出,所以此刻(一次 pump 后)仍是初始的 1 次,异步后置。
-    expect(
-      <int>[randomLoads, recentLoads, cardsLoads, channelsLoads],
-      <int>[1, 2, 1, 2],
-    );
+    expect(<int>[randomLoads, recentLoads, cardsLoads, playlistsLoads],
+        <int>[1, 2, 1, 1]);
     expect(refreshCompleted, isFalse);
 
+    // recent(刷新时第二次加载)仍挂起 → 刷新整体仍未完成;
+    // 随机歌曲的点播重拉由广播信号触发,放行它不代表刷新完成。
     randomRefresh.complete(songs);
-    playlistsRefresh.complete(playlists);
-    recentRefresh.complete(playlists);
-    cardsRefresh.complete(<HomeCard>[]);
     await tester.pump();
     expect(refreshCompleted, isFalse);
 
-    channelsRefresh
-        .complete(RecommendResult(providerId: '', channels: const []));
+    recentRefresh.complete(playlists);
     await trackedRefresh;
     await tester.pumpAndSettle();
     expect(refreshCompleted, isTrue);
@@ -310,26 +272,28 @@ void main() {
     await _pumpDiscover(
       tester,
       extraOverrides: <Override>[
-        homeSectionsProvider.overrideWith((ref) async => const <HomeSection>[
-              HomeSection(
-                key: 'local-recommend',
-                title: '本地随机',
-                sortOrder: 10,
-                visible: true,
-              ),
-              HomeSection(
-                key: 'random-songs',
-                title: '随机歌曲',
-                sortOrder: 1,
-                visible: false,
-              ),
-              HomeSection(
-                key: 'home-recommend',
-                title: '为你推荐',
-                sortOrder: 5,
-                visible: true,
-              ),
-            ]),
+        homeSectionsProvider.overrideWith(
+          (ref) async => const <HomeSection>[
+            HomeSection(
+              key: 'local-recommend',
+              title: '本地随机',
+              sortOrder: 10,
+              visible: true,
+            ),
+            HomeSection(
+              key: 'random-songs',
+              title: '随机歌曲',
+              sortOrder: 1,
+              visible: false,
+            ),
+            HomeSection(
+              key: 'home-recommend',
+              title: '为你推荐',
+              sortOrder: 5,
+              visible: true,
+            ),
+          ],
+        ),
       ],
     );
 
@@ -338,7 +302,7 @@ void main() {
     expect(find.text('为你推荐'), findsOneWidget);
     // 随机歌曲不可见(visible=false)且未在清单 → 不渲染。
     expect(find.text('随机歌曲'), findsNothing);
-    // 未在清单中的分区(插件推荐/最近更新)不渲染。
+    // 未在清单中的分区(最近更新)与已下线的插件推荐均不渲染。
     expect(find.text('插件推荐'), findsNothing);
     expect(find.text('最近更新的歌单'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -353,26 +317,28 @@ void main() {
     await _pumpDiscover(
       tester,
       extraOverrides: <Override>[
-        homeSectionsProvider.overrideWith((ref) async => const <HomeSection>[
-              HomeSection(
-                key: 'random-songs',
-                title: '随机歌曲',
-                sortOrder: 1,
-                visible: true,
-              ),
-              HomeSection(
-                key: 'recent-playlists',
-                title: '最近更新的歌单',
-                sortOrder: 2,
-                visible: true,
-              ),
-              HomeSection(
-                key: 'home-recommend',
-                title: '为你推荐',
-                sortOrder: 3,
-                visible: true,
-              ),
-            ]),
+        homeSectionsProvider.overrideWith(
+          (ref) async => const <HomeSection>[
+            HomeSection(
+              key: 'random-songs',
+              title: '随机歌曲',
+              sortOrder: 1,
+              visible: true,
+            ),
+            HomeSection(
+              key: 'recent-playlists',
+              title: '最近更新的歌单',
+              sortOrder: 2,
+              visible: true,
+            ),
+            HomeSection(
+              key: 'home-recommend',
+              title: '为你推荐',
+              sortOrder: 3,
+              visible: true,
+            ),
+          ],
+        ),
         homeSectionLayoutProvider.overrideWith(
           () => _FixedHomeSectionLayoutNotifier(
             const HomeSectionLayout(
@@ -416,10 +382,9 @@ void main() {
     await tester.tap(entry);
     await tester.pumpAndSettle();
 
-    // 打开编辑页:5 个分区行全量展示,每行开关 + 拖拽把手 + 右上角「完成」。
+    // 打开编辑页:4 个内容分区行全量展示,每行开关 + 拖拽把手 + 右上角「完成」。
     expect(find.byType(HomeSectionEditPage), findsOneWidget);
-    for (final name
-        in <String>['随机歌曲', '最近更新的歌单', '为你推荐', '平台推荐', '插件推荐']) {
+    for (final name in <String>['随机歌曲', '最近更新的歌单', '为你推荐', '平台推荐']) {
       expect(
         find.descendant(
           of: find.byType(HomeSectionEditPage),
@@ -429,10 +394,11 @@ void main() {
         reason: '编辑页应展示分区行「$name」',
       );
     }
-    // 客户端自治的「播放控制」块让编辑页多一行(5 → 6),顶部另有
-    // mini 播放器固定行(仅开关,无拖柄)→ 开关 6+1=7。
+    // 客户端自治的「播放控制」块让编辑页多一行(4 → 5),顶部另有
+    // mini 播放器固定行(仅开关,无拖柄)→ 开关 5+1=6。
     expect(find.text('迷你播放器'), findsOneWidget);
-    expect(find.byType(Switch), findsNWidgets(7));
+    expect(find.byType(Switch), findsNWidgets(6));
+    expect(find.text('插件推荐'), findsNothing);
     expect(find.text('完成'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -447,10 +413,6 @@ void main() {
         }),
         playlistsProvider.overrideWith((ref) async => <Playlist>[]),
         homeCardsProvider.overrideWith((ref) async => <HomeCard>[]),
-        recommendChannelsProvider.overrideWith(
-          (ref) async =>
-              RecommendResult(providerId: '', channels: const []),
-        ),
       ],
     );
 
@@ -462,9 +424,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('播放随机歌曲直接用主页当前展示批次,不重新 refresh', (
-    tester,
-  ) async {
+  testWidgets('播放随机歌曲直接用主页当前展示批次,不重新 refresh', (tester) async {
     // 守卫:点击首页随机歌曲的「播放」必须复用当前已展示的批次(_lastKnownSongs)
     // 播放,而不是重新 ref.refresh 换一批(randomLoads 触发次数不增加)。
     final songs = _songs(count: 3);
@@ -480,12 +440,10 @@ void main() {
           return songs;
         }),
         playlistsProvider.overrideWith((ref) async => <Playlist>[_playlist()]),
-        recentPlaylistsProvider
-            .overrideWith((ref) async => <Playlist>[_playlist()]),
-        homeCardsProvider.overrideWith((ref) async => <HomeCard>[]),
-        recommendChannelsProvider.overrideWith(
-          (ref) async => RecommendResult(providerId: '', channels: const []),
+        recentPlaylistsProvider.overrideWith(
+          (ref) async => <Playlist>[_playlist()],
         ),
+        homeCardsProvider.overrideWith((ref) async => <HomeCard>[]),
         homeRecommendSectionProvider.overrideWith(
           (ref) async => const HomeRecommendSection(
             fixed: <HomeCard>[],
@@ -508,13 +466,13 @@ void main() {
 
     // 播放的就是主页当前展示的这批,且触发点播不重新随机刷新。
     expect(player.queues, isNotEmpty);
-    expect(
-      player.queues.last.map((s) => s.id),
-      songs.map((s) => s.id),
-    );
+    expect(player.queues.last.map((s) => s.id), songs.map((s) => s.id));
     expect(player.startIndices.last, 0);
-    expect(randomLoads, loadsBeforeTap,
-        reason: '点击「播放随机歌曲」不应导致 randomSongs 再次拉取换批');
+    expect(
+      randomLoads,
+      loadsBeforeTap,
+      reason: '点击「播放随机歌曲」不应导致 randomSongs 再次拉取换批',
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -534,11 +492,7 @@ void main() {
 
     expect(horizontal, isNotEmpty, reason: '首页应渲染出横向封面列表');
     for (final list in horizontal) {
-      expect(
-        list.cacheExtent,
-        0,
-        reason: '横向封面列表应严格视口渲染(不预加载视口外封面)',
-      );
+      expect(list.cacheExtent, 0, reason: '横向封面列表应严格视口渲染(不预加载视口外封面)');
     }
     expect(tester.takeException(), isNull);
   });
@@ -600,43 +554,22 @@ Future<void> _pumpDiscover(
     homeSectionsProvider.overrideWith((ref) async => const <HomeSection>[]),
     if (extraOverrides.isEmpty) ...<Override>[
       randomSongsProvider.overrideWith((ref) async => songs ?? _songs()),
-      playlistsProvider.overrideWith(
-        (ref) async => <Playlist>[_playlist()],
-      ),
+      playlistsProvider.overrideWith((ref) async => <Playlist>[_playlist()]),
       recentPlaylistsProvider.overrideWith(
         (ref) async => <Playlist>[_playlist(), _playlist('第二歌单')],
       ),
-      homeCardsProvider.overrideWith((ref) async => <HomeCard>[
-            HomeCard(
-              playlistId: 'pl-card',
-              name: '每日推荐',
-              playlistName: '每日推荐',
-              position: 0,
-              isCombo: false,
-              songCount: 12,
-            ),
-          ]),
-      recommendChannelsProvider.overrideWith(
-        (ref) async => RecommendResult(providerId: 'netease', channels: [
-          RecommendChannel(
-            source: 'netease',
-            name: '网易云音乐',
-            count: 1,
-            playlists: [
-              RecommendPlaylist(
-                id: 'r-1',
-                source: 'netease',
-                name: '平台推荐歌单',
-                creator: '官方',
-                trackCount: '30',
-                link: '',
-                imported: false,
-              ),
-            ],
+      homeCardsProvider.overrideWith(
+        (ref) async => <HomeCard>[
+          HomeCard(
+            playlistId: 'pl-card',
+            name: '每日推荐',
+            playlistName: '每日推荐',
+            position: 0,
+            isCombo: false,
+            songCount: 12,
           ),
-        ]),
+        ],
       ),
-      recommendProviderIdProvider.overrideWithValue(AsyncValue.data('netease')),
     ],
     ...extraOverrides,
   ];
@@ -681,11 +614,11 @@ class _FixedHomeSectionLayoutNotifier extends HomeSectionLayoutNotifier {
 }
 
 Playlist _playlist([String name = '默认歌单']) => Playlist(
-      id: 'pl-' + name.hashCode.toString(),
-      name: name,
-      songCount: 8,
-      duration: 1800,
-    );
+  id: 'pl-' + name.hashCode.toString(),
+  name: name,
+  songCount: 8,
+  duration: 1800,
+);
 
 List<Song> _songs({String titlePrefix = '歌曲', int count = 8}) {
   return List<Song>.generate(

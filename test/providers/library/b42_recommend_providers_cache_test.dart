@@ -1,4 +1,4 @@
-// b42 —— 发现页三个推荐类 provider 接入 fetchWithCacheFallback 的行为钉子。
+// b42 —— 发现页推荐类 provider 接入 fetchWithCacheFallback 的行为钉子(插件推荐已下线)。
 //
 // 钉住「远程成功写缓存 / 远程失败回落缓存 / 全失败置失败标记 / 无活跃库回空」
 // 四类行为（参考范式：b39b_library_providers_extra_test.dart）。
@@ -24,13 +24,13 @@ class MockRecommendCacheRepository extends Mock
     implements RecommendCacheRepository {}
 
 MusicLibrary _library() => MusicLibrary(
-      id: 'lib-1',
-      name: '库',
-      username: 'u',
-      password: 'p',
-      createdAt: DateTime(2024),
-      updatedAt: DateTime(2024),
-    );
+  id: 'lib-1',
+  name: '库',
+  username: 'u',
+  password: 'p',
+  createdAt: DateTime(2024),
+  updatedAt: DateTime(2024),
+);
 
 ServerAddress _address({ServerAddressStatus status = ServerAddressStatus.ok}) =>
     ServerAddress(
@@ -43,22 +43,22 @@ ServerAddress _address({ServerAddressStatus status = ServerAddressStatus.ok}) =>
     );
 
 HomeCard _card(String id) => HomeCard(
-      playlistId: id,
-      name: 'card-$id',
-      playlistName: '歌单$id',
-      position: 0,
-      isCombo: false,
-      songCount: 42,
-    );
+  playlistId: id,
+  name: 'card-$id',
+  playlistName: '歌单$id',
+  position: 0,
+  isCombo: false,
+  songCount: 42,
+);
 
 LocalRecommendChannel _channel(String source) => LocalRecommendChannel(
-      source: source,
-      name: '平台$source',
-      count: 1,
-      playlists: [
-        LocalRecommendPlaylist(id: 'p-$source', name: '歌单', songCount: 3),
-      ],
-    );
+  source: source,
+  name: '平台$source',
+  count: 1,
+  playlists: [
+    LocalRecommendPlaylist(id: 'p-$source', name: '歌单', songCount: 3),
+  ],
+);
 
 ProviderContainer _container({
   required RecommendRepository? repository,
@@ -70,7 +70,9 @@ ProviderContainer _container({
     overrides: <Override>[
       recommendRepositoryProvider.overrideWithValue(repository),
       recommendCacheRepositoryProvider.overrideWithValue(cache),
-      activeLibraryProvider.overrideWithValue(noLibrary ? null : (library ?? _library())),
+      activeLibraryProvider.overrideWithValue(
+        noLibrary ? null : (library ?? _library()),
+      ),
       ensureActiveAddressProvider.overrideWith((ref) async => _address()),
     ],
   );
@@ -81,12 +83,8 @@ void main() {
 
   setUpAll(() {
     // mocktail 非原始类型参数需要兜底值。
-    registerFallbackValue(
-      RecommendResult(providerId: '', channels: const []),
-    );
     registerFallbackValue(<HomeCard>[]);
     registerFallbackValue(<LocalRecommendChannel>[]);
-    registerFallbackValue(<RecommendChannel>[]);
   });
 
   group('homeCardsProvider 缓存三件套', () {
@@ -109,8 +107,9 @@ void main() {
       final repo = MockRecommendRepository();
       final cache = MockRecommendCacheRepository();
       when(() => repo.getHomeCards()).thenThrow(StateError('offline'));
-      when(() => cache.getHomeCards('lib-1'))
-          .thenAnswer((_) async => [_card('cached')]);
+      when(
+        () => cache.getHomeCards('lib-1'),
+      ).thenAnswer((_) async => [_card('cached')]);
 
       final container = _container(repository: repo, cache: cache);
       addTearDown(container.dispose);
@@ -135,71 +134,23 @@ void main() {
     });
   });
 
-  group('recommendChannelsProvider 缓存三件套', () {
-    test('远程成功 → 写缓存（含 providerId）', () async {
-      final repo = MockRecommendRepository();
-      final cache = MockRecommendCacheRepository();
-      when(() => repo.getRecommend()).thenAnswer(
-        (_) async => RecommendResult(providerId: 'netease', channels: []),
-      );
-      when(() => cache.saveRecommendResult(any(), any()))
-          .thenAnswer((_) async {});
-
-      final container = _container(repository: repo, cache: cache);
-      addTearDown(container.dispose);
-
-      final result = await container.read(recommendChannelsProvider.future);
-      expect(result.providerId, 'netease');
-      verify(() => cache.saveRecommendResult('lib-1', any())).called(1);
-      expect(container.read(recommendChannelsLoadFailedProvider), isFalse);
-    });
-
-    test('远程失败 → 回落缓存（providerId 保留）', () async {
-      final repo = MockRecommendRepository();
-      final cache = MockRecommendCacheRepository();
-      when(() => repo.getRecommend()).thenThrow(StateError('offline'));
-      when(() => cache.getRecommendResult('lib-1')).thenAnswer(
-        (_) async => RecommendResult(providerId: 'qq', channels: []),
-      );
-
-      final container = _container(repository: repo, cache: cache);
-      addTearDown(container.dispose);
-
-      final result = await container.read(recommendChannelsProvider.future);
-      expect(result.providerId, 'qq');
-      expect(container.read(recommendChannelsLoadFailedProvider), isFalse);
-    });
-
-    test('远程失败 + 缓存未命中 → 空 Result + 失败标记置位', () async {
-      final repo = MockRecommendRepository();
-      final cache = MockRecommendCacheRepository();
-      when(() => repo.getRecommend()).thenThrow(StateError('offline'));
-      when(() => cache.getRecommendResult('lib-1'))
-          .thenAnswer((_) async => null);
-
-      final container = _container(repository: repo, cache: cache);
-      addTearDown(container.dispose);
-
-      final result = await container.read(recommendChannelsProvider.future);
-      expect(result.providerId, '');
-      expect(result.channels, isEmpty);
-      expect(container.read(recommendChannelsLoadFailedProvider), isTrue);
-    });
-  });
-
   group('localRecommendChannelsProvider 缓存三件套', () {
     test('远程成功 → 写缓存', () async {
       final repo = MockRecommendRepository();
       final cache = MockRecommendCacheRepository();
-      when(() => repo.getLocalRecommend())
-          .thenAnswer((_) async => [_channel('netease')]);
-      when(() => cache.saveLocalRecommendChannels(any(), any()))
-          .thenAnswer((_) async {});
+      when(
+        () => repo.getLocalRecommend(),
+      ).thenAnswer((_) async => [_channel('netease')]);
+      when(
+        () => cache.saveLocalRecommendChannels(any(), any()),
+      ).thenAnswer((_) async {});
 
       final container = _container(repository: repo, cache: cache);
       addTearDown(container.dispose);
 
-      final channels = await container.read(localRecommendChannelsProvider.future);
+      final channels = await container.read(
+        localRecommendChannelsProvider.future,
+      );
       expect(channels.map((c) => c.source), <String>['netease']);
       verify(() => cache.saveLocalRecommendChannels('lib-1', any())).called(1);
       expect(container.read(localRecommendChannelsLoadFailedProvider), isFalse);
@@ -209,13 +160,16 @@ void main() {
       final repo = MockRecommendRepository();
       final cache = MockRecommendCacheRepository();
       when(() => repo.getLocalRecommend()).thenThrow(StateError('offline'));
-      when(() => cache.getLocalRecommendChannels('lib-1'))
-          .thenAnswer((_) async => [_channel('qq')]);
+      when(
+        () => cache.getLocalRecommendChannels('lib-1'),
+      ).thenAnswer((_) async => [_channel('qq')]);
 
       final container = _container(repository: repo, cache: cache);
       addTearDown(container.dispose);
 
-      final channels = await container.read(localRecommendChannelsProvider.future);
+      final channels = await container.read(
+        localRecommendChannelsProvider.future,
+      );
       expect(channels.map((c) => c.source), <String>['qq']);
       expect(container.read(localRecommendChannelsLoadFailedProvider), isFalse);
     });
@@ -224,13 +178,16 @@ void main() {
       final repo = MockRecommendRepository();
       final cache = MockRecommendCacheRepository();
       when(() => repo.getLocalRecommend()).thenThrow(StateError('offline'));
-      when(() => cache.getLocalRecommendChannels('lib-1'))
-          .thenAnswer((_) async => null);
+      when(
+        () => cache.getLocalRecommendChannels('lib-1'),
+      ).thenAnswer((_) async => null);
 
       final container = _container(repository: repo, cache: cache);
       addTearDown(container.dispose);
 
-      final channels = await container.read(localRecommendChannelsProvider.future);
+      final channels = await container.read(
+        localRecommendChannelsProvider.future,
+      );
       expect(channels, isEmpty);
       expect(container.read(localRecommendChannelsLoadFailedProvider), isTrue);
     });
@@ -249,12 +206,11 @@ void main() {
       addTearDown(container.dispose);
 
       expect(await container.read(homeCardsProvider.future), isEmpty);
-      expect(await container.read(localRecommendChannelsProvider.future),
-          isEmpty);
-      final result = await container.read(recommendChannelsProvider.future);
-      expect(result.providerId, '');
+      expect(
+        await container.read(localRecommendChannelsProvider.future),
+        isEmpty,
+      );
       verifyNever(() => repo.getHomeCards());
-      verifyNever(() => repo.getRecommend());
       verifyNever(() => repo.getLocalRecommend());
       verifyNever(() => cache.getHomeCards(any()));
     });

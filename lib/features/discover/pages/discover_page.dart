@@ -27,7 +27,6 @@ import 'package:musicflow_client/features/discover/widgets/remote_control_sectio
 import 'package:musicflow_client/features/discover/widgets/fixed_recommend_section.dart';
 import 'package:musicflow_client/features/discover/widgets/home_search_entry.dart';
 import 'package:musicflow_client/features/discover/widgets/local_platform_recommend_section.dart';
-import 'package:musicflow_client/features/discover/widgets/platform_recommend_section.dart';
 import 'package:musicflow_client/features/discover/widgets/recent_playlists_section.dart';
 // v5.8.4 拆分兼容导出：历史测试经本文件引用分区 widget 与播放辅助，其真身已
 // 移至上述子文件；保留导出避免既有测试缝合线漂移。
@@ -35,7 +34,6 @@ export 'package:musicflow_client/features/discover/discover_page_support.dart';
 export 'package:musicflow_client/features/discover/widgets/fixed_recommend_section.dart';
 export 'package:musicflow_client/features/discover/widgets/home_search_entry.dart';
 export 'package:musicflow_client/features/discover/widgets/local_platform_recommend_section.dart';
-export 'package:musicflow_client/features/discover/widgets/platform_recommend_section.dart';
 export 'package:musicflow_client/features/discover/widgets/recent_playlists_section.dart';
 
 /// 屏外分区预取错开步长:**首屏(视口 + cacheExtent 内分区)数据全部就绪后**,
@@ -61,13 +59,13 @@ const int _kSectionPrefetchStaggerMs = 100;
 /// - 「播放控制」无需预取:恒被 hoist 到排版首位 = 恒在首屏,build 即
 ///   watch;且其 provider 是 autoDispose,无 watcher 的 read 预取会违背
 ///   「隐藏分区 = 零请求」(R22)的语义。
-final Map<String, Future<void> Function(WidgetRef ref)>
-_homeSectionPrefetch = <String, Future<void> Function(WidgetRef ref)>{
-  'recent-playlists': (ref) => ref.read(recentPlaylistsProvider.future),
-  'home-recommend': (ref) => ref.read(homeRecommendSectionProvider.future),
-  'local-recommend': (ref) => ref.read(localRecommendChannelsProvider.future),
-  'platform-recommend': (ref) => ref.read(recommendChannelsProvider.future),
-};
+final Map<String, Future<void> Function(WidgetRef ref)> _homeSectionPrefetch =
+    <String, Future<void> Function(WidgetRef ref)>{
+      'recent-playlists': (ref) => ref.read(recentPlaylistsProvider.future),
+      'home-recommend': (ref) => ref.read(homeRecommendSectionProvider.future),
+      'local-recommend': (ref) =>
+          ref.read(localRecommendChannelsProvider.future),
+    };
 
 /// 宽屏(无分类导航)时内容区顶部与首个分区之间的间距。
 ///
@@ -100,8 +98,6 @@ Widget? _homeSectionWidget(String key) {
       return const RecentPlaylistsSection();
     case 'home-recommend':
       return const FixedRecommendSection();
-    case 'platform-recommend':
-      return const PlatformRecommendSection();
     case 'local-recommend':
       return const LocalPlatformRecommendSection();
     default:
@@ -109,11 +105,10 @@ Widget? _homeSectionWidget(String key) {
   }
 }
 
-/// 分区清单加载失败/未就绪时的回落顺序(与历史首页一致,仅推荐两模块按
-/// 新定位排序:「平台推荐」(本地库,local-recommend)在「插件推荐」
-/// (platform-recommend)之前)。
-// kDefaultHomeSectionKeys / normalizeRecommendSectionOrder / 分区显示名与
-// 编辑模式顺序构建已迁至 home_section_registry.dart(首页与编辑页共用)。
+/// 分区清单加载失败/未就绪时的回落顺序(与历史首页一致;「插件推荐」
+/// 分区已下线,清单里若仍带 platform-recommend 按未知分区忽略)。
+// kDefaultHomeSectionKeys / 分区显示名与编辑模式顺序构建已迁至
+// home_section_registry.dart(首页与编辑页共用)。
 
 class DiscoverPage extends ConsumerStatefulWidget {
   const DiscoverPage({super.key});
@@ -198,10 +193,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       if (!liveness.isCompleted) liveness.complete();
     });
     try {
-      await Future.any(<Future<void>>[
-        Future.wait(pending),
-        liveness.future,
-      ]);
+      await Future.any(<Future<void>>[Future.wait(pending), liveness.future]);
     } finally {
       _prefetchLivenessTimer?.cancel();
       _prefetchLivenessTimer = null;
@@ -259,7 +251,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       ref.refresh(recentPlaylistsProvider.future),
       ref.refresh(homeCardsProvider.future),
       ref.refresh(homeRecommendSectionProvider.future),
-      ref.refresh(recommendChannelsProvider.future),
       ref.refresh(localRecommendChannelsProvider.future),
     ]);
     notifyRandomSongsChanged();
@@ -376,8 +367,9 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
               SizedBox(width: spacing.xs),
               Text(
                 loc.home_section_customize_entry,
-                style: context.musicFlowTypography.label
-                    .copyWith(color: colors.muted),
+                style: context.musicFlowTypography.label.copyWith(
+                  color: colors.muted,
+                ),
               ),
             ],
           ),
@@ -391,33 +383,29 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
     final loc = AppLocalizations.of(context);
     final randomSongsLoadFailed = ref.watch(randomSongsLoadFailedProvider);
     final homeCardsFailed = ref.watch(homeCardsLoadFailedProvider);
-    final recommendFailed = ref.watch(recommendChannelsLoadFailedProvider);
     final recentFailed = ref.watch(recentPlaylistsLoadFailedProvider);
-    final localRecommendFailed =
-        ref.watch(localRecommendChannelsLoadFailedProvider);
+    final localRecommendFailed = ref.watch(
+      localRecommendChannelsLoadFailedProvider,
+    );
 
     // 数据驱动解耦:按服务端分区清单渲染首页。清单未就绪/为空时回落默认顺序,
     // 保证首屏立即有内容;清单已就绪则由服务端决定分区顺序与可见性。
     final manifestSections = ref.watch(homeSectionsProvider).valueOrNull;
     final orderedKeys = <String>[
       if (manifestSections != null)
-        ...manifestSections
-            .where((s) => s.visible)
-            .map((s) => s.key)
-            .toSet(),
+        ...manifestSections.where((s) => s.visible).map((s) => s.key).toSet(),
     ];
     // 客户端自治分区:无论服务端清单含不含「播放控制」块都注入并置顶。
     // 该块是纯客户端能力,后端没有对应数据源,等后端下发会让存量用户永远
     // 拿不到它。用户的隐藏与排序仍由下面的 applyHomeSectionLayout 兜住。
     final baseSectionKeys = injectClientOwnedSection(
-      normalizeRecommendSectionOrder(
-        orderedKeys.isEmpty ? kDefaultHomeSectionKeys : orderedKeys,
-      ),
+      orderedKeys.isEmpty ? kDefaultHomeSectionKeys : orderedKeys,
     );
     // 客户端自治:用户本地布局覆盖服务端清单 —— 顺序以用户排序优先
     // (服务端新增分区追加尾部),用户隐藏的分区不渲染(分区 widget 不构建,
     // 其数据 provider 无人 watch,自然不会向服务端拉取)。
-    final userLayout = ref.watch(homeSectionLayoutProvider).valueOrNull ??
+    final userLayout =
+        ref.watch(homeSectionLayoutProvider).valueOrNull ??
         HomeSectionLayout.empty;
     // 存量用户保护:applyHomeSectionLayout 的语义是「未排过 → 追加尾部」,
     // 老用户升级后「播放控制」属于未排过 → 会被沉到尾部。hoist 覆盖该语义
@@ -452,8 +440,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
           ref.read(playlistsProvider).hasError ||
           homeCardsFailed ||
           ref.read(homeCardsProvider).hasError ||
-          recommendFailed ||
-          ref.read(recommendChannelsProvider).hasError ||
           localRecommendFailed ||
           ref.read(localRecommendChannelsProvider).hasError ||
           recentFailed ||
@@ -464,7 +450,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
         ref.invalidate(recentPlaylistsProvider);
         ref.invalidate(homeCardsProvider);
         ref.invalidate(homeRecommendSectionProvider);
-        ref.invalidate(recommendChannelsProvider);
         ref.invalidate(localRecommendChannelsProvider);
         // 广播变更信号,让随机歌曲区块按需重拉(区块不再 watch provider)。
         notifyRandomSongsChanged();
@@ -495,70 +480,70 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                     alignment: Alignment.topCenter,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1400),
-                    child: CustomScrollView(
-                      // 降低垂直缓存区：只构建视口附近分区，避免冷启动时
-                      // 一次性拉起所有横向列表的封面请求，保证视口内封面优先加载。
-                      cacheExtent: 400,
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: <Widget>[
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            context.musicFlowPageHorizontalPadding - 5,
-                            // 分类导航自带竖向内边距，这里不再叠加，让首个模块
-                            // 紧贴库按钮（对齐箭头音乐的紧凑首屏）；宽屏没有
-                            // 分类导航时改为 [kHomeContentTopGap]，把「随机歌曲」
-                            // 顶到与侧边栏「主页」行同一水平线。
-                            showCategoryNav ? 0 : kHomeContentTopGap - 25,
-                            context.musicFlowPageHorizontalPadding - 5,
-                            context.musicFlowSpacing.xxl +
-                                context.musicFlowShellBottomObstruction,
-                          ),
-                          sliver: SliverList.separated(
-                            itemCount: visibleSectionKeys.length + 1,
-                            // KeyedSubtree 保证分区顺序变化时各分区(尤其状态型 RandomSongsSection)状态稳定。
-                            itemBuilder: (context, index) {
-                              // 列表最末:客户端自治入口 —— 打开首页分区编辑页
-                              // (拖拽排序 + 显隐开关,用户手动管理首页模块)。
-                              if (index == visibleSectionKeys.length) {
-                                return _buildHomeSectionEditEntry(context);
-                              }
-                              final key = visibleSectionKeys[index];
-                              // 登记已构建分区(视口 + cacheExtent 范围):
-                              // 屏外预取的等待期只等这些分区的数据就绪,
-                              // 不碰任何屏外分区(见 _builtSectionKeys)。
-                              _builtSectionKeys.add(key);
-                              final child = KeyedSubtree(
-                                key: ValueKey<String>('home-section-$key'),
-                                child: sectionWidgets[key]!,
-                              );
-                              // 按参考稿精确位移（整体上移并等量收缩布局占位，
-                              // 由分区自身的 padding 兜底，不产生重叠）：
-                              // - 随机歌曲整体上移 5px、底部收缩 4px；
-                              // - 最近更新的歌单上移 6px（其下区块自然跟随）。
-                              // 不能用负 EdgeInsets：RenderPadding 在 debug 断言
-                              // padding.isNonNegative，会把整个区块从树上摘除。
-                              final topInset = switch (key) {
-                                'random-songs' => -5.0,
-                                'recent-playlists' => -6.0,
-                                _ => 0.0,
-                              };
-                              final bottomInset = key == 'random-songs'
-                                  ? -4.0
-                                  : 0.0;
-                              return SectionShift(
-                                top: topInset,
-                                bottom: bottomInset,
-                                child: child,
-                              );
-                            },
-                            // 模块间距对齐箭头音乐（更紧凑）。
-                            separatorBuilder: (context, index) => SizedBox(
-                              height: context.musicFlowSpacing.xxs,
+                      child: CustomScrollView(
+                        // 降低垂直缓存区：只构建视口附近分区，避免冷启动时
+                        // 一次性拉起所有横向列表的封面请求，保证视口内封面优先加载。
+                        cacheExtent: 400,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: <Widget>[
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                              context.musicFlowPageHorizontalPadding - 5,
+                              // 分类导航自带竖向内边距，这里不再叠加，让首个模块
+                              // 紧贴库按钮（对齐箭头音乐的紧凑首屏）；宽屏没有
+                              // 分类导航时改为 [kHomeContentTopGap]，把「随机歌曲」
+                              // 顶到与侧边栏「主页」行同一水平线。
+                              showCategoryNav ? 0 : kHomeContentTopGap - 25,
+                              context.musicFlowPageHorizontalPadding - 5,
+                              context.musicFlowSpacing.xxl +
+                                  context.musicFlowShellBottomObstruction,
+                            ),
+                            sliver: SliverList.separated(
+                              itemCount: visibleSectionKeys.length + 1,
+                              // KeyedSubtree 保证分区顺序变化时各分区(尤其状态型 RandomSongsSection)状态稳定。
+                              itemBuilder: (context, index) {
+                                // 列表最末:客户端自治入口 —— 打开首页分区编辑页
+                                // (拖拽排序 + 显隐开关,用户手动管理首页模块)。
+                                if (index == visibleSectionKeys.length) {
+                                  return _buildHomeSectionEditEntry(context);
+                                }
+                                final key = visibleSectionKeys[index];
+                                // 登记已构建分区(视口 + cacheExtent 范围):
+                                // 屏外预取的等待期只等这些分区的数据就绪,
+                                // 不碰任何屏外分区(见 _builtSectionKeys)。
+                                _builtSectionKeys.add(key);
+                                final child = KeyedSubtree(
+                                  key: ValueKey<String>('home-section-$key'),
+                                  child: sectionWidgets[key]!,
+                                );
+                                // 按参考稿精确位移（整体上移并等量收缩布局占位，
+                                // 由分区自身的 padding 兜底，不产生重叠）：
+                                // - 随机歌曲整体上移 5px、底部收缩 4px；
+                                // - 最近更新的歌单上移 6px（其下区块自然跟随）。
+                                // 不能用负 EdgeInsets：RenderPadding 在 debug 断言
+                                // padding.isNonNegative，会把整个区块从树上摘除。
+                                final topInset = switch (key) {
+                                  'random-songs' => -5.0,
+                                  'recent-playlists' => -6.0,
+                                  _ => 0.0,
+                                };
+                                final bottomInset = key == 'random-songs'
+                                    ? -4.0
+                                    : 0.0;
+                                return SectionShift(
+                                  top: topInset,
+                                  bottom: bottomInset,
+                                  child: child,
+                                );
+                              },
+                              // 模块间距对齐箭头音乐（更紧凑）。
+                              separatorBuilder: (context, index) => SizedBox(
+                                height: context.musicFlowSpacing.xxs,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

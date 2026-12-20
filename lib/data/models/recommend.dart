@@ -42,75 +42,15 @@ class HomeCard {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'playlistId': playlistId,
-        'name': name,
-        'playlistName': playlistName,
-        'position': position,
-        'isCombo': isCombo,
-        'songCount': songCount,
-        if (coverArt != null) 'coverArt': coverArt,
-        if (missing) 'missing': true,
-      };
-}
-
-/// 平台推荐歌单(来自 recommend 能力插件,如网易云/QQ 等)
-class RecommendPlaylist {
-  final String id;
-  final String source;
-  final String name;
-  final String creator;
-  final String? cover;
-  final String trackCount;
-  final String link;
-  final bool imported;
-
-  RecommendPlaylist({
-    required this.id,
-    required this.source,
-    required this.name,
-    required this.creator,
-    this.cover,
-    required this.trackCount,
-    required this.link,
-    required this.imported,
-  });
-
-  factory RecommendPlaylist.fromJson(Map<String, dynamic> json) {
-    return RecommendPlaylist(
-      id: json['id'] as String,
-      source: json['source'] as String? ?? '',
-      name: json['name'] as String? ?? '',
-      creator: json['creator'] as String? ?? '',
-      cover: json['cover'] as String?,
-      trackCount: json['trackCount'] as String? ?? '',
-      link: json['link'] as String? ?? '',
-      imported: json['imported'] as bool? ?? false,
-    );
-  }
-
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'source': source,
-        'name': name,
-        'creator': creator,
-        if (cover != null) 'cover': cover,
-        'trackCount': trackCount,
-        'link': link,
-        'imported': imported,
-      };
-}
-
-/// /rest/api/v1/recommend 整体返回(含 providerId 与频道列表)
-class RecommendResult {
-  final String providerId;
-  final List<RecommendChannel> channels;
-
-  RecommendResult({required this.providerId, required this.channels});
-
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        'providerId': providerId,
-        'channels': channels.map((e) => e.toJson()).toList(),
-      };
+    'playlistId': playlistId,
+    'name': name,
+    'playlistName': playlistName,
+    'position': position,
+    'isCombo': isCombo,
+    'songCount': songCount,
+    if (coverArt != null) 'coverArt': coverArt,
+    if (missing) 'missing': true,
+  };
 }
 
 /// 本地随机歌单条目:已入库的本地歌单,直接以本地 id 打开/播放(无需导入)。
@@ -149,13 +89,13 @@ class LocalRecommendPlaylist {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'name': name,
-        if (coverArt != null) 'coverArt': coverArt,
-        'songCount': songCount,
-        if (kind != null) 'kind': kind,
-        if (playlistCount != null) 'playlistCount': playlistCount,
-      };
+    'id': id,
+    'name': name,
+    if (coverArt != null) 'coverArt': coverArt,
+    'songCount': songCount,
+    if (kind != null) 'kind': kind,
+    if (playlistCount != null) 'playlistCount': playlistCount,
+  };
 }
 
 /// 本地随机频道(一个平台一个),按平台分组展示。
@@ -192,20 +132,22 @@ class LocalRecommendChannel {
       subtag: json['subtag'] as String?,
       tagline: json['tagline'] as String?,
       playlists: list
-          .map((e) => LocalRecommendPlaylist.fromJson(e as Map<String, dynamic>))
+          .map(
+            (e) => LocalRecommendPlaylist.fromJson(e as Map<String, dynamic>),
+          )
           .toList(),
     );
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'source': source,
-        'name': name,
-        'count': count,
-        if (pluginId.isNotEmpty) 'pluginId': pluginId,
-        if (subtag != null) 'subtag': subtag,
-        if (tagline != null) 'tagline': tagline,
-        'playlists': playlists.map((e) => e.toJson()).toList(),
-      };
+    'source': source,
+    'name': name,
+    'count': count,
+    if (pluginId.isNotEmpty) 'pluginId': pluginId,
+    if (subtag != null) 'subtag': subtag,
+    if (tagline != null) 'tagline': tagline,
+    'playlists': playlists.map((e) => e.toJson()).toList(),
+  };
 }
 
 /// 首页分区清单条目(来自 /rest/api/v1/home/sections)。
@@ -235,49 +177,11 @@ class HomeSection {
 
   /// 序列化：与 [HomeSection.fromJson] 严格互逆（用于分区清单的 SWR 缓存）。
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'key': key,
-        'title': title,
-        'sortOrder': sortOrder,
-        'visible': visible,
-      };
-}
-
-/// 平台推荐频道(一个平台/插件对应一个频道)
-class RecommendChannel {
-  final String source;
-  final String name;
-  final int count;
-  final List<RecommendPlaylist> playlists;
-
-  RecommendChannel({
-    required this.source,
-    required this.name,
-    required this.count,
-    required this.playlists,
-  });
-
-  factory RecommendChannel.fromJson(Map<String, dynamic> json) {
-    final list = json['playlists'] as List? ?? [];
-    return RecommendChannel(
-      source: json['source'] as String? ?? '',
-      name: json['name'] as String? ?? json['source'] as String? ?? '',
-      // [D-040] 缺陷：count 用 as int?，服务端返回浮点时会 CastError；
-      //   同文件 LocalRecommendChannel.fromJson 用的是 (json['count'] as num?)?.toInt()，两处写法不一致。
-      //   建议：统一为 as num? 再 toInt()。
-      //   守卫用例：test/data/repositories/b30p_recommend_repository_cov_test.dart 模型解析用例。
-      count: (json['count'] as int?) ?? 0,
-      playlists: list
-          .map((e) => RecommendPlaylist.fromJson(e as Map<String, dynamic>))
-          .toList(),
-    );
-  }
-
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        'source': source,
-        'name': name,
-        'count': count,
-        'playlists': playlists.map((e) => e.toJson()).toList(),
-      };
+    'key': key,
+    'title': title,
+    'sortOrder': sortOrder,
+    'visible': visible,
+  };
 }
 
 /// 首页「为你推荐」区块:服务端一次算好的固定卡 + 随机补位组合。
@@ -315,11 +219,11 @@ class HomeRecommendSection {
 
   /// 空结果(加载失败/仓库未就绪时的回落值)。
   const HomeRecommendSection.empty()
-      : hourBucket = 0,
-        homeCount = 0,
-        degraded = false,
-        fixed = const <HomeCard>[],
-        random = const <Playlist>[];
+    : hourBucket = 0,
+      homeCount = 0,
+      degraded = false,
+      fixed = const <HomeCard>[],
+      random = const <Playlist>[];
 
   factory HomeRecommendSection.fromJson(Map<String, dynamic> json) {
     final fixedRaw = json['fixed'] as List? ?? const <dynamic>[];
@@ -359,12 +263,12 @@ class HomeRecommendSection {
   /// 用于首页「为你推荐」区块的 SWR 缓存（`recommendCaches` 表的
   /// `homeRecommendSection:<libraryId>` scope）。
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'hourBucket': hourBucket,
-        'homeCount': homeCount,
-        'degraded': degraded,
-        'fixed': fixed.map((e) => e.toJson()).toList(),
-        'random': random.map((e) => e.toJson()).toList(),
-      };
+    'hourBucket': hourBucket,
+    'homeCount': homeCount,
+    'degraded': degraded,
+    'fixed': fixed.map((e) => e.toJson()).toList(),
+    'random': random.map((e) => e.toJson()).toList(),
+  };
 
   bool get isEmpty => fixed.isEmpty && random.isEmpty;
 }

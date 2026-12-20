@@ -19,7 +19,7 @@ import 'package:musicflow_client/features/discover/pages/search_page.dart';
 /// 首页分区共用的卡片布局与播放辅助（从 `discover_page.dart` 抽出，
 /// v5.8.4 大页面拆分子组件，行为零变更）。
 ///
-/// 四个分区 widget（最近歌单 / 为你推荐 / 插件推荐 / 平台推荐）与页面本身
+/// 各分区 widget（最近歌单 / 为你推荐 / 平台推荐 / 类合歌单等）与页面本身
 /// 共用这些符号；集中于此避免「页面 ↔ 分区」循环 import。
 
 /// 本地随机分区标题:优先用后端透传的 subtag(如「每日更新」),缺省回落「平台推荐」。
@@ -53,7 +53,9 @@ String effectiveChannelPluginId(
       (channel.subtag ?? '').isNotEmpty ||
       channel.name.endsWith(l10n.discover_chart_suffix);
   if (isChart) {
-    return channel.source == 'apple' ? 'apple-music' : '${channel.source}-chart';
+    return channel.source == 'apple'
+        ? 'apple-music'
+        : '${channel.source}-chart';
   }
   return 'local-random-recommend';
 }

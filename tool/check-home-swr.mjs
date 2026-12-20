@@ -185,14 +185,6 @@ const HOME_SWR = [
     wiring: ["saveHomeCards", "getHomeCards"],
   },
   {
-    block: "平台推荐频道（网易云/QQ…）",
-    provider: "recommendChannelsProvider",
-    rel: RECOMMEND_REL,
-    kind: "kindRecommend",
-    kindValue: "recommend",
-    wiring: ["saveRecommendResult", "getRecommendResult"],
-  },
-  {
     block: "本地推荐歌单（按平台）",
     provider: "localRecommendChannelsProvider",
     rel: RECOMMEND_REL,
@@ -677,10 +669,6 @@ record(
 const SECTION_SKIP = [
   {
     rel: "lib/features/discover/widgets/fixed_recommend_section.dart",
-    needRefresh: true,
-  },
-  {
-    rel: "lib/features/discover/widgets/platform_recommend_section.dart",
     needRefresh: true,
   },
   {

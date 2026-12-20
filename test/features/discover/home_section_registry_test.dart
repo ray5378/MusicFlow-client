@@ -3,30 +3,16 @@ import 'package:musicflow_client/data/models/home_section_layout.dart';
 import 'package:musicflow_client/features/discover/home_section_registry.dart';
 
 void main() {
-  group('normalizeRecommendSectionOrder', () {
-    test('platform-recommend 在 local-recommend 之前时对调', () {
-      final result = normalizeRecommendSectionOrder(<String>[
+  group('kDefaultHomeSectionKeys', () {
+    test('默认清单不含已下线的插件推荐(platform-recommend)', () {
+      expect(kDefaultHomeSectionKeys, <String>[
+        kRemoteControlSectionKey,
         'random-songs',
-        'platform-recommend',
+        'recent-playlists',
+        'home-recommend',
         'local-recommend',
       ]);
-      expect(result, <String>[
-        'random-songs',
-        'local-recommend',
-        'platform-recommend',
-      ]);
-    });
-
-    test('local-recommend 已在 platform-recommend 之前时保持不变', () {
-      final keys = <String>['local-recommend', 'platform-recommend'];
-      expect(normalizeRecommendSectionOrder(keys), same(keys));
-    });
-
-    test('仅其一存在时不调整', () {
-      final onlyPlatform = <String>['platform-recommend'];
-      expect(normalizeRecommendSectionOrder(onlyPlatform), same(onlyPlatform));
-      final onlyLocal = <String>['local-recommend'];
-      expect(normalizeRecommendSectionOrder(onlyLocal), same(onlyLocal));
+      expect(kDefaultHomeSectionKeys, isNot(contains('platform-recommend')));
     });
   });
 
@@ -36,7 +22,6 @@ void main() {
       'recent-playlists',
       'home-recommend',
       'local-recommend',
-      'platform-recommend',
     ];
 
     test('空布局原样返回(完全遵循服务端清单)', () {
@@ -47,19 +32,17 @@ void main() {
     test('用户排序覆盖服务端顺序(全部已知分区重排)', () {
       const layout = HomeSectionLayout(
         order: <String>[
-          'platform-recommend',
+          'local-recommend',
           'random-songs',
           'recent-playlists',
           'home-recommend',
-          'local-recommend',
         ],
       );
       expect(applyHomeSectionLayout(base, layout), <String>[
-        'platform-recommend',
+        'local-recommend',
         'random-songs',
         'recent-playlists',
         'home-recommend',
-        'local-recommend',
       ]);
     });
 
@@ -74,18 +57,16 @@ void main() {
         // 服务端新增/未排过的分区按 sortOrder 追加尾部。
         'recent-playlists',
         'home-recommend',
-        'platform-recommend',
       ]);
     });
 
     test('用户隐藏的分区不渲染(隐藏后不拉取)', () {
       const layout = HomeSectionLayout(
-        hidden: <String>['home-recommend', 'platform-recommend'],
+        hidden: <String>['home-recommend', 'local-recommend'],
       );
       expect(applyHomeSectionLayout(base, layout), <String>[
         'random-songs',
         'recent-playlists',
-        'local-recommend',
       ]);
     });
 
@@ -98,7 +79,6 @@ void main() {
         'local-recommend',
         'random-songs',
         'home-recommend',
-        'platform-recommend',
       ]);
     });
   });
@@ -109,12 +89,11 @@ void main() {
       'recent-playlists',
       'home-recommend',
       'local-recommend',
-      'platform-recommend',
     ];
 
     test('服务端清单不含该 key 时注入到首位', () {
       final result = injectClientOwnedSection(legacy);
-      expect(result, hasLength(6));
+      expect(result, hasLength(5));
       expect(result.first, kRemoteControlSectionKey);
       expect(result.sublist(1), legacy);
     });
@@ -133,10 +112,11 @@ void main() {
 
   group('hoistClientOwnedSection', () {
     test('空布局(新装用户)→ 该块置顶', () {
-      final result = hoistClientOwnedSection(
-        <String>['random-songs', kRemoteControlSectionKey, 'recent-playlists'],
-        HomeSectionLayout.empty,
-      );
+      final result = hoistClientOwnedSection(<String>[
+        'random-songs',
+        kRemoteControlSectionKey,
+        'recent-playlists',
+      ], HomeSectionLayout.empty);
       expect(result, <String>[
         kRemoteControlSectionKey,
         'random-songs',
@@ -171,9 +151,9 @@ void main() {
 
     test('用户隐藏该 key(base 里已剔除)→ 原样返回', () {
       final keys = <String>['random-songs', 'recent-playlists'];
-      const layout = HomeSectionLayout(hidden: <String>[
-        kRemoteControlSectionKey,
-      ]);
+      const layout = HomeSectionLayout(
+        hidden: <String>[kRemoteControlSectionKey],
+      );
       expect(hoistClientOwnedSection(keys, layout), same(keys));
     });
   });
@@ -188,15 +168,14 @@ void main() {
 
     test('用户排过的在前,未排过的按默认顺序追加,order 内未知 key 忽略', () {
       const layout = HomeSectionLayout(
-        order: <String>['platform-recommend', 'legacy', 'random-songs'],
+        order: <String>['recent-playlists', 'legacy', 'random-songs'],
       );
       expect(buildHomeSectionEditOrder(layout), <String>[
-        'platform-recommend',
+        'recent-playlists',
         'random-songs',
         // 未排过的按 kDefaultHomeSectionKeys 顺序追加(客户端自治的
         // 「播放控制」块在该常量首位,故排在最前)。
         kRemoteControlSectionKey,
-        'recent-playlists',
         'home-recommend',
         'local-recommend',
       ]);

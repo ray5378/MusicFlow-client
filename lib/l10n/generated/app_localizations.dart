@@ -2019,18 +2019,6 @@ abstract class AppLocalizations {
   /// **'为你推荐'**
   String get discover_for_you;
 
-  /// No description provided for @discover_import_no_valid_id.
-  ///
-  /// In zh, this message translates to:
-  /// **'歌单导入后未返回有效 id'**
-  String get discover_import_no_valid_id;
-
-  /// 导入推荐歌单失败的提示（含错误信息）
-  ///
-  /// In zh, this message translates to:
-  /// **'导入歌单失败：{msg}'**
-  String discover_import_playlist_failed(String msg);
-
   /// No description provided for @discover_local_random.
   ///
   /// In zh, this message translates to:
@@ -2067,29 +2055,11 @@ abstract class AppLocalizations {
   /// **'未选择音乐库'**
   String get discover_no_library_selected;
 
-  /// No description provided for @discover_not_connected_library.
-  ///
-  /// In zh, this message translates to:
-  /// **'未连接到音乐库'**
-  String get discover_not_connected_library;
-
   /// No description provided for @discover_open_app_menu.
   ///
   /// In zh, this message translates to:
   /// **'打开应用菜单'**
   String get discover_open_app_menu;
-
-  /// No description provided for @discover_platform_load_failed.
-  ///
-  /// In zh, this message translates to:
-  /// **'插件推荐加载失败'**
-  String get discover_platform_load_failed;
-
-  /// No description provided for @discover_platform_recommend.
-  ///
-  /// In zh, this message translates to:
-  /// **'插件推荐'**
-  String get discover_platform_recommend;
 
   /// 播放控制块:一个可控制的播放端都没有时的空态标题
   ///
@@ -2217,12 +2187,6 @@ abstract class AppLocalizations {
   /// **'播放歌单'**
   String get discover_play_playlist;
 
-  /// 播放歌单失败的提示（含错误信息）
-  ///
-  /// In zh, this message translates to:
-  /// **'播放歌单失败：{msg}'**
-  String discover_play_playlist_failed(String msg);
-
   /// No description provided for @discover_play_random_songs.
   ///
   /// In zh, this message translates to:
@@ -2277,12 +2241,6 @@ abstract class AppLocalizations {
   /// **'为你推荐加载失败'**
   String get discover_recommend_load_failed;
 
-  /// No description provided for @discover_recommend_service_unavailable.
-  ///
-  /// In zh, this message translates to:
-  /// **'推荐服务暂不可用，请检查推荐插件是否已启用'**
-  String get discover_recommend_service_unavailable;
-
   /// No description provided for @discover_refresh_recent_playlists.
   ///
   /// In zh, this message translates to:
@@ -2330,12 +2288,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'平台推荐暂时不可用'**
   String get discover_unavailable_local_random;
-
-  /// No description provided for @discover_unavailable_platform.
-  ///
-  /// In zh, this message translates to:
-  /// **'插件推荐暂时不可用'**
-  String get discover_unavailable_platform;
 
   /// No description provided for @discover_unavailable_recommend.
   ///
@@ -5683,12 +5635,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{minutes}分'**
   String duration_minutes(int minutes);
-
-  /// import_recommend_playlist_failed
-  ///
-  /// In zh, this message translates to:
-  /// **'导入推荐歌单失败'**
-  String get import_recommend_playlist_failed;
 
   /// import_playlist_failed
   ///

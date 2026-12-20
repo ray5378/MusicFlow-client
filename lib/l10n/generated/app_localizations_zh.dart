@@ -1066,14 +1066,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discover_for_you => '为你推荐';
 
   @override
-  String get discover_import_no_valid_id => '歌单导入后未返回有效 id';
-
-  @override
-  String discover_import_playlist_failed(String msg) {
-    return '导入歌单失败：$msg';
-  }
-
-  @override
   String get discover_local_random => '平台推荐';
 
   @override
@@ -1092,16 +1084,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discover_no_library_selected => '未选择音乐库';
 
   @override
-  String get discover_not_connected_library => '未连接到音乐库';
-
-  @override
   String get discover_open_app_menu => '打开应用菜单';
-
-  @override
-  String get discover_platform_load_failed => '插件推荐加载失败';
-
-  @override
-  String get discover_platform_recommend => '插件推荐';
 
   @override
   String get home_remote_no_device => '暂无可控制设备';
@@ -1171,11 +1154,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discover_play_playlist => '播放歌单';
 
   @override
-  String discover_play_playlist_failed(String msg) {
-    return '播放歌单失败：$msg';
-  }
-
-  @override
   String get discover_play_random_songs => '播放随机歌曲';
 
   @override
@@ -1207,9 +1185,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discover_recommend_load_failed => '为你推荐加载失败';
 
   @override
-  String get discover_recommend_service_unavailable => '推荐服务暂不可用，请检查推荐插件是否已启用';
-
-  @override
   String get discover_refresh_recent_playlists => '刷新最近更新歌单';
 
   @override
@@ -1236,9 +1211,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get discover_unavailable_local_random => '平台推荐暂时不可用';
-
-  @override
-  String get discover_unavailable_platform => '插件推荐暂时不可用';
 
   @override
   String get discover_unavailable_recommend => '为你推荐暂时不可用';
@@ -3129,9 +3101,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String duration_minutes(int minutes) {
     return '$minutes分';
   }
-
-  @override
-  String get import_recommend_playlist_failed => '导入推荐歌单失败';
 
   @override
   String get import_playlist_failed => '导入歌单失败';

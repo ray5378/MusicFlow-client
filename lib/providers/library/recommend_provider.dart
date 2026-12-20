@@ -28,7 +28,6 @@ final recommendCacheRepositoryProvider = Provider<RecommendCacheRepository>((
 });
 
 final homeCardsLoadFailedProvider = StateProvider<bool>((ref) => false);
-final recommendChannelsLoadFailedProvider = StateProvider<bool>((ref) => false);
 final localRecommendChannelsLoadFailedProvider = StateProvider<bool>(
   (ref) => false,
 );
@@ -42,9 +41,7 @@ final homeSectionsLoadFailedProvider = StateProvider<bool>((ref) => false);
 /// 首页歌单数（`/home/playlist-count`）的失败标记。
 ///
 /// 该值取不到时静默回落 [kDefaultHomePlaylistCount]，同样不驱动错误 UI。
-final homePlaylistCountLoadFailedProvider = StateProvider<bool>(
-  (ref) => false,
-);
+final homePlaylistCountLoadFailedProvider = StateProvider<bool>((ref) => false);
 
 /// 首页分区清单:由服务端决定首页展示哪些分区及其顺序(sortOrder 升序)。
 /// 客户端按此清单逐区渲染,服务端增删分区/调序即生效,实现客户端与服务端解耦。
@@ -78,9 +75,6 @@ final homeSectionsProvider = FutureProvider<List<HomeSection>>((ref) async {
   );
 });
 
-/// 正在导入的平台推荐歌单 id(导入即播放流程中显示 loading)
-final recommendImportingProvider = StateProvider<String?>((ref) => null);
-
 /// 首页固定推荐卡(每日推荐/今日漫游/本地推荐等)。
 ///
 /// 与 randomSongsProvider 对齐 —— **保持数据,不自动释放**:离开发现页再回来
@@ -107,41 +101,6 @@ final homeCardsProvider = FutureProvider<List<HomeCard>>((ref) async {
     cacheFirst: true,
     refreshKey: libraryId,
   );
-});
-
-/// 不同插件的平台推荐频道(网易云/QQ 等),整体返回含 providerId。
-///
-/// 保持数据,不自动释放(见 [homeCardsProvider] 注释);/v1/recommend 冷启动
-/// 可达 900ms,失败回落缓存避免白屏等待。
-///
-/// 批 D:开 `cacheFirst` —— 有缓存当帧秒出,后台再拉新值。
-final recommendChannelsProvider = FutureProvider<RecommendResult>((ref) async {
-  final repository = ref.watch(recommendRepositoryProvider);
-  final cache = ref.watch(recommendCacheRepositoryProvider);
-  final libraryId = ref.watch(activeLibraryProvider)?.id;
-  if (repository == null || libraryId == null || libraryId.isEmpty) {
-    return RecommendResult(providerId: '', channels: []);
-  }
-
-  return fetchWithCacheFallback<RecommendResult>(
-    ref: ref,
-    label: 'recommendChannels',
-    fetch: () => repository.getRecommend(),
-    cacheWrite: (result) => cache.saveRecommendResult(libraryId, result),
-    cacheRead: () => cache.getRecommendResult(libraryId),
-    failedProvider: recommendChannelsLoadFailedProvider,
-    errorMessage: l10nNowCurrent().core_network_error,
-    emptyValue: RecommendResult(providerId: '', channels: []),
-    cacheFirst: true,
-    refreshKey: libraryId,
-  );
-});
-
-/// 平台推荐所属插件 providerId(导入歌单时拼接 /v1/online/:providerId/recommend/import)
-final recommendProviderIdProvider = Provider<AsyncValue<String>>((ref) {
-  return ref
-      .watch(recommendChannelsProvider)
-      .whenData((r) => r.providerId);
 });
 
 /// 每日推荐插件控制的首页歌单数(含今日漫游+随机歌单,默认 8,范围 1~24)。
@@ -195,8 +154,9 @@ final homePlaylistCountProvider = FutureProvider<int>((ref) async {
 /// - 服务端回带 `playlistId` 为空的坏卡 → 过滤 + `Logger.warnWithTag`。
 /// 另外「地址失败不算加载失败」的口径靠 `addressFailureIsLoadFailure: false`
 /// 保住:闸预算到期与地址异常都不置 failed,只有真请求失败且无缓存才置 true。
-final homeRecommendSectionProvider =
-    FutureProvider<HomeRecommendSection>((ref) async {
+final homeRecommendSectionProvider = FutureProvider<HomeRecommendSection>((
+  ref,
+) async {
   final repo = ref.watch(recommendRepositoryProvider);
 
   // 仓库未就绪(冷启动活跃库还没从 drift 恢复)不是加载失败,不该让 UI 出错误态。
@@ -215,8 +175,7 @@ final homeRecommendSectionProvider =
     // 已经过滤干净的快照,下次 SWR 秒出的内容与本次完全一致。
     fetch: () async =>
         _dropCardsWithoutPlaylistId(await repo.getHomeRecommendSection()),
-    cacheWrite: (section) =>
-        cache.saveHomeRecommendSection(libraryId, section),
+    cacheWrite: (section) => cache.saveHomeRecommendSection(libraryId, section),
     cacheRead: () async {
       final cached = await cache.getHomeRecommendSection(libraryId);
       // 空快照不算「有缓存」:否则远程一成功但返回空区块之后,SWR 会一直把
@@ -272,25 +231,26 @@ HomeRecommendSection _dropCardsWithoutPlaylistId(HomeRecommendSection section) {
 /// 批 D:开 `cacheFirst` —— 有缓存当帧秒出,后台再拉新值。
 final localRecommendChannelsProvider =
     FutureProvider<List<LocalRecommendChannel>>((ref) async {
-  final repository = ref.watch(recommendRepositoryProvider);
-  final cache = ref.watch(recommendCacheRepositoryProvider);
-  final libraryId = ref.watch(activeLibraryProvider)?.id;
-  if (repository == null || libraryId == null || libraryId.isEmpty) return [];
+      final repository = ref.watch(recommendRepositoryProvider);
+      final cache = ref.watch(recommendCacheRepositoryProvider);
+      final libraryId = ref.watch(activeLibraryProvider)?.id;
+      if (repository == null || libraryId == null || libraryId.isEmpty)
+        return [];
 
-  return fetchWithCacheFallback<List<LocalRecommendChannel>>(
-    ref: ref,
-    label: 'localRecommendChannels',
-    fetch: () => repository.getLocalRecommend(),
-    cacheWrite: (channels) =>
-        cache.saveLocalRecommendChannels(libraryId, channels),
-    cacheRead: () => cache.getLocalRecommendChannels(libraryId),
-    failedProvider: localRecommendChannelsLoadFailedProvider,
-    errorMessage: l10nNowCurrent().core_network_error,
-    emptyValue: <LocalRecommendChannel>[],
-    cacheFirst: true,
-    refreshKey: libraryId,
-  );
-});
+      return fetchWithCacheFallback<List<LocalRecommendChannel>>(
+        ref: ref,
+        label: 'localRecommendChannels',
+        fetch: () => repository.getLocalRecommend(),
+        cacheWrite: (channels) =>
+            cache.saveLocalRecommendChannels(libraryId, channels),
+        cacheRead: () => cache.getLocalRecommendChannels(libraryId),
+        failedProvider: localRecommendChannelsLoadFailedProvider,
+        errorMessage: l10nNowCurrent().core_network_error,
+        emptyValue: <LocalRecommendChannel>[],
+        cacheFirst: true,
+        refreshKey: libraryId,
+      );
+    });
 
 /// 频道全量歌单查询参数(归属插件 id + 频道 source)。
 typedef LocalChannelQuery = ({String pluginId, String source});
@@ -304,40 +264,40 @@ final localChannelLoadFailedProvider = StateProvider<bool>((ref) => false);
 /// 后台单飞刷新写回;失败静默回落缓存,仅「远程失败+无缓存」才置失败标记。
 final localChannelProvider =
     FutureProvider.family<LocalRecommendChannel, LocalChannelQuery>((
-  ref,
-  q,
-) async {
-  LocalRecommendChannel emptyChannel() => LocalRecommendChannel(
+      ref,
+      q,
+    ) async {
+      LocalRecommendChannel emptyChannel() => LocalRecommendChannel(
         source: q.source,
         pluginId: q.pluginId,
         name: '',
         count: 0,
         playlists: const <LocalRecommendPlaylist>[],
       );
-  final repository = ref.watch(recommendRepositoryProvider);
-  final cache = ref.watch(recommendCacheRepositoryProvider);
-  final libraryId = ref.watch(activeLibraryProvider)?.id;
-  if (repository == null || libraryId == null || libraryId.isEmpty) {
-    return emptyChannel();
-  }
-  final cacheKey = '$libraryId::${q.pluginId}::${q.source}';
-  return fetchWithCacheFallback<LocalRecommendChannel>(
-    ref: ref,
-    label: 'localChannel',
-    fetch: () => repository.getLocalRecommendChannel(
-      pluginId: q.pluginId,
-      source: q.source,
-    ),
-    cacheWrite: (channel) async {
-      // 空频道不落缓存(避免「暂无歌单」被缓存优先锁死)。
-      if (channel.playlists.isEmpty) return;
-      await cache.saveLocalChannel(cacheKey, channel);
-    },
-    cacheRead: () => cache.getLocalChannel(cacheKey),
-    failedProvider: localChannelLoadFailedProvider,
-    errorMessage: l10nNowCurrent().core_network_error,
-    emptyValue: emptyChannel(),
-    cacheFirst: true,
-    refreshKey: cacheKey,
-  );
-});
+      final repository = ref.watch(recommendRepositoryProvider);
+      final cache = ref.watch(recommendCacheRepositoryProvider);
+      final libraryId = ref.watch(activeLibraryProvider)?.id;
+      if (repository == null || libraryId == null || libraryId.isEmpty) {
+        return emptyChannel();
+      }
+      final cacheKey = '$libraryId::${q.pluginId}::${q.source}';
+      return fetchWithCacheFallback<LocalRecommendChannel>(
+        ref: ref,
+        label: 'localChannel',
+        fetch: () => repository.getLocalRecommendChannel(
+          pluginId: q.pluginId,
+          source: q.source,
+        ),
+        cacheWrite: (channel) async {
+          // 空频道不落缓存(避免「暂无歌单」被缓存优先锁死)。
+          if (channel.playlists.isEmpty) return;
+          await cache.saveLocalChannel(cacheKey, channel);
+        },
+        cacheRead: () => cache.getLocalChannel(cacheKey),
+        failedProvider: localChannelLoadFailedProvider,
+        errorMessage: l10nNowCurrent().core_network_error,
+        emptyValue: emptyChannel(),
+        cacheFirst: true,
+        refreshKey: cacheKey,
+      );
+    });

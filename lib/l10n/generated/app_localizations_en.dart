@@ -1138,15 +1138,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discover_for_you => 'For you';
 
   @override
-  String get discover_import_no_valid_id =>
-      'No valid id was returned after importing the playlist';
-
-  @override
-  String discover_import_playlist_failed(String msg) {
-    return 'Failed to import playlist: $msg';
-  }
-
-  @override
   String get discover_local_random => 'Platform recommendations';
 
   @override
@@ -1167,18 +1158,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discover_no_library_selected => 'No music library selected';
 
   @override
-  String get discover_not_connected_library =>
-      'Not connected to a music library';
-
-  @override
   String get discover_open_app_menu => 'Open app menu';
-
-  @override
-  String get discover_platform_load_failed =>
-      'Failed to load plugin recommendations';
-
-  @override
-  String get discover_platform_recommend => 'Plugin recommendations';
 
   @override
   String get home_remote_no_device => 'No controllable device';
@@ -1250,11 +1230,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discover_play_playlist => 'Play playlist';
 
   @override
-  String discover_play_playlist_failed(String msg) {
-    return 'Failed to play playlist: $msg';
-  }
-
-  @override
   String get discover_play_random_songs => 'Play random songs';
 
   @override
@@ -1287,10 +1262,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discover_recommend_load_failed => 'Failed to load recommendations';
 
   @override
-  String get discover_recommend_service_unavailable =>
-      'Recommendation service is temporarily unavailable; check whether the recommendation plugin is enabled';
-
-  @override
   String get discover_refresh_recent_playlists =>
       'Refresh recently updated playlists';
 
@@ -1321,10 +1292,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get discover_unavailable_local_random =>
       'Platform recommendation playlists are temporarily unavailable';
-
-  @override
-  String get discover_unavailable_platform =>
-      'Plugin recommendations are temporarily unavailable';
 
   @override
   String get discover_unavailable_recommend =>
@@ -3286,10 +3253,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String duration_minutes(int minutes) {
     return '${minutes}m';
   }
-
-  @override
-  String get import_recommend_playlist_failed =>
-      'Failed to import recommend playlist';
 
   @override
   String get import_playlist_failed => 'Failed to import playlist';

@@ -6,10 +6,6 @@
 //   * 本文件打剩余缺口：
 //     - `playLocalPlaylistById` 全分支（仓库缺 → 空歌单 → 成功含封面缓存与
 //       queueOrigin 标记）；
-//     - `_openRecommendPlaylist` 全分支（providerId 缺 → 已入库反查命中 → 反查
-//       未命中走导入 → 导入失败 toast）；
-//     - `_playRecommendPlaylist`（封面播放：未入库先导入再整队播 / 导入返回
-//       空 id 不播）；
 //     - `RecentPlaylistsSection` 的 ref.listen → offlineCacheDaemon 封面缓存；
 //     - 宽屏(≥compact 断点)头部：`_HomeSearchEntry` 渲染与点击进搜索页、
 //       Windows 平台标题为空时 header 收缩为 SizedBox.shrink。
@@ -37,7 +33,6 @@ import 'package:musicflow_client/data/models/recommend.dart';
 import 'package:musicflow_client/data/models/server_address.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/data/repositories/playlist_repository.dart';
-import 'package:musicflow_client/data/repositories/recommend_repository.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 import 'package:musicflow_client/features/discover/pages/discover_page.dart';
 import 'package:musicflow_client/features/discover/pages/search_page.dart';
@@ -86,42 +81,16 @@ class FakePlaylistRepository extends PlaylistRepository {
   }
 }
 
-class FakeRecommendRepository extends RecommendRepository {
-  FakeRecommendRepository() : super(SubsonicApiClient(dio: Dio()));
-
-  String? importedId;
-  String importResult = 'imported-1';
-  Object? importError;
-  final List<String> findCalls = <String>[];
-  final List<Map<String, dynamic>> importInfos = <Map<String, dynamic>>[];
-
-  @override
-  Future<String?> findImportedPlaylistId(
-    String providerId,
-    String remoteId,
-  ) async {
-    findCalls.add(remoteId);
-    return importedId;
-  }
-
-  @override
-  Future<String> importRecommendPlaylist(
-    String providerId,
-    Map<String, dynamic> info,
-  ) async {
-    importInfos.add(info);
-    if (importError != null) throw importError!;
-    return importResult;
-  }
-}
-
 class RecordingDaemon extends OfflineCacheDaemon {
   RecordingDaemon(super.ref);
 
   final List<String> covers = <String>[];
 
   @override
-  Future<void> cachePlaylistCover(String coverKey, {String? playlistName}) async {
+  Future<void> cachePlaylistCover(
+    String coverKey, {
+    String? playlistName,
+  }) async {
     covers.add(coverKey);
   }
 }
@@ -186,17 +155,6 @@ Playlist _pl(String name, {String? coverArt}) => Playlist(
   coverArt: coverArt,
 );
 
-RecommendPlaylist _rp(String id, String name, {bool imported = false}) =>
-    RecommendPlaylist(
-      id: id,
-      source: 'netease',
-      name: name,
-      creator: '官方',
-      trackCount: '10',
-      link: '',
-      imported: imported,
-    );
-
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -248,8 +206,10 @@ void main() {
       expect(origin!.kind, QueueOriginKind.playlist);
       expect(origin.id, _pl('最近歌单', coverArt: 'cover-rp1').id);
       // 播放路径也写了一次封面缓存（listen + play 双路）。
-      expect(daemon!.covers.where((String c) => c == 'cover-rp1').length,
-          greaterThanOrEqualTo(1));
+      expect(
+        daemon!.covers.where((String c) => c == 'cover-rp1').length,
+        greaterThanOrEqualTo(1),
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -315,254 +275,8 @@ void main() {
     });
   });
 
-  group('_openRecommendPlaylist · 插件推荐卡片点击', () {
-    testWidgets('providerId 为空 → toast「推荐服务不可用」且不跳转', (tester) async {
-      await pumpSection(
-        tester,
-        const PlatformRecommendSection(),
-        overrides: <Override>[
-          recommendChannelsProvider.overrideWith(
-            (Ref ref) async => RecommendResult(
-              providerId: '',
-              channels: <RecommendChannel>[
-                RecommendChannel(
-                  source: 'netease',
-                  name: '频道',
-                  count: 1,
-                  playlists: <RecommendPlaylist>[_rp('r1', '无主歌单')],
-                ),
-              ],
-            ),
-          ),
-          recommendProviderIdProvider.overrideWithValue(
-            AsyncValue<String>.data(''),
-          ),
-        ],
-      );
-
-      await tester.tap(find.text('无主歌单'));
-      await tester.pump();
-      await tester.pump();
-
-      expect(find.text(_loc!.discover_recommend_service_unavailable),
-          findsOneWidget);
-      expect(find.byType(PlaylistDetailPage), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('已入库且反查命中 → 直接打开本地歌单,不走导入', (tester) async {
-      final recRepo = FakeRecommendRepository()..importedId = 'local-9';
-      await pumpSection(
-        tester,
-        const PlatformRecommendSection(),
-        overrides: <Override>[
-          recommendChannelsProvider.overrideWith(
-            (Ref ref) async => RecommendResult(
-              providerId: 'netease',
-              channels: <RecommendChannel>[
-                RecommendChannel(
-                  source: 'netease',
-                  name: '频道',
-                  count: 1,
-                  playlists: <RecommendPlaylist>[_rp('remote-1', '已入库歌单', imported: true)],
-                ),
-              ],
-            ),
-          ),
-          recommendProviderIdProvider.overrideWithValue(
-            AsyncValue<String>.data('netease'),
-          ),
-          recommendRepositoryProvider.overrideWithValue(recRepo),
-        ],
-      );
-
-      await tester.tap(find.text('已入库歌单'));
-      await drain(tester);
-      await settle(tester, frames: 6);
-
-      expect(recRepo.findCalls, <String>['remote-1']);
-      expect(recRepo.importInfos, isEmpty, reason: '反查命中就不再导入');
-      expect(find.byType(PlaylistDetailPage), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('已入库但反查未命中 → 回退导入流程并打开导入歌单', (tester) async {
-      final recRepo = FakeRecommendRepository()
-        ..importedId = null
-        ..importResult = 'imported-7';
-      await pumpSection(
-        tester,
-        const PlatformRecommendSection(),
-        overrides: <Override>[
-          recommendChannelsProvider.overrideWith(
-            (Ref ref) async => RecommendResult(
-              providerId: 'netease',
-              channels: <RecommendChannel>[
-                RecommendChannel(
-                  source: 'netease',
-                  name: '频道',
-                  count: 1,
-                  playlists: <RecommendPlaylist>[_rp('remote-1', '回退导入歌单', imported: true)],
-                ),
-              ],
-            ),
-          ),
-          recommendProviderIdProvider.overrideWithValue(
-            AsyncValue<String>.data('netease'),
-          ),
-          recommendRepositoryProvider.overrideWithValue(recRepo),
-        ],
-      );
-
-      await tester.tap(find.text('回退导入歌单'));
-      await drain(tester);
-      await settle(tester, frames: 6);
-
-      expect(recRepo.importInfos, hasLength(1));
-      expect(recRepo.importInfos.single['id'], 'remote-1');
-      expect(find.byType(PlaylistDetailPage), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('导入失败 → toast 带异常消息且不跳转', (tester) async {
-      final recRepo = FakeRecommendRepository()
-        ..importedId = null
-        ..importError = Exception('boom');
-      await pumpSection(
-        tester,
-        const PlatformRecommendSection(),
-        overrides: <Override>[
-          recommendChannelsProvider.overrideWith(
-            (Ref ref) async => RecommendResult(
-              providerId: 'netease',
-              channels: <RecommendChannel>[
-                RecommendChannel(
-                  source: 'netease',
-                  name: '频道',
-                  count: 1,
-                  playlists: <RecommendPlaylist>[_rp('remote-1', '导入炸了歌单')],
-                ),
-              ],
-            ),
-          ),
-          recommendProviderIdProvider.overrideWithValue(
-            AsyncValue<String>.data('netease'),
-          ),
-          recommendRepositoryProvider.overrideWithValue(recRepo),
-        ],
-      );
-
-      await tester.tap(find.text('导入炸了歌单'));
-      await drain(tester);
-      await tester.pump();
-      await tester.pump();
-
-      expect(recRepo.importInfos, hasLength(1));
-      expect(find.textContaining('boom'), findsOneWidget);
-      expect(find.byType(PlaylistDetailPage), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-  });
-
-  group('_playRecommendPlaylist · 封面播放按钮', () {
-    testWidgets('未入库 → 先导入再按本地歌单整队播放', (tester) async {
-      final recRepo = FakeRecommendRepository()
-        ..importedId = null
-        ..importResult = 'imported-9';
-      final plRepo = FakePlaylistRepository()
-        ..songs = <Song>[
-          Song(id: 'ps1', title: '歌一', artist: 'A'),
-          Song(id: 'ps2', title: '歌二', artist: 'A'),
-        ];
-      final player = RecordingPlayer();
-      await pumpSection(
-        tester,
-        const PlatformRecommendSection(),
-        overrides: <Override>[
-          recommendChannelsProvider.overrideWith(
-            (Ref ref) async => RecommendResult(
-              providerId: 'netease',
-              channels: <RecommendChannel>[
-                RecommendChannel(
-                  source: 'netease',
-                  name: '频道',
-                  count: 1,
-                  playlists: <RecommendPlaylist>[_rp('remote-1', '播放推荐歌单')],
-                ),
-              ],
-            ),
-          ),
-          recommendProviderIdProvider.overrideWithValue(
-            AsyncValue<String>.data('netease'),
-          ),
-          recommendRepositoryProvider.overrideWithValue(recRepo),
-          playlistRepositoryProvider.overrideWithValue(plRepo),
-          playerProvider.overrideWith(() => player),
-        ],
-      );
-
-      await tester.tap(find.bySemanticsLabel('播放歌单'));
-      await drain(tester);
-
-      expect(recRepo.importInfos.single['id'], 'remote-1');
-      expect(plRepo.getAllCalls, <String>['imported-9']);
-      expect(player.queues, <List<String>>[
-        <String>['ps1', 'ps2'],
-      ]);
-      final BuildContext ctx = tester.element(
-        find.byType(PlatformRecommendSection),
-      );
-      final QueueOrigin? origin = ProviderScope.containerOf(
-        ctx,
-      ).read(queueOriginProvider);
-      expect(origin!.id, 'imported-9');
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('导入返回空 id → 不播放（NetworkError 节流只断言副作用）', (tester) async {
-      final recRepo = FakeRecommendRepository()
-        ..importedId = null
-        ..importResult = '';
-      final player = RecordingPlayer();
-      await pumpSection(
-        tester,
-        const PlatformRecommendSection(),
-        overrides: <Override>[
-          recommendChannelsProvider.overrideWith(
-            (Ref ref) async => RecommendResult(
-              providerId: 'netease',
-              channels: <RecommendChannel>[
-                RecommendChannel(
-                  source: 'netease',
-                  name: '频道',
-                  count: 1,
-                  playlists: <RecommendPlaylist>[_rp('remote-1', '空id歌单')],
-                ),
-              ],
-            ),
-          ),
-          recommendProviderIdProvider.overrideWithValue(
-            AsyncValue<String>.data('netease'),
-          ),
-          recommendRepositoryProvider.overrideWithValue(recRepo),
-          playerProvider.overrideWith(() => player),
-        ],
-      );
-
-      await tester.tap(find.bySemanticsLabel('播放歌单'));
-      await drain(tester);
-
-      expect(recRepo.importInfos, hasLength(1));
-      expect(player.queues, isEmpty);
-      expect(tester.takeException(), isNull);
-    });
-  });
-
   group('DiscoverPage · 宽屏头部与搜索入口', () {
-    Future<void> pumpDiscover(
-      WidgetTester tester, {
-      required Size size,
-    }) async {
+    Future<void> pumpDiscover(WidgetTester tester, {required Size size}) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = size;
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -589,7 +303,9 @@ void main() {
               (Ref ref) async => const <HomeSection>[],
             ),
             randomSongsProvider.overrideWith(
-              (Ref ref) async => <Song>[Song(id: 'rs1', title: '随机歌', artist: 'A')],
+              (Ref ref) async => <Song>[
+                Song(id: 'rs1', title: '随机歌', artist: 'A'),
+              ],
             ),
             playlistsProvider.overrideWith(
               (Ref ref) async => <Playlist>[_pl('库内歌单')],
@@ -604,17 +320,8 @@ void main() {
                 random: <Playlist>[],
               ),
             ),
-            recommendChannelsProvider.overrideWith(
-              (Ref ref) async => RecommendResult(
-                providerId: 'netease',
-                channels: const <RecommendChannel>[],
-              ),
-            ),
             localRecommendChannelsProvider.overrideWith(
               (Ref ref) async => const <LocalRecommendChannel>[],
-            ),
-            recommendProviderIdProvider.overrideWithValue(
-              AsyncValue<String>.data('netease'),
             ),
           ],
           child: MaterialApp(

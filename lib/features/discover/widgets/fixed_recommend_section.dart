@@ -58,7 +58,7 @@ class FixedRecommendSection extends ConsumerWidget {
             if (section.degraded && section.fixed.isEmpty) {
               return _buildUnavailable(loc, ref);
             }
-            // 固定卡 + 随机歌单合并为横向卡片行，样式与「插件推荐」完全一致：
+            // 固定卡 + 随机歌单合并为横向卡片行，样式与「平台推荐」完全一致：
             // 152 宽封面、playlistRailHeight 行高、HoverableHorizontalScroll 左右滑动。
             final cards =
                 <

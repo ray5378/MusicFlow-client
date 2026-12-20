@@ -2,10 +2,10 @@ import 'package:drift/drift.dart';
 
 /// 推荐类首页数据缓存表（通用 KV-JSON）。
 ///
-/// 发现页三个最慢数据源（home-cards / recommend / local-recommend）此前无
-/// 客户端缓存，冷启动白屏等网络。此表以 scope 为键整份存取 JSON payload：
+/// 发现页慢数据源（home-cards / home-recommend-section / local-recommend 等）
+/// 此前无客户端缓存，冷启动白屏等网络。此表以 scope 为键整份存取 JSON payload：
 /// - scope 形如 `'home_cards:<libraryId>'`，按活跃库隔离；
-/// - payload 为模型 toJson 后的 JSON 文本（HomeCard 列表 / RecommendResult /
+/// - payload 为模型 toJson 后的 JSON 文本（HomeCard 列表 / HomeRecommendSection /
 ///   LocalRecommendChannel 列表），读取时容忍性解析；
 /// - cachedAt 记录写入时间（毫秒），便于诊断缓存新鲜度。
 ///

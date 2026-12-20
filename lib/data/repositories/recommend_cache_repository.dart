@@ -7,8 +7,8 @@ import 'package:musicflow_client/data/sources/database/app_database.dart';
 
 /// 推荐类首页数据缓存仓库（基于 drift 的 recommend_caches KV-JSON 表）。
 ///
-/// 供发现页三个慢数据源（homeCards / recommendChannels / localRecommend）的
-/// 「远程优先 + 缓存兜底」使用（见 fetchWithCacheFallback）：以
+/// 供发现页慢数据源（homeCards / homeRecommendSection / localRecommend 等）的
+/// 「缓存优先 + 后台刷新 / 远程兜底」使用（见 fetchWithCacheFallback）：以
 /// `<kind>:<libraryId>` 为 scope 键整份存取 JSON；读取时容忍性解析
 /// （跳过损坏/不兼容的单个条目），写入失败由调用方吞掉、不反噬本次结果。
 class RecommendCacheRepository {
@@ -17,7 +17,6 @@ class RecommendCacheRepository {
   /// 缓存 kind 常量 —— **必须全局唯一**（scope 的格式是 `<kind>:<libraryId>`，
   /// 两个业务键撞在一起就是两份数据互相覆盖）。
   static const String kindHomeCards = 'home_cards';
-  static const String kindRecommend = 'recommend';
   static const String kindLocalRecommend = 'local_recommend';
   static const String kindKeywords = 'keywords';
   static const String kindLocalChannel = 'localChannel';
@@ -36,7 +35,9 @@ class RecommendCacheRepository {
     String libraryId,
     Map<String, dynamic> payload,
   ) async {
-    await _db.into(_db.recommendCaches).insertOnConflictUpdate(
+    await _db
+        .into(_db.recommendCaches)
+        .insertOnConflictUpdate(
           RecommendCachesCompanion.insert(
             scope: _scope(kind, libraryId),
             payload: jsonEncode(payload),
@@ -46,9 +47,9 @@ class RecommendCacheRepository {
   }
 
   Future<Map<String, dynamic>?> _read(String kind, String libraryId) async {
-    final row = await (_db.select(_db.recommendCaches)
-          ..where((t) => t.scope.equals(_scope(kind, libraryId))))
-        .getSingleOrNull();
+    final row = await (_db.select(
+      _db.recommendCaches,
+    )..where((t) => t.scope.equals(_scope(kind, libraryId)))).getSingleOrNull();
     if (row == null || row.payload.isEmpty) return null;
     try {
       return jsonDecode(row.payload) as Map<String, dynamic>;
@@ -89,28 +90,6 @@ class RecommendCacheRepository {
     final map = await _read(kindHomeCards, libraryId);
     if (map == null) return null;
     return _parseList<HomeCard>(map['cards'] as List?, HomeCard.fromJson);
-  }
-
-  // -------------------------------------------------------------------------
-  // Recommend channels（整体含 providerId）
-  // -------------------------------------------------------------------------
-
-  Future<void> saveRecommendResult(
-    String libraryId,
-    RecommendResult result,
-  ) {
-    return _write(kindRecommend, libraryId, result.toJson());
-  }
-
-  Future<RecommendResult?> getRecommendResult(String libraryId) async {
-    final map = await _read(kindRecommend, libraryId);
-    if (map == null) return null;
-    final providerId = map['providerId'] as String? ?? '';
-    final channels = _parseList<RecommendChannel>(
-      map['channels'] as List?,
-      RecommendChannel.fromJson,
-    );
-    return RecommendResult(providerId: providerId, channels: channels);
   }
 
   // -------------------------------------------------------------------------

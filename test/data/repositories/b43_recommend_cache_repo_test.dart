@@ -28,9 +28,9 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('mf_b43_rec_cache');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (MethodCall call) async => tempDir.path,
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall call) async => tempDir.path,
+        );
     db = AppDatabase();
     repo = RecommendCacheRepository(db);
   });
@@ -43,18 +43,20 @@ void main() {
   });
 
   HomeCard card(String id, {String? coverArt}) => HomeCard(
-        playlistId: id,
-        name: 'n-$id',
-        playlistName: 'p-$id',
-        position: 0,
-        isCombo: false,
-        songCount: 42,
-        coverArt: coverArt,
-      );
+    playlistId: id,
+    name: 'n-$id',
+    playlistName: 'p-$id',
+    position: 0,
+    isCombo: false,
+    songCount: 42,
+    coverArt: coverArt,
+  );
 
   /// 直接塞一行任意 payload（构造损坏/畸形缓存，走与线上一致的读取链路）。
   Future<void> insertRaw(String scope, String payload) async {
-    await db.into(db.recommendCaches).insertOnConflictUpdate(
+    await db
+        .into(db.recommendCaches)
+        .insertOnConflictUpdate(
           RecommendCachesCompanion.insert(
             scope: scope,
             payload: payload,
@@ -65,7 +67,10 @@ void main() {
 
   group('homeCards', () {
     test('读写 roundtrip：coverArt 有/无两态均保真', () async {
-      await repo.saveHomeCards('libA', [card('c1', coverArt: 'co-1'), card('c2')]);
+      await repo.saveHomeCards('libA', [
+        card('c1', coverArt: 'co-1'),
+        card('c2'),
+      ]);
       final got = await repo.getHomeCards('libA');
       expect(got, isNotNull);
       expect(got!.length, 2);
@@ -92,59 +97,10 @@ void main() {
       await insertRaw(
         'home_cards:lib-mixed',
         '{"cards":[{"playlistId":"ok","songCount":5},{},{},'
-        '"junk",null,{"playlistId":"ok2","songCount":6}]}',
+            '"junk",null,{"playlistId":"ok2","songCount":6}]}',
       );
       final got = await repo.getHomeCards('lib-mixed');
       expect(got!.map((e) => e.playlistId), <String>['ok', 'ok2']);
-    });
-  });
-
-  group('recommend result', () {
-    test('读写 roundtrip：providerId 与频道/歌单嵌套保真', () async {
-      final result = RecommendResult(
-        providerId: 'netease',
-        channels: [
-          RecommendChannel(
-            source: 'netease',
-            name: '网易云',
-            count: 1,
-            playlists: [
-              RecommendPlaylist(
-                id: 'p1',
-                source: 'netease',
-                name: '歌单',
-                creator: 'u',
-                cover: 'c',
-                trackCount: '10',
-                link: 'l',
-                imported: false,
-              ),
-            ],
-          ),
-        ],
-      );
-      await repo.saveRecommendResult('libR', result);
-      final got = await repo.getRecommendResult('libR');
-      expect(got!.providerId, 'netease');
-      expect(got.channels.single.name, '网易云');
-      expect(got.channels.single.playlists.single.id, 'p1');
-    });
-
-    test('providerId 缺失 → 回落空串；channels 键缺失 → 空列表', () async {
-      await insertRaw('recommend:lib-nop', '{"other":1}');
-      final got = await repo.getRecommendResult('lib-nop');
-      expect(got!.providerId, '');
-      expect(got.channels, isEmpty);
-    });
-
-    test('channels 条目损坏逐条跳过', () async {
-      await insertRaw(
-        'recommend:lib-mixed',
-        '{"providerId":"x","channels":['
-        '{"source":"ok","name":"n","count":1,"playlists":[]},{},"junk"]}',
-      );
-      final got = await repo.getRecommendResult('lib-mixed');
-      expect(got!.channels.single.source, 'ok');
     });
   });
 
@@ -154,9 +110,7 @@ void main() {
         source: 's1',
         name: '平台一',
         count: 1,
-        playlists: [
-          LocalRecommendPlaylist(id: 'p', name: '歌单', songCount: 3),
-        ],
+        playlists: [LocalRecommendPlaylist(id: 'p', name: '歌单', songCount: 3)],
       );
       final ch2 = LocalRecommendChannel(
         source: 's2',
@@ -166,7 +120,11 @@ void main() {
         tagline: '副标题',
         playlists: [
           LocalRecommendPlaylist(
-              id: 'p2', name: '歌单2', coverArt: 'c2', songCount: 4),
+            id: 'p2',
+            name: '歌单2',
+            coverArt: 'c2',
+            songCount: 4,
+          ),
         ],
       );
       await repo.saveLocalRecommendChannels('libL', [ch1, ch2]);
@@ -184,7 +142,7 @@ void main() {
       await insertRaw(
         'local_recommend:lib-mixed',
         '{"channels":[{"source":"ok","name":"n","count":1,"playlists":[]},'
-        '{},{},"junk",null]}',
+            '{},{},"junk",null]}',
       );
       final got = await repo.getLocalRecommendChannels('lib-mixed');
       expect(got!.single.source, 'ok');

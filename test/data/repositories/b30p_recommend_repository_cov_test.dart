@@ -4,13 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:musicflow_client/data/repositories/recommend_repository.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 
-/// 只覆盖 RecommendRepository 用到的 getRaw / postRaw，避免真实网络。
+/// 只覆盖 RecommendRepository 用到的 getRaw，避免真实网络。
 class _FakeClient extends SubsonicApiClient {
   _FakeClient() : super(dio: Dio());
 
   final List<String> paths = <String>[];
   dynamic getResult;
-  dynamic postResult;
   Object? error;
 
   void failWith(Object e) => error = e;
@@ -25,19 +24,6 @@ class _FakeClient extends SubsonicApiClient {
     final current = error;
     if (current != null) throw current;
     return getResult;
-  }
-
-  @override
-  Future<dynamic> postRaw(
-    String path, {
-    Map<String, dynamic>? queryParameters,
-    dynamic data,
-    Duration? receiveTimeout,
-  }) async {
-    paths.add(path);
-    final current = error;
-    if (current != null) throw current;
-    return postResult;
   }
 }
 
@@ -158,144 +144,6 @@ void main() {
     final repo = RecommendRepository(client);
 
     await expectLater(repo.getHomeCards(), throwsA(isA<StateError>()));
-  });
-
-  test('getRecommend 解析 providerId 与频道', () async {
-    final client = _FakeClient()
-      ..getResult = <String, dynamic>{
-        'providerId': 'netease',
-        'channels': <Map<String, dynamic>>[
-          {
-            'source': 'netease',
-            'name': '网易云',
-            'count': 2,
-            'playlists': <Map<String, dynamic>>[
-              {
-                'id': 'r-1',
-                'source': 'netease',
-                'name': '华语',
-                'creator': 'unknown',
-                'trackCount': '20',
-                'link': 'https://example.test/1',
-                'imported': true,
-              },
-            ],
-          },
-        ],
-      };
-    final repo = RecommendRepository(client);
-
-    final result = await repo.getRecommend();
-
-    expect(client.paths.single, '/rest/api/v1/recommend');
-    expect(result.providerId, 'netease');
-    expect(result.channels.single.name, '网易云');
-    expect(result.channels.single.count, 2);
-    expect(result.channels.single.playlists.single.imported, isTrue);
-  });
-
-  test('getRecommend 缺省字段回落为空', () async {
-    final client = _FakeClient()..getResult = <String, dynamic>{};
-    final repo = RecommendRepository(client);
-
-    final result = await repo.getRecommend();
-
-    expect(result.providerId, isEmpty);
-    expect(result.channels, isEmpty);
-  });
-
-  test('getRecommend 请求失败向上抛出', () async {
-    final client = _FakeClient()..failWith(StateError('offline'));
-    final repo = RecommendRepository(client);
-
-    await expectLater(repo.getRecommend(), throwsA(isA<StateError>()));
-  });
-
-  test('findImportedPlaylistId 命中远程 id 时返回本地歌单 id', () async {
-    final client = _FakeClient()
-      ..getResult = <String, dynamic>{
-        'playlists': <Map<String, dynamic>>[
-          {'_remoteId': 'remote-1', 'id': 'local-1'},
-          {'_remoteId': 'remote-2', 'id': 'local-2'},
-        ],
-      };
-    final repo = RecommendRepository(client);
-
-    final id = await repo.findImportedPlaylistId('netease', 'remote-2');
-
-    expect(
-      client.paths.single,
-      '/rest/api/v1/online/netease/recommend/local',
-    );
-    expect(id, 'local-2');
-  });
-
-  test('findImportedPlaylistId 未命中返回 null', () async {
-    final client = _FakeClient()
-      ..getResult = <String, dynamic>{
-        'playlists': <Map<String, dynamic>>[
-          {'_remoteId': 'remote-1', 'id': 'local-1'},
-        ],
-      };
-    final repo = RecommendRepository(client);
-
-    expect(await repo.findImportedPlaylistId('netease', 'missing'), isNull);
-  });
-
-  test('findImportedPlaylistId 请求失败吞掉异常返回 null', () async {
-    final client = _FakeClient()..failWith(StateError('offline'));
-    final repo = RecommendRepository(client);
-
-    expect(await repo.findImportedPlaylistId('netease', 'remote-1'), isNull);
-  });
-
-  test('importRecommendPlaylist 成功返回本地歌单 id', () async {
-    final client = _FakeClient()
-      ..postResult = <String, dynamic>{
-        'success': true,
-        'playlistId': 'local-9',
-      };
-    final repo = RecommendRepository(client);
-
-    final id = await repo.importRecommendPlaylist('netease', <String, dynamic>{
-      'id': 'remote-9',
-    });
-
-    expect(
-      client.paths.single,
-      '/rest/api/v1/online/netease/recommend/import',
-    );
-    expect(id, 'local-9');
-  });
-
-  test('importRecommendPlaylist success 为 false 时抛异常', () async {
-    final client = _FakeClient()
-      ..postResult = <String, dynamic>{
-        'success': false,
-        'error': 'import failed',
-      };
-    final repo = RecommendRepository(client);
-
-    await expectLater(
-      repo.importRecommendPlaylist('netease', <String, dynamic>{}),
-      throwsA(
-        isA<Exception>().having(
-          (e) => e.toString(),
-          'message',
-          contains('import failed'),
-        ),
-      ),
-    );
-  });
-
-  test('importRecommendPlaylist 请求失败向上抛出', () async {
-    final client = _FakeClient()..failWith(StateError('offline'));
-    final repo = RecommendRepository(client);
-
-    await expectLater(
-      repo.importRecommendPlaylist('netease', <String, dynamic>{}),
-      throwsA(isA<StateError>()),
-    );
   });
 
   test('getLocalRecommend 解析本地随机频道', () async {

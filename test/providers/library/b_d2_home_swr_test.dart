@@ -39,44 +39,40 @@ class _MockRecommendRepository extends Mock implements RecommendRepository {}
 class _MockRecommendCache extends Mock implements RecommendCacheRepository {}
 
 MusicLibrary _library() => MusicLibrary(
-      id: 'lib-1',
-      name: '库',
-      createdAt: DateTime(2024),
-      updatedAt: DateTime(2024),
-    );
+  id: 'lib-1',
+  name: '库',
+  createdAt: DateTime(2024),
+  updatedAt: DateTime(2024),
+);
 
 ServerAddress _address() => ServerAddress(
-      id: 'addr-1',
-      libraryId: 'lib-1',
-      label: '主线路',
-      url: 'http://127.0.0.1:1',
-      priority: 0,
-      status: ServerAddressStatus.ok,
-    );
+  id: 'addr-1',
+  libraryId: 'lib-1',
+  label: '主线路',
+  url: 'http://127.0.0.1:1',
+  priority: 0,
+  status: ServerAddressStatus.ok,
+);
 
 HomeCard _card(String id) => HomeCard(
-      playlistId: id,
-      name: 'card-$id',
-      playlistName: '歌单$id',
-      position: 0,
-      isCombo: false,
-      songCount: 42,
-    );
+  playlistId: id,
+  name: 'card-$id',
+  playlistName: '歌单$id',
+  position: 0,
+  isCombo: false,
+  songCount: 42,
+);
 
-Playlist _playlist(String id) => Playlist(
-      id: id,
-      name: 'PL $id',
-      songCount: 7,
-      duration: 120,
-    );
+Playlist _playlist(String id) =>
+    Playlist(id: id, name: 'PL $id', songCount: 7, duration: 120);
 
 HomeRecommendSection _section() => HomeRecommendSection(
-      hourBucket: 498541,
-      homeCount: 12,
-      degraded: false,
-      fixed: <HomeCard>[_card('c1'), _card('c2')],
-      random: <Playlist>[_playlist('p1')],
-    );
+  hourBucket: 498541,
+  homeCount: 12,
+  degraded: false,
+  fixed: <HomeCard>[_card('c1'), _card('c2')],
+  random: <Playlist>[_playlist('p1')],
+);
 
 ProviderContainer _container({
   required _MockRecommendRepository repo,
@@ -105,7 +101,6 @@ void main() {
     registerFallbackValue(<HomeSection>[]);
     registerFallbackValue(<Playlist>[]);
     registerFallbackValue(const HomeRecommendSection.empty());
-    registerFallbackValue(RecommendResult(providerId: '', channels: const []));
   });
 
   setUp(() {
@@ -124,10 +119,12 @@ void main() {
       fakeAsync((async) {
         final repo = _MockRecommendRepository();
         final cache = _MockRecommendCache();
-        when(() => cache.getHomeCards('lib-1'))
-            .thenAnswer((_) async => <HomeCard>[_card('cached')]);
-        when(() => repo.getHomeCards())
-            .thenAnswer((_) async => <HomeCard>[_card('remote')]);
+        when(
+          () => cache.getHomeCards('lib-1'),
+        ).thenAnswer((_) async => <HomeCard>[_card('cached')]);
+        when(
+          () => repo.getHomeCards(),
+        ).thenAnswer((_) async => <HomeCard>[_card('remote')]);
 
         final container = _container(repo: repo, cache: cache);
         addTearDown(container.dispose);
@@ -135,34 +132,11 @@ void main() {
         addTearDown(sub.close);
 
         async.flushMicrotasks();
-        expect(container.read(homeCardsProvider).valueOrNull?.single.playlistId,
-            'cached');
-        verifyNever(() => repo.getHomeCards());
-      });
-    });
-
-    test('recommendChannelsProvider', () {
-      fakeAsync((async) {
-        final repo = _MockRecommendRepository();
-        final cache = _MockRecommendCache();
-        when(() => cache.getRecommendResult('lib-1')).thenAnswer(
-          (_) async => RecommendResult(providerId: 'cached-prov', channels: []),
-        );
-        when(() => repo.getRecommend()).thenAnswer(
-          (_) async => RecommendResult(providerId: 'remote-prov', channels: []),
-        );
-
-        final container = _container(repo: repo, cache: cache);
-        addTearDown(container.dispose);
-        final sub = container.listen(recommendChannelsProvider, (_, _) {});
-        addTearDown(sub.close);
-
-        async.flushMicrotasks();
         expect(
-          container.read(recommendChannelsProvider).valueOrNull?.providerId,
-          'cached-prov',
+          container.read(homeCardsProvider).valueOrNull?.single.playlistId,
+          'cached',
         );
-        verifyNever(() => repo.getRecommend());
+        verifyNever(() => repo.getHomeCards());
       });
     });
 
@@ -170,17 +144,16 @@ void main() {
       fakeAsync((async) {
         final repo = _MockRecommendRepository();
         final cache = _MockRecommendCache();
-        when(() => cache.getLocalRecommendChannels('lib-1')).thenAnswer(
-          (_) async => <LocalRecommendChannel>[_channel('cached')],
-        );
-        when(() => repo.getLocalRecommend()).thenAnswer(
-          (_) async => <LocalRecommendChannel>[_channel('remote')],
-        );
+        when(
+          () => cache.getLocalRecommendChannels('lib-1'),
+        ).thenAnswer((_) async => <LocalRecommendChannel>[_channel('cached')]);
+        when(
+          () => repo.getLocalRecommend(),
+        ).thenAnswer((_) async => <LocalRecommendChannel>[_channel('remote')]);
 
         final container = _container(repo: repo, cache: cache);
         addTearDown(container.dispose);
-        final sub =
-            container.listen(localRecommendChannelsProvider, (_, _) {});
+        final sub = container.listen(localRecommendChannelsProvider, (_, _) {});
         addTearDown(sub.close);
 
         async.flushMicrotasks();
@@ -200,20 +173,25 @@ void main() {
       fakeAsync((async) {
         final repo = _MockRecommendRepository();
         final cache = _MockRecommendCache();
-        when(() => cache.getHomeRecommendSection('lib-1'))
-            .thenAnswer((_) async => _section());
-        when(() => repo.getHomeRecommendSection())
-            .thenAnswer((_) async => const HomeRecommendSection.empty());
+        when(
+          () => cache.getHomeRecommendSection('lib-1'),
+        ).thenAnswer((_) async => _section());
+        when(
+          () => repo.getHomeRecommendSection(),
+        ).thenAnswer((_) async => const HomeRecommendSection.empty());
 
         final container = _container(repo: repo, cache: cache);
         addTearDown(container.dispose);
-        final sub =
-            container.listen(homeRecommendSectionProvider, (_, _) {});
+        final sub = container.listen(homeRecommendSectionProvider, (_, _) {});
         addTearDown(sub.close);
 
         async.flushMicrotasks();
         expect(
-          container.read(homeRecommendSectionProvider).valueOrNull?.fixed.length,
+          container
+              .read(homeRecommendSectionProvider)
+              .valueOrNull
+              ?.fixed
+              .length,
           2,
         );
         verifyNever(() => repo.getHomeRecommendSection());
@@ -226,11 +204,17 @@ void main() {
         final cache = _MockRecommendCache();
         when(() => cache.getHomeSections('lib-1')).thenAnswer(
           (_) async => <HomeSection>[
-            HomeSection(key: 'cached-key', title: 't', sortOrder: 1, visible: true),
+            HomeSection(
+              key: 'cached-key',
+              title: 't',
+              sortOrder: 1,
+              visible: true,
+            ),
           ],
         );
-        when(() => repo.getHomeSections())
-            .thenAnswer((_) async => <HomeSection>[]);
+        when(
+          () => repo.getHomeSections(),
+        ).thenAnswer((_) async => <HomeSection>[]);
 
         final container = _container(repo: repo, cache: cache);
         addTearDown(container.dispose);
@@ -251,10 +235,12 @@ void main() {
         final repo = _MockRecommendRepository();
         final cache = _MockRecommendCache();
         final api = MockSubsonicApiClient();
-        when(() => cache.getHomePlaylistCount('lib-1'))
-            .thenAnswer((_) async => 13);
-        when(() => api.getRaw(any()))
-            .thenAnswer((_) async => <String, dynamic>{'count': 8});
+        when(
+          () => cache.getHomePlaylistCount('lib-1'),
+        ).thenAnswer((_) async => 13);
+        when(
+          () => api.getRaw(any()),
+        ).thenAnswer((_) async => <String, dynamic>{'count': 8});
 
         final container = _container(repo: repo, cache: cache, api: api);
         addTearDown(container.dispose);
@@ -273,8 +259,9 @@ void main() {
       final repo = _MockRecommendRepository();
       final cache = _MockRecommendCache();
       when(() => cache.getHomeCards('lib-1')).thenAnswer((_) async => null);
-      when(() => repo.getHomeCards())
-          .thenAnswer((_) async => <HomeCard>[_card('remote')]);
+      when(
+        () => repo.getHomeCards(),
+      ).thenAnswer((_) async => <HomeCard>[_card('remote')]);
       when(() => cache.saveHomeCards('lib-1', any())).thenAnswer((_) async {});
 
       final container = _container(repo: repo, cache: cache);
@@ -286,16 +273,18 @@ void main() {
       verify(() => cache.saveHomeCards('lib-1', any())).called(1);
     });
 
-    test('homeRecommendSectionProvider 远程成功 → 写缓存（含改后的坏卡过滤）',
-        () async {
+    test('homeRecommendSectionProvider 远程成功 → 写缓存（含改后的坏卡过滤）', () async {
       final repo = _MockRecommendRepository();
       final cache = _MockRecommendCache();
-      when(() => cache.getHomeRecommendSection('lib-1'))
-          .thenAnswer((_) async => null);
-      when(() => repo.getHomeRecommendSection())
-          .thenAnswer((_) async => _section());
-      when(() => cache.saveHomeRecommendSection('lib-1', any()))
-          .thenAnswer((_) async {});
+      when(
+        () => cache.getHomeRecommendSection('lib-1'),
+      ).thenAnswer((_) async => null);
+      when(
+        () => repo.getHomeRecommendSection(),
+      ).thenAnswer((_) async => _section());
+      when(
+        () => cache.saveHomeRecommendSection('lib-1', any()),
+      ).thenAnswer((_) async {});
 
       final container = _container(repo: repo, cache: cache);
       addTearDown(container.dispose);
@@ -312,20 +301,25 @@ void main() {
         final repo = _MockRecommendRepository();
         final cache = _MockRecommendCache();
         // 缓存里是一份「空快照」（曾经远程回空时写下的）。
-        when(() => cache.getHomeRecommendSection('lib-1'))
-            .thenAnswer((_) async => const HomeRecommendSection.empty());
-        when(() => repo.getHomeRecommendSection())
-            .thenAnswer((_) async => _section());
+        when(
+          () => cache.getHomeRecommendSection('lib-1'),
+        ).thenAnswer((_) async => const HomeRecommendSection.empty());
+        when(
+          () => repo.getHomeRecommendSection(),
+        ).thenAnswer((_) async => _section());
 
         final container = _container(repo: repo, cache: cache);
         addTearDown(container.dispose);
-        final sub =
-            container.listen(homeRecommendSectionProvider, (_, _) {});
+        final sub = container.listen(homeRecommendSectionProvider, (_, _) {});
         addTearDown(sub.close);
 
         async.flushMicrotasks();
         expect(
-          container.read(homeRecommendSectionProvider).valueOrNull?.fixed.length,
+          container
+              .read(homeRecommendSectionProvider)
+              .valueOrNull
+              ?.fixed
+              .length,
           2,
           reason: '空快照当缓存会让固定卡永远回不来',
         );
@@ -349,16 +343,20 @@ void main() {
 
       final section = await container.read(homeRecommendSectionProvider.future);
       expect(section.isEmpty, isTrue);
-      expect(container.read(homeCardsLoadFailedProvider), isFalse,
-          reason: '仓库未就绪不算加载失败，不该让 UI 出错误态');
+      expect(
+        container.read(homeCardsLoadFailedProvider),
+        isFalse,
+        reason: '仓库未就绪不算加载失败，不该让 UI 出错误态',
+      );
       verifyNever(() => cache.getHomeRecommendSection(any()));
     });
 
     test('地址未就绪 → 空区块且不计入固定卡失败', () async {
       final repo = _MockRecommendRepository();
       final cache = _MockRecommendCache();
-      when(() => cache.getHomeRecommendSection('lib-1'))
-          .thenAnswer((_) async => null);
+      when(
+        () => cache.getHomeRecommendSection('lib-1'),
+      ).thenAnswer((_) async => null);
 
       final container = ProviderContainer(
         overrides: <Override>[
@@ -375,16 +373,20 @@ void main() {
 
       final section = await container.read(homeRecommendSectionProvider.future);
       expect(section.isEmpty, isTrue);
-      expect(container.read(homeCardsLoadFailedProvider), isFalse,
-          reason: '地址失败不算加载失败（老口径）');
+      expect(
+        container.read(homeCardsLoadFailedProvider),
+        isFalse,
+        reason: '地址失败不算加载失败（老口径）',
+      );
       verifyNever(() => repo.getHomeRecommendSection());
     });
 
     test('playlistId 为空的坏卡被过滤 + 留痕，degraded 原样透传', () async {
       final repo = _MockRecommendRepository();
       final cache = _MockRecommendCache();
-      when(() => cache.getHomeRecommendSection('lib-1'))
-          .thenAnswer((_) async => null);
+      when(
+        () => cache.getHomeRecommendSection('lib-1'),
+      ).thenAnswer((_) async => null);
       when(() => repo.getHomeRecommendSection()).thenAnswer(
         (_) async => HomeRecommendSection(
           hourBucket: 1,
@@ -394,8 +396,9 @@ void main() {
           random: <Playlist>[_playlist('p1')],
         ),
       );
-      when(() => cache.saveHomeRecommendSection('lib-1', any()))
-          .thenAnswer((_) async {});
+      when(
+        () => cache.saveHomeRecommendSection('lib-1', any()),
+      ).thenAnswer((_) async {});
 
       Logger.setLoggingEnabled(true);
       Logger.clearBuffer();
@@ -408,11 +411,15 @@ void main() {
       addTearDown(container.dispose);
 
       final section = await container.read(homeRecommendSectionProvider.future);
-      expect(section.fixed.map((c) => c.playlistId).toList(),
-          <String>['c1', 'c2']);
+      expect(section.fixed.map((c) => c.playlistId).toList(), <String>[
+        'c1',
+        'c2',
+      ]);
       expect(section.degraded, isTrue, reason: '过滤坏卡不改写服务端的 degraded');
-      expect(Logger.exportLogs(),
-          contains('drop home card without playlistId'));
+      expect(
+        Logger.exportLogs(),
+        contains('drop home card without playlistId'),
+      );
       expect(container.read(homeCardsLoadFailedProvider), isFalse);
     });
   });
@@ -522,10 +529,10 @@ void main() {
 }
 
 LocalRecommendChannel _channel(String source) => LocalRecommendChannel(
-      source: source,
-      name: '平台$source',
-      count: 1,
-      playlists: <LocalRecommendPlaylist>[
-        LocalRecommendPlaylist(id: 'p-$source', name: '歌单', songCount: 3),
-      ],
-    );
+  source: source,
+  name: '平台$source',
+  count: 1,
+  playlists: <LocalRecommendPlaylist>[
+    LocalRecommendPlaylist(id: 'p-$source', name: '歌单', songCount: 3),
+  ],
+);

@@ -20,47 +20,42 @@ class _FakeRecommendRepository extends Mock implements RecommendRepository {}
 class _FakeRecommendCache extends Mock implements RecommendCacheRepository {}
 
 ServerAddress _addr() => ServerAddress(
-      id: 'a1',
-      libraryId: 'lib-1',
-      label: 'Home',
-      url: 'https://example.test',
-      priority: 0,
-    );
+  id: 'a1',
+  libraryId: 'lib-1',
+  label: 'Home',
+  url: 'https://example.test',
+  priority: 0,
+);
 
 MusicLibrary _lib() => MusicLibrary(
-      id: 'lib-1',
-      name: 'Test',
-      createdAt: DateTime(2024),
-      updatedAt: DateTime(2024),
-    );
+  id: 'lib-1',
+  name: 'Test',
+  createdAt: DateTime(2024),
+  updatedAt: DateTime(2024),
+);
 
-Playlist _playlist(String id, int songCount) => Playlist(
-      id: id,
-      name: 'PL $id',
-      songCount: songCount,
-      duration: 0,
-    );
+Playlist _playlist(String id, int songCount) =>
+    Playlist(id: id, name: 'PL $id', songCount: songCount, duration: 0);
 
 HomeCard _card(String id, int songCount) => HomeCard(
-      playlistId: id,
-      name: 'Card $id',
-      playlistName: 'Card $id',
-      position: 0,
-      isCombo: false,
-      songCount: songCount,
-    );
+  playlistId: id,
+  name: 'Card $id',
+  playlistName: 'Card $id',
+  position: 0,
+  isCombo: false,
+  songCount: songCount,
+);
 
 List<Override> _baseOverrides({
   required _FakeRecommendRepository repo,
-}) =>
-    <Override>[
-      activeLibraryProvider.overrideWithValue(_lib()),
-      activeAddressProvider.overrideWith((ref) => _addr()),
-      recommendRepositoryProvider.overrideWith((ref) => repo),
-      // b42:homeCards/recommendChannels/localRecommend 接入 drift 缓存仓库,
-      // 测试里用 mock 隔离(未 stub 的读取返回 null = 缓存未命中)。
-      recommendCacheRepositoryProvider.overrideWith((ref) => _FakeRecommendCache()),
-    ];
+}) => <Override>[
+  activeLibraryProvider.overrideWithValue(_lib()),
+  activeAddressProvider.overrideWith((ref) => _addr()),
+  recommendRepositoryProvider.overrideWith((ref) => repo),
+  // b42:homeCards/localRecommend 接入 drift 缓存仓库(插件推荐已下线),
+  // 测试里用 mock 隔离(未 stub 的读取返回 null = 缓存未命中)。
+  recommendCacheRepositoryProvider.overrideWith((ref) => _FakeRecommendCache()),
+];
 
 void main() {
   // homeCards 等失败路径会经 NetworkErrorNotifier → ToastNotifier 访问
@@ -70,11 +65,14 @@ void main() {
   group('homeSectionsProvider', () {
     test('成功: 返回分区清单', () async {
       final repo = _FakeRecommendRepository();
-      when(() => repo.getHomeSections())
-          .thenAnswer((_) async => <HomeSection>[
-                HomeSection(key: 'k', title: 't', sortOrder: 1, visible: true),
-              ]);
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      when(() => repo.getHomeSections()).thenAnswer(
+        (_) async => <HomeSection>[
+          HomeSection(key: 'k', title: 't', sortOrder: 1, visible: true),
+        ],
+      );
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
       final sections = await container.read(homeSectionsProvider.future);
       expect(sections.single.key, 'k');
@@ -95,7 +93,9 @@ void main() {
     test('加载失败 → 回落空清单', () async {
       final repo = _FakeRecommendRepository();
       when(() => repo.getHomeSections()).thenThrow(StateError('x'));
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
       final sections = await container.read(homeSectionsProvider.future);
       expect(sections, isEmpty);
@@ -105,9 +105,12 @@ void main() {
   group('homeCardsProvider', () {
     test('成功: 返回卡片并清失败标记', () async {
       final repo = _FakeRecommendRepository();
-      when(() => repo.getHomeCards())
-          .thenAnswer((_) async => <HomeCard>[_card('c1', 50)]);
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      when(
+        () => repo.getHomeCards(),
+      ).thenAnswer((_) async => <HomeCard>[_card('c1', 50)]);
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
       final cards = await container.read(homeCardsProvider.future);
       expect(cards.single.playlistId, 'c1');
@@ -117,7 +120,9 @@ void main() {
     test('加载失败 → 空卡片并置失败标记', () async {
       final repo = _FakeRecommendRepository();
       when(() => repo.getHomeCards()).thenThrow(StateError('x'));
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
       final cards = await container.read(homeCardsProvider.future);
       expect(cards, isEmpty);
@@ -140,71 +145,12 @@ void main() {
     });
   });
 
-  group('recommendChannelsProvider', () {
-    test('成功: 返回平台推荐结果', () async {
-      final repo = _FakeRecommendRepository();
-      when(() => repo.getRecommend()).thenAnswer(
-        (_) async => RecommendResult(
-          providerId: 'prov-1',
-          channels: <RecommendChannel>[],
-        ),
-      );
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
-      addTearDown(container.dispose);
-      final result = await container.read(recommendChannelsProvider.future);
-      expect(result.providerId, 'prov-1');
-      expect(container.read(recommendChannelsLoadFailedProvider), isFalse);
-    });
-
-    test('加载失败 → 空结果并置失败标记', () async {
-      final repo = _FakeRecommendRepository();
-      when(() => repo.getRecommend()).thenThrow(StateError('x'));
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
-      addTearDown(container.dispose);
-      final result = await container.read(recommendChannelsProvider.future);
-      expect(result.providerId, '');
-      expect(result.channels, isEmpty);
-      expect(container.read(recommendChannelsLoadFailedProvider), isTrue);
-    });
-
-    test('仓库为 null → 空结果', () async {
-      final container = ProviderContainer(
-        overrides: <Override>[
-          activeLibraryProvider.overrideWithValue(_lib()),
-          recommendRepositoryProvider.overrideWith((ref) => null),
-          recommendCacheRepositoryProvider.overrideWith(
-            (ref) => _FakeRecommendCache(),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
-      final result = await container.read(recommendChannelsProvider.future);
-      expect(result.providerId, '');
-    });
-  });
-
-  group('recommendProviderIdProvider', () {
-    test('由 recommendChannelsProvider 暴露 providerId', () async {
-      final repo = _FakeRecommendRepository();
-      when(() => repo.getRecommend()).thenAnswer(
-        (_) async => RecommendResult(
-          providerId: 'prov-x',
-          channels: <RecommendChannel>[],
-        ),
-      );
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
-      addTearDown(container.dispose);
-      await container.read(recommendChannelsProvider.future);
-      final id = container.read(recommendProviderIdProvider).value;
-      expect(id, 'prov-x');
-    });
-  });
-
   group('homePlaylistCountProvider', () {
     test('成功: 返回服务端配置的歌单数', () async {
       final api = MockSubsonicApiClient();
-      when(() => api.getRaw(any()))
-          .thenAnswer((_) async => <String, dynamic>{'count': 12});
+      when(
+        () => api.getRaw(any()),
+      ).thenAnswer((_) async => <String, dynamic>{'count': 12});
       final container = ProviderContainer(
         overrides: <Override>[
           activeLibraryProvider.overrideWithValue(_lib()),
@@ -238,14 +184,13 @@ void main() {
       bool degraded = false,
       required List<HomeCard> fixed,
       required List<Playlist> random,
-    }) =>
-        HomeRecommendSection(
-          hourBucket: hourBucket,
-          homeCount: homeCount,
-          degraded: degraded,
-          fixed: fixed,
-          random: random,
-        );
+    }) => HomeRecommendSection(
+      hourBucket: hourBucket,
+      homeCount: homeCount,
+      degraded: degraded,
+      fixed: fixed,
+      random: random,
+    );
 
     test('10 固定 + 2 随机原样透传：零门槛、不重排、不过滤', () async {
       final repo = _FakeRecommendRepository();
@@ -264,11 +209,13 @@ void main() {
         _card('kugou-history', 10),
       ];
       final random = <Playlist>[_playlist('pl-a', 303), _playlist('pl-b', 12)];
-      when(() => repo.getHomeRecommendSection()).thenAnswer(
-        (_) async => sectionOf(fixed: fixed, random: random),
-      );
+      when(
+        () => repo.getHomeRecommendSection(),
+      ).thenAnswer((_) async => sectionOf(fixed: fixed, random: random));
 
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
 
       final section = await container.read(homeRecommendSectionProvider.future);
@@ -283,12 +230,13 @@ void main() {
         3,
         reason: '30 首的卡在旧实现的 >30 门槛下会被误杀，现在必须保留',
       );
-      expect(section.fixed.any((c) => c.songCount == 10), isTrue,
-          reason: '10 首的极端卡也必须原样透传，客户端零门槛');
-      final songCounts = section.fixed.map((c) => c.songCount).toList()
-        ..sort();
-      expect(songCounts.first, 10,
-          reason: '客户端不再做任何 songCount 过滤：最小的一张也必须保留');
+      expect(
+        section.fixed.any((c) => c.songCount == 10),
+        isTrue,
+        reason: '10 首的极端卡也必须原样透传，客户端零门槛',
+      );
+      final songCounts = section.fixed.map((c) => c.songCount).toList()..sort();
+      expect(songCounts.first, 10, reason: '客户端不再做任何 songCount 过滤：最小的一张也必须保留');
       expect(
         section.random.map((p) => p.id).toList(),
         <String>['pl-a', 'pl-b'],
@@ -304,28 +252,34 @@ void main() {
 
     test('请求抛异常 → 空区块 + homeCardsLoadFailedProvider 置 true', () async {
       final repo = _FakeRecommendRepository();
-      when(() => repo.getHomeRecommendSection())
-          .thenThrow(StateError('aggregate down'));
+      when(
+        () => repo.getHomeRecommendSection(),
+      ).thenThrow(StateError('aggregate down'));
 
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
 
       final section = await container.read(homeRecommendSectionProvider.future);
       expect(section.isEmpty, isTrue);
-      expect(container.read(homeCardsLoadFailedProvider), isTrue,
-          reason: '首屏这条链以前永不置位，UI 无法区分「没卡」与「加载失败」');
+      expect(
+        container.read(homeCardsLoadFailedProvider),
+        isTrue,
+        reason: '首屏这条链以前永不置位，UI 无法区分「没卡」与「加载失败」',
+      );
     });
 
     test('成功 → 把上一次的失败标记清掉', () async {
       final repo = _FakeRecommendRepository();
       when(() => repo.getHomeRecommendSection()).thenAnswer(
-        (_) async => sectionOf(
-          fixed: <HomeCard>[_card('c1', 50)],
-          random: <Playlist>[],
-        ),
+        (_) async =>
+            sectionOf(fixed: <HomeCard>[_card('c1', 50)], random: <Playlist>[]),
       );
 
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
       container.read(homeCardsLoadFailedProvider.notifier).state = true;
 
@@ -346,17 +300,18 @@ void main() {
       addTearDown(container.dispose);
       final section = await container.read(homeRecommendSectionProvider.future);
       expect(section.isEmpty, isTrue);
-      expect(container.read(homeCardsLoadFailedProvider), isFalse,
-          reason: '仓库未就绪不算加载失败，不该让 UI 出错误态');
+      expect(
+        container.read(homeCardsLoadFailedProvider),
+        isFalse,
+        reason: '仓库未就绪不算加载失败，不该让 UI 出错误态',
+      );
     });
 
     test('地址未就绪 → 空区块且不计入固定卡失败', () async {
       final repo = _FakeRecommendRepository();
       when(() => repo.getHomeRecommendSection()).thenAnswer(
-        (_) async => sectionOf(
-          fixed: <HomeCard>[_card('c1', 50)],
-          random: <Playlist>[],
-        ),
+        (_) async =>
+            sectionOf(fixed: <HomeCard>[_card('c1', 50)], random: <Playlist>[]),
       );
 
       final container = ProviderContainer(
@@ -389,58 +344,81 @@ void main() {
         ),
       );
 
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
 
       final section = await container.read(homeRecommendSectionProvider.future);
-      expect(
-        section.fixed.map((c) => c.playlistId).toList(),
-        <String>['c1', 'c2'],
-      );
+      expect(section.fixed.map((c) => c.playlistId).toList(), <String>[
+        'c1',
+        'c2',
+      ]);
       expect(section.random.single.id, 'p1');
       expect(section.degraded, isTrue, reason: '过滤坏卡不应改写服务端的 degraded');
       expect(container.read(homeCardsLoadFailedProvider), isFalse);
     });
 
-    test('HomeCard.fromJson 收到 playlistId:null → 不崩、被 provider 过滤并 warn',
-        () async {
-      final repo = _FakeRecommendRepository();
-      // 走真实反序列化路径，确保硬 cast 已被容错替换。
-      final parsed = HomeRecommendSection.fromJson(<String, dynamic>{
-        'hourBucket': 498541,
-        'homeCount': 12,
-        'degraded': true,
-        'fixed': <dynamic>[
-          <String, dynamic>{'playlistId': 'c1', 'name': '好卡', 'songCount': 50},
-          <String, dynamic>{'playlistId': null, 'name': '坏卡', 'songCount': 30},
-          <String, dynamic>{'playlistId': 'c2', 'name': '好卡2', 'songCount': 10},
-        ],
-        'random': <dynamic>[],
-      });
-      expect(parsed.fixed[1].playlistId, isEmpty, reason: '空串而非 CastError');
-      when(() => repo.getHomeRecommendSection())
-          .thenAnswer((_) async => parsed);
+    test(
+      'HomeCard.fromJson 收到 playlistId:null → 不崩、被 provider 过滤并 warn',
+      () async {
+        final repo = _FakeRecommendRepository();
+        // 走真实反序列化路径，确保硬 cast 已被容错替换。
+        final parsed = HomeRecommendSection.fromJson(<String, dynamic>{
+          'hourBucket': 498541,
+          'homeCount': 12,
+          'degraded': true,
+          'fixed': <dynamic>[
+            <String, dynamic>{
+              'playlistId': 'c1',
+              'name': '好卡',
+              'songCount': 50,
+            },
+            <String, dynamic>{
+              'playlistId': null,
+              'name': '坏卡',
+              'songCount': 30,
+            },
+            <String, dynamic>{
+              'playlistId': 'c2',
+              'name': '好卡2',
+              'songCount': 10,
+            },
+          ],
+          'random': <dynamic>[],
+        });
+        expect(parsed.fixed[1].playlistId, isEmpty, reason: '空串而非 CastError');
+        when(
+          () => repo.getHomeRecommendSection(),
+        ).thenAnswer((_) async => parsed);
 
-      Logger.setLoggingEnabled(true);
-      Logger.clearBuffer();
-      addTearDown(() {
-        Logger.setLoggingEnabled(false);
+        Logger.setLoggingEnabled(true);
         Logger.clearBuffer();
-      });
+        addTearDown(() {
+          Logger.setLoggingEnabled(false);
+          Logger.clearBuffer();
+        });
 
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
-      addTearDown(container.dispose);
+        final container = ProviderContainer(
+          overrides: _baseOverrides(repo: repo),
+        );
+        addTearDown(container.dispose);
 
-      final section = await container.read(homeRecommendSectionProvider.future);
-      expect(section.fixed.map((c) => c.playlistId).toList(),
-          <String>['c1', 'c2']);
-      expect(
-        Logger.exportLogs(),
-        contains('drop home card without playlistId'),
-        reason: '坏卡被丢弃时必须留痕，不能静默',
-      );
-      expect(container.read(homeCardsLoadFailedProvider), isFalse);
-    });
+        final section = await container.read(
+          homeRecommendSectionProvider.future,
+        );
+        expect(section.fixed.map((c) => c.playlistId).toList(), <String>[
+          'c1',
+          'c2',
+        ]);
+        expect(
+          Logger.exportLogs(),
+          contains('drop home card without playlistId'),
+          reason: '坏卡被丢弃时必须留痕，不能静默',
+        );
+        expect(container.read(homeCardsLoadFailedProvider), isFalse);
+      },
+    );
 
     test('degraded=true 且固定卡全失效 → 透传空 fixed 供 UI 走错误分支', () async {
       final repo = _FakeRecommendRepository();
@@ -452,14 +430,19 @@ void main() {
         ),
       );
 
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
 
       final section = await container.read(homeRecommendSectionProvider.future);
       expect(section.degraded, isTrue);
       expect(section.fixed, isEmpty);
-      expect(section.isEmpty, isFalse,
-          reason: '还有随机补位时 isEmpty 为 false —— UI 判定必须靠 degraded');
+      expect(
+        section.isEmpty,
+        isFalse,
+        reason: '还有随机补位时 isEmpty 为 false —— UI 判定必须靠 degraded',
+      );
     });
   });
 
@@ -476,10 +459,13 @@ void main() {
           ),
         ],
       );
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
-      final channels =
-          await container.read(localRecommendChannelsProvider.future);
+      final channels = await container.read(
+        localRecommendChannelsProvider.future,
+      );
       expect(channels.single.source, 'netease');
       expect(container.read(localRecommendChannelsLoadFailedProvider), isFalse);
     });
@@ -487,10 +473,13 @@ void main() {
     test('加载失败 → 空并置失败标记', () async {
       final repo = _FakeRecommendRepository();
       when(() => repo.getLocalRecommend()).thenThrow(StateError('x'));
-      final container = ProviderContainer(overrides: _baseOverrides(repo: repo));
+      final container = ProviderContainer(
+        overrides: _baseOverrides(repo: repo),
+      );
       addTearDown(container.dispose);
-      final channels =
-          await container.read(localRecommendChannelsProvider.future);
+      final channels = await container.read(
+        localRecommendChannelsProvider.future,
+      );
       expect(channels, isEmpty);
       expect(container.read(localRecommendChannelsLoadFailedProvider), isTrue);
     });
