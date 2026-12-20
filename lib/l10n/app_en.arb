@@ -672,6 +672,7 @@
   "discover_local_random": "Platform recommendations",
   "discover_local_random_load_failed": "Failed to load platform recommendation playlists",
   "discover_music_suffix": "Music",
+  "discover_chart_suffix": "Charts",
   "discover_network_failed_play_playlist": "Network error; unable to play the playlist",
   "discover_no_library_selected": "No music library selected",
   "discover_not_connected_library": "Not connected to a music library",

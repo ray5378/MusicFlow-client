@@ -1083,6 +1083,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discover_music_suffix => '音乐';
 
   @override
+  String get discover_chart_suffix => '榜单';
+
+  @override
   String get discover_network_failed_play_playlist => '网络异常，无法播放歌单';
 
   @override

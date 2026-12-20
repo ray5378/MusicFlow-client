@@ -1157,6 +1157,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discover_music_suffix => 'Music';
 
   @override
+  String get discover_chart_suffix => 'Charts';
+
+  @override
   String get discover_network_failed_play_playlist =>
       'Network error; unable to play the playlist';
 

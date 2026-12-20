@@ -672,6 +672,7 @@
   "discover_local_random": "平台推荐",
   "discover_local_random_load_failed": "平台推荐加载失败",
   "discover_music_suffix": "音乐",
+  "discover_chart_suffix": "榜单",
   "discover_network_failed_play_playlist": "网络异常，无法播放歌单",
   "discover_no_library_selected": "未选择音乐库",
   "discover_not_connected_library": "未连接到音乐库",

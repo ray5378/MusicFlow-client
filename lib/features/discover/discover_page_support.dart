@@ -42,11 +42,16 @@ String localChannelTitle(AppLocalizations loc, LocalRecommendChannel channel) {
 /// 频道归属插件 id:优先用后端透传的 pluginId;旧缓存缺失时按 source/名称兜底推断
 /// (类合歌单 → keyword-roam;榜单频道 → `<source>-chart` / `apple-music`;
 /// 其余本地随机频道 → `local-random-recommend`)。
-String effectiveChannelPluginId(LocalRecommendChannel channel) {
+String effectiveChannelPluginId(
+  LocalRecommendChannel channel, {
+  AppLocalizations? loc,
+}) {
   if (channel.pluginId.isNotEmpty) return channel.pluginId;
   if (channel.source == 'keyword') return 'keyword-roam';
+  final l10n = loc ?? l10nNowCurrent();
   final isChart =
-      (channel.subtag ?? '').isNotEmpty || channel.name.endsWith('榜单');
+      (channel.subtag ?? '').isNotEmpty ||
+      channel.name.endsWith(l10n.discover_chart_suffix);
   if (isChart) {
     return channel.source == 'apple' ? 'apple-music' : '${channel.source}-chart';
   }

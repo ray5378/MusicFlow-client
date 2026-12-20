@@ -2049,6 +2049,12 @@ abstract class AppLocalizations {
   /// **'音乐'**
   String get discover_music_suffix;
 
+  /// No description provided for @discover_chart_suffix.
+  ///
+  /// In zh, this message translates to:
+  /// **'榜单'**
+  String get discover_chart_suffix;
+
   /// No description provided for @discover_network_failed_play_playlist.
   ///
   /// In zh, this message translates to:
