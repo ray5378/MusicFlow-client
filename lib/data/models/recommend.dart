@@ -120,19 +120,26 @@ class LocalRecommendPlaylist {
   final String? coverArt;
   final int songCount;
 
+  /// 卡片类型标记(仅特殊频道下发,如关键词漫游频道为 `keyword`);
+  /// 普通本地随机歌单为 null。
+  final String? kind;
+
   LocalRecommendPlaylist({
     required this.id,
     required this.name,
     this.coverArt,
     required this.songCount,
+    this.kind,
   });
 
   factory LocalRecommendPlaylist.fromJson(Map<String, dynamic> json) {
+    final rawKind = json['kind'];
     return LocalRecommendPlaylist(
       id: json['id'] as String,
       name: json['name'] as String? ?? '',
       coverArt: json['coverArt'] as String?,
       songCount: (json['songCount'] as num?)?.toInt() ?? 0,
+      kind: rawKind is String && rawKind.isNotEmpty ? rawKind : null,
     );
   }
 
@@ -141,6 +148,7 @@ class LocalRecommendPlaylist {
         'name': name,
         if (coverArt != null) 'coverArt': coverArt,
         'songCount': songCount,
+        if (kind != null) 'kind': kind,
       };
 }
 

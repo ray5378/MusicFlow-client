@@ -3750,5 +3750,42 @@
   "settings_restart_server_confirm_body": "The server goes offline briefly (about 3 seconds) and resumes the current track afterwards.",
   "settings_restart_server_action": "Restart",
   "settings_restart_server_done": "Server restarted",
+  "discover_keywords": "Keywords",
+  "style_title": "Styles",
+  "style_genres_title": "Genres",
+  "style_keywords_title": "Keywords",
+  "style_songs_count": "{count} songs",
+  "@style_songs_count": {
+    "description": "Song count subtitle for a genre chip on the style page",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "style_keyword_playlists_count": "{count} playlists",
+  "@style_keyword_playlists_count": {
+    "description": "Matched playlist count on a keyword chip / keyword detail page",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "style_genre_empty": "No genres yet",
+  "style_random_roam": "Random roam",
+  "style_roam_started": "Playing \"{name}\" roam",
+  "@style_roam_started": {
+    "description": "Toast after starting a keyword random roam (includes keyword name)",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "style_keyword_empty": "No matching playlists",
+  "style_pick_hint": "Pick a genre to browse songs, or a keyword to browse playlists",
+  "style_load_more": "Load more",
+  "style_playlists_load_failed": "Failed to load playlists",
   "settings_restart_server_failed": "Could not reach the server after the restart. Please check it."
 }

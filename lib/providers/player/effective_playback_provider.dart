@@ -262,6 +262,9 @@ Future<bool> playEffectiveQueue(
   int startIndex = 0,
   bool shuffleRandomStart = false,
   QueueOrigin? origin,
+  /// 显式播放模式(如关键词漫游 `shuffle`):投屏主通道/兜底通道透传给后端,
+  /// 让设备按该模式起播;本机播放由调用方预洗牌,这里不再重复处理。
+  String? playMode,
 }) async {
   // 每次发起播放都覆盖来源标记：null → other（首页随机/搜索等无来源场景）。
   ref.read(queueOriginProvider.notifier).state =
@@ -292,13 +295,14 @@ Future<bool> playEffectiveQueue(
             localItems:
                 songs.map(songToQueueItem).toList(growable: false),
             localStartIndex: startIndex,
+            playMode: playMode,
           );
       if (ok) return true;
       // 失败(内容已被删/服务端旧版无此端点)→ 回落整队推送。
     }
     return ref
         .read(castPeerControllerProvider.notifier)
-        .playQueueOnPeer(songs, startIndex: startIndex);
+        .playQueueOnPeer(songs, startIndex: startIndex, playMode: playMode);
   }
   await ref
       .read(playerProvider.notifier)

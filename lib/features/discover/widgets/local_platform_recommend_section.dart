@@ -12,12 +12,15 @@ import 'package:musicflow_client/features/discover/discover_page_support.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_playlist_widgets.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_section_message.dart';
 import 'package:musicflow_client/features/discover/widgets/hoverable_horizontal_scroll.dart';
+import 'package:musicflow_client/features/library/pages/keyword_detail_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_detail_page.dart';
 import 'package:musicflow_client/features/library/widgets/playlist_options_sheet.dart';
 
 /// 本地随机分区标题:优先用后端透传的 subtag(如「每日更新」),缺省回落「平台推荐」。
 /// 名称去掉末尾「音乐」与主项目前端保持一致。
 String localChannelTitle(AppLocalizations loc, LocalRecommendChannel channel) {
+  // 关键词漫游频道:标题直接用本地化「关键词」,不拼「·平台推荐」后缀。
+  if (channel.source == 'keyword') return loc.discover_keywords;
   final base = channel.name.endsWith(loc.discover_music_suffix)
       ? channel.name.substring(
           0,
@@ -114,6 +117,41 @@ class LocalPlatformRecommendSection extends ConsumerWidget {
                               SizedBox(width: context.musicFlowSpacing.sm),
                           itemBuilder: (context, index) {
                             final pl = channel.playlists[index];
+                            // 关键词漫游卡(kind=='keyword',动态漫游歌单):
+                            // 点播放 = 洗牌漫游,点卡片 = 进关键词命中歌单列表。
+                            final isKeyword =
+                                pl.kind == 'keyword' ||
+                                channel.source == 'keyword';
+                            if (isKeyword) {
+                              return DiscoverPlaylistCard(
+                                width: kPlaylistCardWidth,
+                                title: pl.name,
+                                subtitle: loc.discover_track_count(
+                                  '${pl.songCount}',
+                                ),
+                                coverArtId: pl.coverArt,
+                                alwaysFresh: true,
+                                isNowPlaying:
+                                    queueOrigin?.matchesPlaylist(pl.id) ??
+                                    false,
+                                isPlaying: isPlaying,
+                                onTogglePlayback: () =>
+                                    toggleEffectivePlayback(ref),
+                                onPlay: () => playKeywordRoam(
+                                  ref,
+                                  pl.id,
+                                  coverArtId: pl.coverArt,
+                                  playlistName: pl.name,
+                                ),
+                                onPressed: () => openKeywordDetailPage(
+                                  context,
+                                  roamPlaylistId: pl.id,
+                                  name: pl.name,
+                                  playlistCount: pl.songCount,
+                                  coverArt: pl.coverArt,
+                                ),
+                              );
+                            }
                             return DiscoverPlaylistCard(
                               width: kPlaylistCardWidth,
                               title: pl.name,

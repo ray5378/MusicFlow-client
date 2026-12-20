@@ -66,6 +66,7 @@ class FakeMusicRepository extends MusicRepository {
     int page,
     int pageSize, {
     String query = '',
+    String genre = '',
     String sort = '',
   }) async {
     lastSort = sort;

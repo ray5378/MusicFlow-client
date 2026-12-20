@@ -3550,5 +3550,50 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settings_restart_server_done => '服务已重启';
 
   @override
+  String get discover_keywords => '关键词';
+
+  @override
+  String get style_title => '风格';
+
+  @override
+  String get style_genres_title => '流派';
+
+  @override
+  String get style_keywords_title => '关键词';
+
+  @override
+  String style_songs_count(String count) {
+    return '$count 首';
+  }
+
+  @override
+  String style_keyword_playlists_count(String count) {
+    return '$count 个歌单';
+  }
+
+  @override
+  String get style_genre_empty => '暂无流派';
+
+  @override
+  String get style_random_roam => '随机漫游';
+
+  @override
+  String style_roam_started(String name) {
+    return '正在播放「$name」漫游';
+  }
+
+  @override
+  String get style_keyword_empty => '暂无匹配歌单';
+
+  @override
+  String get style_pick_hint => '选择流派查看歌曲，选择关键词查看歌单';
+
+  @override
+  String get style_load_more => '加载更多';
+
+  @override
+  String get style_playlists_load_failed => '歌单加载失败';
+
+  @override
   String get settings_restart_server_failed => '重启后未能连接服务，请检查服务端';
 }

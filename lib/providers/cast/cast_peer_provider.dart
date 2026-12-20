@@ -166,6 +166,9 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     /// 流转场景:目标端应落的**起始位置**(秒)。服务端起播后自行 seek,回执里
     /// 用 `position` 回报实际落点。0 / null = 从头播(既有行为)。
     double? positionSeconds,
+
+    /// 显式播放模式(如关键词漫游 `shuffle`):非空时透传给后端并覆写设备模式。
+    String? playMode,
   });
   Future<bool> _pushQueueAndPlay(
     String peerId,
@@ -175,6 +178,9 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     /// 流转场景:目标端应落的起始位置(秒)。cast 目标由服务端起播后 seek;
     /// local 目标由服务端把起点塞进当次队列快照(startPosition),客户端自行落位。
     double? positionSeconds,
+
+    /// 显式播放模式(如关键词漫游 `shuffle`):非空时覆盖设备当前模式。
+    String? playMode,
   });
 
   // ADR-2 阶段 3b：StateNotifier → Notifier 迁移（cast 域迁移的一部分）。

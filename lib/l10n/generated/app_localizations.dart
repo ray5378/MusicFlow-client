@@ -6404,6 +6404,84 @@ abstract class AppLocalizations {
   /// **'服务已重启'**
   String get settings_restart_server_done;
 
+  /// No description provided for @discover_keywords.
+  ///
+  /// In zh, this message translates to:
+  /// **'关键词'**
+  String get discover_keywords;
+
+  /// No description provided for @style_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'风格'**
+  String get style_title;
+
+  /// No description provided for @style_genres_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'流派'**
+  String get style_genres_title;
+
+  /// No description provided for @style_keywords_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'关键词'**
+  String get style_keywords_title;
+
+  /// 风格页流派 chip 的歌曲数副标题（含数量）
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 首'**
+  String style_songs_count(String count);
+
+  /// 关键词 chip / 详情页的命中歌单数（含数量）
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个歌单'**
+  String style_keyword_playlists_count(String count);
+
+  /// No description provided for @style_genre_empty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无流派'**
+  String get style_genre_empty;
+
+  /// No description provided for @style_random_roam.
+  ///
+  /// In zh, this message translates to:
+  /// **'随机漫游'**
+  String get style_random_roam;
+
+  /// 关键词随机漫游开始播放后的提示（含关键词名）
+  ///
+  /// In zh, this message translates to:
+  /// **'正在播放「{name}」漫游'**
+  String style_roam_started(String name);
+
+  /// No description provided for @style_keyword_empty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无匹配歌单'**
+  String get style_keyword_empty;
+
+  /// No description provided for @style_pick_hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择流派查看歌曲，选择关键词查看歌单'**
+  String get style_pick_hint;
+
+  /// No description provided for @style_load_more.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载更多'**
+  String get style_load_more;
+
+  /// No description provided for @style_playlists_load_failed.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌单加载失败'**
+  String get style_playlists_load_failed;
+
   /// No description provided for @settings_restart_server_failed.
   ///
   /// In zh, this message translates to:

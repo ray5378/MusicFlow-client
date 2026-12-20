@@ -329,8 +329,9 @@ class _RecordingCastPeerController extends CastPeerController {
     List<Map<String, dynamic>>? localItems,
     int? localStartIndex,
     double? positionSeconds,
+    String? playMode,
   }) async {
-    calls.add('content:$type:$id:$songId');
+    calls.add('content:$type:$id:$songId${playMode == null ? '' : ':$playMode'}');
     return contentOk;
   }
 
@@ -338,6 +339,7 @@ class _RecordingCastPeerController extends CastPeerController {
   Future<bool> playQueueOnPeer(
     List<Song> songs, {
     int startIndex = 0,
+    String? playMode,
   }) async {
     calls.add('queuePeer:${songs.length}:$startIndex');
     return true;

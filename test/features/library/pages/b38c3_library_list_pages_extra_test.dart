@@ -130,6 +130,7 @@ class _FakeMusicRepository extends MusicRepository {
     int page,
     int pageSize, {
     String query = '',
+    String genre = '',
     String sort = '',
   }) async {
     pageCalls++;

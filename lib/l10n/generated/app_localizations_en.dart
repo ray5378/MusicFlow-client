@@ -3735,6 +3735,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settings_restart_server_done => 'Server restarted';
 
   @override
+  String get discover_keywords => 'Keywords';
+
+  @override
+  String get style_title => 'Styles';
+
+  @override
+  String get style_genres_title => 'Genres';
+
+  @override
+  String get style_keywords_title => 'Keywords';
+
+  @override
+  String style_songs_count(String count) {
+    return '$count songs';
+  }
+
+  @override
+  String style_keyword_playlists_count(String count) {
+    return '$count playlists';
+  }
+
+  @override
+  String get style_genre_empty => 'No genres yet';
+
+  @override
+  String get style_random_roam => 'Random roam';
+
+  @override
+  String style_roam_started(String name) {
+    return 'Playing \"$name\" roam';
+  }
+
+  @override
+  String get style_keyword_empty => 'No matching playlists';
+
+  @override
+  String get style_pick_hint =>
+      'Pick a genre to browse songs, or a keyword to browse playlists';
+
+  @override
+  String get style_load_more => 'Load more';
+
+  @override
+  String get style_playlists_load_failed => 'Failed to load playlists';
+
+  @override
   String get settings_restart_server_failed =>
       'Could not reach the server after the restart. Please check it.';
 }

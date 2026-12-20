@@ -1,5 +1,6 @@
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/core/l10n/localizations.dart';
+import 'package:musicflow_client/data/models/keyword.dart';
 import 'package:musicflow_client/data/models/recommend.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 
@@ -155,6 +156,47 @@ class RecommendRepository {
           .toList();
     } catch (e) {
       Logger.error('Failed to get local recommend channels', e);
+      rethrow;
+    }
+  }
+
+  /// 关键词漫游关键词列表(内置插件 keyword-roam,按配置顺序,含 0 计数)。
+  /// 插件停用时服务端返回空 items(附 disabled 标记),这里自然得到空列表。
+  Future<List<KeywordItem>> getKeywords() async {
+    try {
+      final data = await _apiClient.getRaw('/rest/api/v1/keywords');
+      if (data is! Map) return const <KeywordItem>[];
+      final items = data['items'] as List? ?? const <dynamic>[];
+      return items
+          .whereType<Map<String, dynamic>>()
+          .map(KeywordItem.fromJson)
+          .toList();
+    } catch (e) {
+      Logger.error('Failed to get keyword list', e);
+      rethrow;
+    }
+  }
+
+  /// 某关键词命中的歌单分页(只含歌单,不含歌曲)。
+  Future<KeywordPlaylistsPage> getKeywordPlaylists(
+    String keywordId, {
+    int page = 1,
+    int pageSize = 25,
+    String query = '',
+  }) async {
+    try {
+      final data = await _apiClient.getRaw(
+        '/rest/api/v1/keywords/${Uri.encodeComponent(keywordId)}/playlists',
+        queryParameters: <String, String>{
+          'page': page.toString(),
+          'pageSize': pageSize.toString(),
+          if (query.isNotEmpty) 'query': query,
+        },
+      );
+      if (data is! Map) return const KeywordPlaylistsPage.empty();
+      return KeywordPlaylistsPage.fromJson(Map<String, dynamic>.from(data));
+    } catch (e) {
+      Logger.error('Failed to get keyword playlists', e);
       rethrow;
     }
   }

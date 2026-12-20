@@ -3,6 +3,7 @@ import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/data/models/album.dart';
 import 'package:musicflow_client/data/models/artist.dart';
+import 'package:musicflow_client/data/models/genre.dart';
 import 'package:musicflow_client/data/repositories/parse_schedule.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 
@@ -326,6 +327,7 @@ class MusicRepository {
     int pageSize, {
     String query = '',
     String sort = '',
+    String genre = '',
   }) async {
     final data = await _apiClient.getRaw(
       '/rest/api/v1/songs',
@@ -334,6 +336,7 @@ class MusicRepository {
         'pageSize': pageSize.toString(),
         if (query.isNotEmpty) 'query': query,
         if (sort.isNotEmpty) 'sort': sort,
+        if (genre.isNotEmpty) 'genre': genre,
       },
     ) as Map<String, dynamic>;
     final items = await parseListWithThreshold(
@@ -342,6 +345,28 @@ class MusicRepository {
     );
     final total = (data['total'] as num?)?.toInt() ?? 0;
     return (items: items, total: total);
+  }
+
+  /// 流派列表(全库聚合,服务端按歌曲数倒序):/rest/api/v1/genres。
+  Future<List<GenreItem>> getGenres() async {
+    try {
+      final data = await _apiClient.getRaw(
+        '/rest/api/v1/genres',
+        queryParameters: <String, String>{
+          'page': '1',
+          'pageSize': '200',
+        },
+      );
+      if (data is! Map) return const <GenreItem>[];
+      final items = data['items'] as List? ?? const <dynamic>[];
+      return items
+          .whereType<Map<String, dynamic>>()
+          .map(GenreItem.fromJson)
+          .toList();
+    } catch (e) {
+      Logger.error('Failed to get genres', e);
+      rethrow;
+    }
   }
 
   /// 单页专辑(供虚拟化滚动分块加载):对齐 Web 前端 useCardGrid 的 RangeFetcher。

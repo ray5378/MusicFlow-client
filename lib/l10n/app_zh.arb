@@ -3750,5 +3750,42 @@
   "settings_restart_server_confirm_body": "服务端会短暂离线（约 3 秒），恢复后自动续播当前歌曲。",
   "settings_restart_server_action": "重启",
   "settings_restart_server_done": "服务已重启",
+  "discover_keywords": "关键词",
+  "style_title": "风格",
+  "style_genres_title": "流派",
+  "style_keywords_title": "关键词",
+  "style_songs_count": "{count} 首",
+  "@style_songs_count": {
+    "description": "风格页流派 chip 的歌曲数副标题（含数量）",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "style_keyword_playlists_count": "{count} 个歌单",
+  "@style_keyword_playlists_count": {
+    "description": "关键词 chip / 详情页的命中歌单数（含数量）",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "style_genre_empty": "暂无流派",
+  "style_random_roam": "随机漫游",
+  "style_roam_started": "正在播放「{name}」漫游",
+  "@style_roam_started": {
+    "description": "关键词随机漫游开始播放后的提示（含关键词名）",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "style_keyword_empty": "暂无匹配歌单",
+  "style_pick_hint": "选择流派查看歌曲，选择关键词查看歌单",
+  "style_load_more": "加载更多",
+  "style_playlists_load_failed": "歌单加载失败",
   "settings_restart_server_failed": "重启后未能连接服务，请检查服务端"
 }

@@ -282,6 +282,9 @@ mixin CastPeerQueue on CastPeerControllerBase {
     /// 流转场景:目标端应落的**起始位置**(秒)。服务端起播后自行 seek,回执里
     /// 用 `position` 回报实际落点。0 / null = 从头播(既有行为)。
     double? positionSeconds,
+
+    /// 显式播放模式(如关键词漫游 `shuffle`):非空时随 /v1/play 透传。
+    String? playMode,
   }) async {
     final peerId = state.activePeer?.peerId;
     if (peerId == null || type.isEmpty || id.isEmpty) return false;
@@ -304,6 +307,7 @@ mixin CastPeerQueue on CastPeerControllerBase {
                 'startIndex': startIndex ?? 0,
               if (positionSeconds != null && positionSeconds > 0)
                 'position': positionSeconds,
+              if (playMode != null && playMode.isNotEmpty) 'playMode': playMode,
             },
             receiveTimeout: budget,
           )
@@ -369,12 +373,13 @@ mixin CastPeerQueue on CastPeerControllerBase {
   Future<bool> playQueueOnPeer(
     List<Song> songs, {
     int startIndex = 0,
+    String? playMode,
   }) async {
     final peerId = state.activePeer?.peerId;
     if (peerId == null || songs.isEmpty) return false;
     final items = songs.map(songToQueueItem).toList();
     final start = startIndex.clamp(0, items.length - 1);
-    return _pushQueueAndPlay(peerId, items, start);
+    return _pushQueueAndPlay(peerId, items, start, playMode: playMode);
   }
 
   /// 投屏中点歌(无队列上下文):对齐前端 castPlaySong ——
@@ -416,6 +421,9 @@ mixin CastPeerQueue on CastPeerControllerBase {
     /// 流转场景:目标端应落的起始位置(秒)。cast 目标由服务端起播后 seek;
     /// local 目标由服务端把起点塞进当次队列快照(startPosition),客户端自行落位。
     double? positionSeconds,
+
+    /// 显式播放模式(如关键词漫游 `shuffle`):非空时覆盖设备当前模式。
+    String? playMode,
   }) async {
     final client = ref.read(subsonicApiClientProvider);
     _markUserCommand();
@@ -432,6 +440,7 @@ mixin CastPeerQueue on CastPeerControllerBase {
               'startIndex': startIndex,
               if (positionSeconds != null && positionSeconds > 0)
                 'position': positionSeconds,
+              if (playMode != null && playMode.isNotEmpty) 'playMode': playMode,
             },
             receiveTimeout: budget,
           )
@@ -440,7 +449,9 @@ mixin CastPeerQueue on CastPeerControllerBase {
       if (!success) return false;
 
       // 同步该设备播放模式(队列替换后保持设备当前模式,对齐 pushCastQueueToBackend)。
-      final mode = state.playMode;
+      // 调用方显式指定 playMode(如关键词漫游 shuffle)时以显式值为准。
+      final mode =
+          (playMode != null && playMode.isNotEmpty) ? playMode : state.playMode;
       try {
         await client.postRaw(
           '/rest/api/v1/peers/${Uri.encodeComponent(peerId)}/play-mode',
