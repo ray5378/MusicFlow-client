@@ -3550,7 +3550,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settings_restart_server_done => '服务已重启';
 
   @override
-  String get discover_keywords => '关键词';
+  String get discover_keywords => '类合歌单';
 
   @override
   String get style_title => '风格';
@@ -3559,7 +3559,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get style_genres_title => '流派';
 
   @override
-  String get style_keywords_title => '关键词';
+  String get style_keywords_title => '类合歌单';
 
   @override
   String style_songs_count(String count) {
@@ -3586,7 +3586,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get style_keyword_empty => '暂无匹配歌单';
 
   @override
-  String get style_pick_hint => '选择流派查看歌曲，选择关键词查看歌单';
+  String get style_pick_hint => '选择流派查看歌曲，选择类合歌单查看歌单';
 
   @override
   String get style_load_more => '加载更多';

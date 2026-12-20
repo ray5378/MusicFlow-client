@@ -26,7 +26,6 @@ import 'package:musicflow_client/features/discover/widgets/remote_control_sectio
 // v5.8.4 大页面拆分子组件：分区 widget 与共用辅助已移至同级文件（行为零变更）。
 import 'package:musicflow_client/features/discover/widgets/fixed_recommend_section.dart';
 import 'package:musicflow_client/features/discover/widgets/home_search_entry.dart';
-import 'package:musicflow_client/features/discover/widgets/home_style_entry.dart';
 import 'package:musicflow_client/features/discover/widgets/local_platform_recommend_section.dart';
 import 'package:musicflow_client/features/discover/widgets/platform_recommend_section.dart';
 import 'package:musicflow_client/features/discover/widgets/recent_playlists_section.dart';
@@ -35,7 +34,6 @@ import 'package:musicflow_client/features/discover/widgets/recent_playlists_sect
 export 'package:musicflow_client/features/discover/discover_page_support.dart';
 export 'package:musicflow_client/features/discover/widgets/fixed_recommend_section.dart';
 export 'package:musicflow_client/features/discover/widgets/home_search_entry.dart';
-export 'package:musicflow_client/features/discover/widgets/home_style_entry.dart';
 export 'package:musicflow_client/features/discover/widgets/local_platform_recommend_section.dart';
 export 'package:musicflow_client/features/discover/widgets/platform_recommend_section.dart';
 export 'package:musicflow_client/features/discover/widgets/recent_playlists_section.dart';
@@ -486,9 +484,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
               if (!(showCategoryNav &&
                   resolveMusicFlowHomeTitle(loc).isNotEmpty))
                 HomeSearchEntry(),
-              // 「风格」入口:挂在搜索入口下方(不新增分类导航项),
-              // 进入流派 + 关键词风格页(对齐 Web /genres)。
-              const HomeStyleEntry(),
               // 分类导航(喜欢/歌单/歌曲/艺术家/专辑)只在 compact 布局展示:
               // 宽屏/桌面端侧边抽屉已提供同样的入口,内容区不再重复一行,
               // 同时让「随机歌曲」标题能与侧边栏「主页」行对齐。

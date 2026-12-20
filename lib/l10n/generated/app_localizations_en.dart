@@ -3735,7 +3735,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settings_restart_server_done => 'Server restarted';
 
   @override
-  String get discover_keywords => 'Keywords';
+  String get discover_keywords => 'Merged Playlists';
 
   @override
   String get style_title => 'Styles';
@@ -3744,7 +3744,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get style_genres_title => 'Genres';
 
   @override
-  String get style_keywords_title => 'Keywords';
+  String get style_keywords_title => 'Merged Playlists';
 
   @override
   String style_songs_count(String count) {
@@ -3772,7 +3772,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get style_pick_hint =>
-      'Pick a genre to browse songs, or a keyword to browse playlists';
+      'Pick a genre to browse songs, or a merged playlist to browse playlists';
 
   @override
   String get style_load_more => 'Load more';

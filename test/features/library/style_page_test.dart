@@ -79,7 +79,7 @@ void main() {
     );
 
     expect(find.text('流派'), findsOneWidget);
-    expect(find.text('关键词'), findsOneWidget);
+    expect(find.text('类合歌单'), findsOneWidget);
     expect(find.text('摇滚'), findsOneWidget);
     expect(find.text('12 首'), findsOneWidget);
     expect(find.text('抖音'), findsOneWidget);
@@ -88,7 +88,7 @@ void main() {
     expect(find.text('学习'), findsOneWidget);
     expect(find.text('0 个歌单'), findsOneWidget);
     // 未选流派时显示引导空态
-    expect(find.text('选择流派查看歌曲，选择关键词查看歌单'), findsOneWidget);
+    expect(find.text('选择流派查看歌曲，选择类合歌单查看歌单'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -109,7 +109,7 @@ void main() {
     );
 
     expect(find.text('流派'), findsOneWidget);
-    expect(find.text('关键词'), findsNothing);
+    expect(find.text('类合歌单'), findsNothing);
     expect(find.text('抖音'), findsNothing);
     expect(tester.takeException(), isNull);
   });

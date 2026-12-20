@@ -10,6 +10,7 @@ import 'package:musicflow_client/features/library/pages/artist_list_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_search_page.dart';
 import 'package:musicflow_client/features/library/pages/song_list_page.dart';
 import 'package:musicflow_client/features/library/pages/starred_page.dart';
+import 'package:musicflow_client/features/library/pages/style_page.dart';
 import 'package:musicflow_client/features/settings/pages/offline_cached_songs_page.dart';
 import 'package:musicflow_client/features/study/pages/study_home_page.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
@@ -125,6 +126,11 @@ class CategoryNavBar extends ConsumerWidget {
         label: loc.discover_category_albums,
         icon: AppIcons.album,
         page: const AlbumListPage(),
+      ),
+      CategoryNavIds.style: (
+        label: loc.style_title,
+        icon: AppIcons.equalizer,
+        page: const StylePage(),
       ),
       CategoryNavIds.cached: (
         label: loc.offline_cache_cached_songs_title,

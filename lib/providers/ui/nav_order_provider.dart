@@ -14,9 +14,10 @@ abstract final class CategoryNavIds {
   static const String songs = 'songs';
   static const String artists = 'artists';
   static const String albums = 'albums';
+  static const String style = 'style';
   static const String cached = 'cached';
 
-  /// 默认顺序：探索、喜欢、歌单、学习、歌曲、艺术家、专辑、已缓存。
+  /// 默认顺序：探索、喜欢、歌单、学习、歌曲、艺术家、专辑、风格、已缓存。
   static const List<String> defaults = <String>[
     explore,
     favorites,
@@ -25,6 +26,7 @@ abstract final class CategoryNavIds {
     songs,
     artists,
     albums,
+    style,
     cached,
   ];
 }
@@ -35,16 +37,18 @@ abstract final class SidebarNavIds {
   static const String music = 'music';
   static const String artists = 'artists';
   static const String albums = 'albums';
+  static const String style = 'style';
   static const String liked = 'liked';
   static const String study = 'study';
   static const String cached = 'cached';
 
-  /// 默认顺序：歌单、音乐、艺术家、专辑、我喜欢、学习、已缓存音乐。
+  /// 默认顺序：歌单、音乐、艺术家、专辑、风格、我喜欢、学习、已缓存音乐。
   static const List<String> defaults = <String>[
     playlists,
     music,
     artists,
     albums,
+    style,
     liked,
     study,
     cached,

@@ -8,6 +8,7 @@ import 'package:musicflow_client/features/library/pages/artist_list_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_search_page.dart';
 import 'package:musicflow_client/features/library/pages/song_list_page.dart';
 import 'package:musicflow_client/features/library/pages/starred_page.dart';
+import 'package:musicflow_client/features/library/pages/style_page.dart';
 import 'package:musicflow_client/features/settings/pages/app_settings_page.dart';
 import 'package:musicflow_client/features/settings/pages/offline_cached_songs_page.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
@@ -236,6 +237,12 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
         icon: AppIcons.playlist,
         onPressed: () =>
             _closeDrawerAndPushPage((context) => const PlaylistSearchPage()),
+      ),
+      _DrawerNavigationEntry(
+        title: loc.style_title,
+        icon: AppIcons.equalizer,
+        onPressed: () =>
+            _closeDrawerAndPushPage((context) => const StylePage()),
       ),
       _DrawerNavigationEntry(
         title: loc.widgets_favorites,

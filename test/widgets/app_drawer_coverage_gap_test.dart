@@ -14,6 +14,7 @@ import 'package:musicflow_client/features/library/pages/artist_list_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_search_page.dart';
 import 'package:musicflow_client/features/library/pages/song_list_page.dart';
 import 'package:musicflow_client/features/library/pages/starred_page.dart';
+import 'package:musicflow_client/features/library/pages/style_page.dart';
 import 'package:musicflow_client/features/settings/pages/app_settings_page.dart';
 import 'package:musicflow_client/features/settings/pages/offline_cached_songs_page.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
@@ -280,7 +281,7 @@ void main() {
   });
 
   group('导航列表', () {
-    testWidgets('默认渲染七项导航且不出现库行', (tester) async {
+    testWidgets('默认渲染八项导航且不出现库行', (tester) async {
       await _pump(tester);
 
       expect(find.byType(MusicFlowDrawerLibraryRow), findsNothing);
@@ -290,21 +291,23 @@ void main() {
         '专辑',
         '歌曲',
         '歌单',
+        '风格',
         '喜欢',
         '已缓存音乐',
         '设置',
       ]) {
         expect(find.text(title), findsOneWidget, reason: '缺导航项 $title');
       }
-      expect(find.byType(MusicFlowActionRow), findsNWidgets(7));
+      expect(find.byType(MusicFlowActionRow), findsNWidgets(8));
     });
 
-    testWidgets('七项导航各自把对应页面交给 onOpenPage', (tester) async {
+    testWidgets('八项导航各自把对应页面交给 onOpenPage', (tester) async {
       final List<MapEntry<String, Object>> expected = <MapEntry<String, Object>>[
         const MapEntry<String, Object>('艺术家', ArtistListPage),
         const MapEntry<String, Object>('专辑', AlbumListPage),
         const MapEntry<String, Object>('歌曲', SongListPage),
         const MapEntry<String, Object>('歌单', PlaylistSearchPage),
+        const MapEntry<String, Object>('风格', StylePage),
         const MapEntry<String, Object>('喜欢', StarredPage),
         const MapEntry<String, Object>('已缓存音乐', OfflineCachedSongsPage),
         const MapEntry<String, Object>('设置', AppSettingsPage),

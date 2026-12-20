@@ -21,6 +21,7 @@ void main() {
         CategoryNavIds.songs,
         CategoryNavIds.artists,
         CategoryNavIds.albums,
+        CategoryNavIds.style,
       ];
       expect(normalizeNavOrder(saved, CategoryNavIds.defaults), saved);
     });

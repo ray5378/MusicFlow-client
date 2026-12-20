@@ -305,7 +305,7 @@ void main() {
               (Ref ref) async => <LocalRecommendChannel>[
                 LocalRecommendChannel(
                   source: 'keyword',
-                  name: '关键词',
+                  name: '类合歌单',
                   count: 1,
                   playlists: <LocalRecommendPlaylist>[
                     LocalRecommendPlaylist(
@@ -369,12 +369,12 @@ void main() {
           loc!,
           LocalRecommendChannel(
             source: 'keyword',
-            name: '关键词',
+            name: '类合歌单',
             count: 0,
             playlists: const <LocalRecommendPlaylist>[],
           ),
         ),
-        '关键词',
+        '类合歌单',
       );
       expect(find.text('抖音'), findsOneWidget);
 

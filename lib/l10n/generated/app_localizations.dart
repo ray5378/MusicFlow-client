@@ -6407,7 +6407,7 @@ abstract class AppLocalizations {
   /// No description provided for @discover_keywords.
   ///
   /// In zh, this message translates to:
-  /// **'关键词'**
+  /// **'类合歌单'**
   String get discover_keywords;
 
   /// No description provided for @style_title.
@@ -6425,7 +6425,7 @@ abstract class AppLocalizations {
   /// No description provided for @style_keywords_title.
   ///
   /// In zh, this message translates to:
-  /// **'关键词'**
+  /// **'类合歌单'**
   String get style_keywords_title;
 
   /// 风格页流派 chip 的歌曲数副标题（含数量）
@@ -6467,7 +6467,7 @@ abstract class AppLocalizations {
   /// No description provided for @style_pick_hint.
   ///
   /// In zh, this message translates to:
-  /// **'选择流派查看歌曲，选择关键词查看歌单'**
+  /// **'选择流派查看歌曲，选择类合歌单查看歌单'**
   String get style_pick_hint;
 
   /// No description provided for @style_load_more.

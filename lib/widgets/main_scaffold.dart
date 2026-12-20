@@ -17,6 +17,7 @@ import 'package:musicflow_client/features/library/pages/artist_list_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_search_page.dart';
 import 'package:musicflow_client/features/library/pages/song_list_page.dart';
 import 'package:musicflow_client/features/library/pages/starred_page.dart';
+import 'package:musicflow_client/features/library/pages/style_page.dart';
  import 'package:musicflow_client/features/settings/pages/offline_cached_songs_page.dart';
 import 'package:musicflow_client/features/study/pages/study_home_page.dart';
 import 'package:musicflow_client/features/player/widgets/mini_player.dart';
@@ -622,6 +623,12 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         label: loc.widgets_albums,
         icon: AppIcons.album,
         onTap: () => unawaited(open(const AlbumListPage())),
+      ),
+      SidebarNavIds.style: MusicFlowSidebarLibraryEntry(
+        id: SidebarNavIds.style,
+        label: loc.style_title,
+        icon: AppIcons.equalizer,
+        onTap: () => unawaited(open(const StylePage())),
       ),
       SidebarNavIds.liked: MusicFlowSidebarLibraryEntry(
         id: SidebarNavIds.liked,

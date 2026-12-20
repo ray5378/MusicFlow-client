@@ -16,11 +16,11 @@ import 'package:musicflow_client/providers/player/effective_playback_provider.da
 import 'package:musicflow_client/providers/player/player_provider.dart';
 import 'package:musicflow_client/widgets/song_list_item.dart';
 
-/// 「风格」页:流派 chips + 关键词 chips 同页展示(对齐 Web `/genres`)。
+/// 「风格」页:类合歌单 chips(置顶) + 流派 chips 同页展示(对齐 Web `/genres`)。
 ///
 /// - 点流派 → 下方切到该流派歌曲列表(服务端按 genre 过滤 + 窗口化分页);
-/// - 点关键词 → 进入关键词详情页(只显示命中歌单,不含歌曲);
-/// - 关键词来自内置插件 keyword-roam,插件停用/无关键词/无计数时整块隐藏。
+/// - 点类合歌单 → 进入类合歌单详情页(只显示命中歌单,不含歌曲);
+/// - 类合歌单来自内置插件 keyword-roam,插件停用/无条目时整块隐藏。
 class StylePage extends ConsumerStatefulWidget {
   const StylePage({super.key});
 
@@ -98,16 +98,8 @@ class _StylePageState extends ConsumerState<StylePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      MusicFlowSectionHeader.compact(
-                        title: loc.style_genres_title,
-                      ),
-                      SizedBox(height: context.musicFlowSpacing.xs),
-                      _genresSection(
-                        loc: loc,
-                        genresAsync: genresAsync,
-                      ),
+                      // 类合歌单 chips 放在流派标签之上(与 Web /genres 一致)。
                       if (keywords.isNotEmpty) ...<Widget>[
-                        SizedBox(height: context.musicFlowSpacing.md),
                         MusicFlowSectionHeader.compact(
                           title: loc.style_keywords_title,
                         ),
@@ -125,7 +117,16 @@ class _StylePageState extends ConsumerState<StylePage> {
                               onPressed: () => _openKeyword(k),
                             ),
                         ]),
+                        SizedBox(height: context.musicFlowSpacing.md),
                       ],
+                      MusicFlowSectionHeader.compact(
+                        title: loc.style_genres_title,
+                      ),
+                      SizedBox(height: context.musicFlowSpacing.xs),
+                      _genresSection(
+                        loc: loc,
+                        genresAsync: genresAsync,
+                      ),
                     ],
                   ),
                 ),
