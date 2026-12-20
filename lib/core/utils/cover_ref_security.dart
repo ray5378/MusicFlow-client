@@ -1,7 +1,10 @@
 const _trustedCoverUrlPrefix = 'trusted-url:';
 
+// 服务端封面 id 会作为 getCoverArt 查询参数传递(Uri 负责编码),字符集须容纳
+// 平台歌单 id 的 base64 字符(+ / =,如 JOOX 的 pl-kw-joox-xxx+yy==);仍禁止
+// 路径分隔、空白、?/# 与 .. 等危险形态。
 final RegExp _safeServerCoverIdPattern = RegExp(
-  r'^(?!https?://)(?!file://)(?!/)(?!.*\.\.)(?!.*[\\/\s?#])[A-Za-z0-9._:-]{1,256}$',
+  r'^(?!https?://)(?!file://)(?!/)(?!.*\.\.)(?!.*[\\/\s?#])[A-Za-z0-9._:+=~-]{1,256}$',
 );
 
 final RegExp _trustedCoverUrlRefPattern = RegExp(

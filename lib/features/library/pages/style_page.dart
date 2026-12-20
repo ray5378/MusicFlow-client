@@ -86,63 +86,78 @@ class _StylePageState extends ConsumerState<StylePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxChipHeight),
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    context.musicFlowPageHorizontalPadding,
-                    context.musicFlowSpacing.xs,
-                    context.musicFlowPageHorizontalPadding,
-                    context.musicFlowSpacing.xs,
+              // 未选流派时 chips 区占满整页(不再在页面下半部渲染引导空态遮挡);
+              // 选定流派后 chips 区收为上方固定高度滚动区,下方展示该流派歌曲列表。
+              if (_genre == null)
+                Expanded(
+                  child: _chipsPane(
+                    loc: loc,
+                    genresAsync: genresAsync,
+                    keywords: keywords,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      // 类合歌单 chips 放在流派标签之上(与 Web /genres 一致)。
-                      if (keywords.isNotEmpty) ...<Widget>[
-                        MusicFlowSectionHeader.compact(
-                          title: loc.style_keywords_title,
-                        ),
-                        SizedBox(height: context.musicFlowSpacing.xs),
-                        _chipWrap(<Widget>[
-                          for (final k in keywords)
-                            _StyleChip(
-                              key: ValueKey<String>('keyword-chip-${k.id}'),
-                              label: k.name,
-                              countLabel:
-                                  loc.style_keyword_playlists_count(
-                                '${k.playlistCount}',
-                              ),
-                              selected: false,
-                              onPressed: () => _openKeyword(k),
-                            ),
-                        ]),
-                        SizedBox(height: context.musicFlowSpacing.md),
-                      ],
-                      MusicFlowSectionHeader.compact(
-                        title: loc.style_genres_title,
-                      ),
-                      SizedBox(height: context.musicFlowSpacing.xs),
-                      _genresSection(
-                        loc: loc,
-                        genresAsync: genresAsync,
-                      ),
-                    ],
+                )
+              else ...<Widget>[
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxChipHeight),
+                  child: _chipsPane(
+                    loc: loc,
+                    genresAsync: genresAsync,
+                    keywords: keywords,
                   ),
                 ),
-              ),
-              Expanded(
-                child: _genre == null
-                    ? MusicFlowEmptyState(
-                        icon: AppIcons.equalizer,
-                        title: loc.style_title,
-                        description: loc.style_pick_hint,
-                      )
-                    : _songList(loc),
-              ),
+                Expanded(child: _songList(loc)),
+              ],
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _chipsPane({
+    required AppLocalizations loc,
+    required AsyncValue<List<GenreItem>> genresAsync,
+    required List<KeywordItem> keywords,
+  }) {
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        context.musicFlowPageHorizontalPadding,
+        context.musicFlowSpacing.xs,
+        context.musicFlowPageHorizontalPadding,
+        context.musicFlowSpacing.xs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          // 类合歌单 chips 放在流派标签之上(与 Web /genres 一致)。
+          if (keywords.isNotEmpty) ...<Widget>[
+            MusicFlowSectionHeader.compact(
+              title: loc.style_keywords_title,
+            ),
+            SizedBox(height: context.musicFlowSpacing.xs),
+            _chipWrap(<Widget>[
+              for (final k in keywords)
+                _StyleChip(
+                  key: ValueKey<String>('keyword-chip-${k.id}'),
+                  label: k.name,
+                  countLabel: loc.style_keyword_playlists_count(
+                    '${k.playlistCount}',
+                  ),
+                  selected: false,
+                  onPressed: () => _openKeyword(k),
+                ),
+            ]),
+            SizedBox(height: context.musicFlowSpacing.md),
+          ],
+          MusicFlowSectionHeader.compact(
+            title: loc.style_genres_title,
+          ),
+          SizedBox(height: context.musicFlowSpacing.xs),
+          _genresSection(
+            loc: loc,
+            genresAsync: genresAsync,
+          ),
+        ],
       ),
     );
   }

@@ -10,6 +10,12 @@ void main() {
       );
     });
 
+    test('accepts base64 platform playlist cover ids with + and =', () {
+      const id = 'pl-pl-kw-joox-tU+ym_BuqBT1jrB4VAWEhw==';
+      expect(sanitizeServerCoverArtId(id), id);
+      expect(toCoverArtRef(id), id);
+    });
+
     test('rejects paths, urls, and traversal payloads', () {
       expect(sanitizeServerCoverArtId('../secret'), isNull);
       expect(sanitizeServerCoverArtId('/sdcard/secret.jpg'), isNull);
@@ -20,6 +26,8 @@ void main() {
       );
       expect(sanitizeServerCoverArtId(r'folder\cover.jpg'), isNull);
       expect(sanitizeServerCoverArtId('cover/id'), isNull);
+      expect(sanitizeServerCoverArtId('cover?id=1'), isNull);
+      expect(sanitizeServerCoverArtId('cover#frag'), isNull);
     });
   });
 

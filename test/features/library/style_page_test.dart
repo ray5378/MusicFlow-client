@@ -87,8 +87,8 @@ void main() {
     // 0 计数的关键词仍显示 chips
     expect(find.text('学习'), findsOneWidget);
     expect(find.text('0 个歌单'), findsOneWidget);
-    // 未选流派时显示引导空态
-    expect(find.text('选择流派查看歌曲，选择类合歌单查看歌单'), findsOneWidget);
+    // 未选流派时不再渲染占半页的引导空态遮挡物,chips 区占满页面。
+    expect(find.text('选择流派查看歌曲，选择类合歌单查看歌单'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
