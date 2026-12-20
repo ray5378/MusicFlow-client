@@ -160,6 +160,45 @@ class RecommendRepository {
     }
   }
 
+  /// 某频道的**全部**歌单(类合歌单 / 榜单 / 本地随机全量)。
+  /// 经 /v1/local-recommend/channel 获取(后端按插件 TTL 缓存 + last-good + SWR)。
+  /// 后端返回 channel:null(该频道暂无数据)时返回空歌单频道。
+  Future<LocalRecommendChannel> getLocalRecommendChannel({
+    required String pluginId,
+    required String source,
+  }) async {
+    try {
+      final data = await _apiClient.getRaw(
+        '/rest/api/v1/local-recommend/channel',
+        queryParameters: <String, String>{
+          'pluginId': pluginId,
+          'source': source,
+        },
+      );
+      if (data is! Map || data['success'] != true) {
+        throw Exception(
+          data is Map
+              ? (data['error']?.toString() ?? 'channel load failed')
+              : 'channel load failed',
+        );
+      }
+      final ch = data['channel'];
+      if (ch is Map) {
+        return LocalRecommendChannel.fromJson(Map<String, dynamic>.from(ch));
+      }
+      return LocalRecommendChannel(
+        source: source,
+        pluginId: pluginId,
+        name: '',
+        count: 0,
+        playlists: const <LocalRecommendPlaylist>[],
+      );
+    } catch (e) {
+      Logger.error('Failed to get local recommend channel', e);
+      rethrow;
+    }
+  }
+
   /// 关键词漫游关键词列表(内置插件 keyword-roam,按配置顺序,含 0 计数)。
   /// 插件停用时服务端返回空 items(附 disabled 标记),这里自然得到空列表。
   Future<List<KeywordItem>> getKeywords() async {

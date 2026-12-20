@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/l10n/localizations.dart';
 import 'package:musicflow_client/core/utils/network_error_notifier.dart';
+import 'package:musicflow_client/data/models/recommend.dart';
 import 'package:musicflow_client/data/models/song.dart';
+import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/providers/library/playlist_provider.dart';
 import 'package:musicflow_client/providers/offline/offline_cache_daemon.dart';
 import 'package:musicflow_client/providers/player/effective_playback_provider.dart';
@@ -19,6 +21,37 @@ import 'package:musicflow_client/features/discover/pages/search_page.dart';
 ///
 /// 四个分区 widget（最近歌单 / 为你推荐 / 插件推荐 / 平台推荐）与页面本身
 /// 共用这些符号；集中于此避免「页面 ↔ 分区」循环 import。
+
+/// 本地随机分区标题:优先用后端透传的 subtag(如「每日更新」),缺省回落「平台推荐」。
+/// 名称去掉末尾「音乐」与主项目前端保持一致。
+String localChannelTitle(AppLocalizations loc, LocalRecommendChannel channel) {
+  // 关键词漫游频道:标题直接用本地化「关键词」,不拼「·平台推荐」后缀。
+  if (channel.source == 'keyword') return loc.discover_keywords;
+  final base = channel.name.endsWith(loc.discover_music_suffix)
+      ? channel.name.substring(
+          0,
+          channel.name.length - loc.discover_music_suffix.length,
+        )
+      : channel.name;
+  final tag = (channel.subtag != null && channel.subtag!.isNotEmpty)
+      ? channel.subtag!
+      : loc.discover_local_random;
+  return '$base·$tag';
+}
+
+/// 频道归属插件 id:优先用后端透传的 pluginId;旧缓存缺失时按 source/名称兜底推断
+/// (类合歌单 → keyword-roam;榜单频道 → `<source>-chart` / `apple-music`;
+/// 其余本地随机频道 → `local-random-recommend`)。
+String effectiveChannelPluginId(LocalRecommendChannel channel) {
+  if (channel.pluginId.isNotEmpty) return channel.pluginId;
+  if (channel.source == 'keyword') return 'keyword-roam';
+  final isChart =
+      (channel.subtag ?? '').isNotEmpty || channel.name.endsWith('榜单');
+  if (isChart) {
+    return channel.source == 'apple' ? 'apple-music' : '${channel.source}-chart';
+  }
+  return 'local-random-recommend';
+}
 
 /// 歌单卡片行宽度。
 const double kPlaylistCardWidth = 128;

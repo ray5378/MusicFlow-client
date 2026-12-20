@@ -11,27 +11,14 @@ import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
 import 'package:musicflow_client/features/discover/discover_page_support.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_playlist_widgets.dart';
 import 'package:musicflow_client/features/discover/widgets/discover_section_message.dart';
+import 'package:musicflow_client/features/discover/pages/local_channel_page.dart';
 import 'package:musicflow_client/features/discover/widgets/hoverable_horizontal_scroll.dart';
 import 'package:musicflow_client/features/library/pages/keyword_detail_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_detail_page.dart';
 import 'package:musicflow_client/features/library/widgets/playlist_options_sheet.dart';
 
-/// 本地随机分区标题:优先用后端透传的 subtag(如「每日更新」),缺省回落「平台推荐」。
-/// 名称去掉末尾「音乐」与主项目前端保持一致。
-String localChannelTitle(AppLocalizations loc, LocalRecommendChannel channel) {
-  // 关键词漫游频道:标题直接用本地化「关键词」,不拼「·平台推荐」后缀。
-  if (channel.source == 'keyword') return loc.discover_keywords;
-  final base = channel.name.endsWith(loc.discover_music_suffix)
-      ? channel.name.substring(
-          0,
-          channel.name.length - loc.discover_music_suffix.length,
-        )
-      : channel.name;
-  final tag = (channel.subtag != null && channel.subtag!.isNotEmpty)
-      ? channel.subtag!
-      : loc.discover_local_random;
-  return '$base·$tag';
-}
+export 'package:musicflow_client/features/discover/discover_page_support.dart'
+    show localChannelTitle, effectiveChannelPluginId;
 
 /// 平台推荐(按平台,原「本地随机」):由后端 /v1/local-recommend 提供,
 /// 从本地库按平台随机挑歌单。歌单均已入库,点击直接打开本地歌单,无需导入刷新。
@@ -78,30 +65,54 @@ class LocalPlatformRecommendSection extends ConsumerWidget {
               children: <Widget>[
                 for (final channel in channels)
                   if (channel.playlists.isNotEmpty) ...<Widget>[
-                    if (channels.length > 1) ...<Widget>[
+                    if (channels.length > 1)
                       SizedBox(height: context.musicFlowSpacing.sm),
-                      // 分区标题优先用后端透传的 subtag(如「每日更新」),缺省回落「平台推荐」。
-                      Text(
-                        localChannelTitle(loc, channel),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.musicFlowTypography.label.copyWith(
-                          color: context.musicFlowColors.accent,
+                    // 频道标题:可点击快捷方式 → 该频道全部歌单独立页(样式同类合歌单页)。
+                    MusicFlowPressable(
+                      key: ValueKey<String>(
+                        'local-channel-title-${channel.source}-${channel.pluginId}',
+                      ),
+                      semanticLabel: localChannelTitle(loc, channel),
+                      onPressed: () => _openChannel(context, channel),
+                      borderRadius: context.musicFlowRadii.control,
+                      minimumSize: const Size(0, 0),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Flexible(
+                              child: Text(
+                                localChannelTitle(loc, channel),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.musicFlowTypography.label.copyWith(
+                                  color: context.musicFlowColors.accent,
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: context.musicFlowSpacing.xxs),
+                            Icon(
+                              AppIcons.chevronRight,
+                              size: 16,
+                              color: context.musicFlowColors.accent,
+                            ),
+                          ],
                         ),
                       ),
-                      // 有说明性 tagline 时作为副标题展示(缺省不显示)。
-                      if (channel.tagline case final tagline?
-                          when tagline.isNotEmpty) ...[
-                        SizedBox(height: context.musicFlowSpacing.xxs),
-                        Text(
-                          tagline,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.musicFlowTypography.metadata,
-                        ),
-                      ],
+                    ),
+                    // 有说明性 tagline 时作为副标题展示(缺省不显示)。
+                    if (channel.tagline case final tagline?
+                        when tagline.isNotEmpty) ...[
                       SizedBox(height: context.musicFlowSpacing.xxs),
+                      Text(
+                        tagline,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.musicFlowTypography.metadata,
+                      ),
                     ],
+                    SizedBox(height: context.musicFlowSpacing.xxs),
                     HoverableHorizontalScroll(
                       builder: (context, controller) => SizedBox(
                         height: playlistRailHeight(context),
@@ -223,6 +234,16 @@ class LocalPlatformRecommendSection extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+
+  /// 打开频道全部歌单页(点击频道标题)。
+  void _openChannel(BuildContext context, LocalRecommendChannel channel) {
+    Navigator.of(context).push<void>(
+      MusicFlowPageRoute<void>(
+        context: context,
+        builder: (context) => LocalChannelPage(channel: channel),
+      ),
     );
   }
 }

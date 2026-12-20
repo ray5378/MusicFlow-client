@@ -3741,7 +3741,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get style_title => 'Styles';
 
   @override
-  String get style_genres_title => 'Genres';
+  String get style_genres_title => 'Music Tags';
 
   @override
   String get style_keywords_title => 'Merged Playlists';
@@ -3783,4 +3783,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settings_restart_server_failed =>
       'Could not reach the server after the restart. Please check it.';
+
+  @override
+  String get style_keywords_empty => 'No merged playlists';
+
+  @override
+  String get style_keywords_empty_desc =>
+      'Add merged playlists in the server\'s Merged Playlists plugin';
+
+  @override
+  String get discover_channel_empty => 'No playlists in this channel';
+
+  @override
+  String get discover_channel_empty_desc => 'Check back later';
 }

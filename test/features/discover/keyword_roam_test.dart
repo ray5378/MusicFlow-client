@@ -12,6 +12,7 @@ import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/data/repositories/playlist_repository.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 import 'package:musicflow_client/features/discover/discover_page_support.dart';
+import 'package:musicflow_client/features/discover/pages/local_channel_page.dart';
 import 'package:musicflow_client/features/discover/widgets/local_platform_recommend_section.dart';
 import 'package:musicflow_client/features/library/pages/keyword_detail_page.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
@@ -371,7 +372,7 @@ void main() {
             source: 'keyword',
             name: '类合歌单',
             count: 0,
-            playlists: const <LocalRecommendPlaylist>[],
+            playlists: <LocalRecommendPlaylist>[],
           ),
         ),
         '类合歌单',
@@ -390,6 +391,118 @@ void main() {
       expect(find.byType(KeywordDetailPage), findsOneWidget);
       expect(find.text('抖音热歌合集'), findsOneWidget);
       expect(find.text('随机漫游'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('频道标题可点击 → 进入该频道全部歌单页(展示后端全量,不受首页截断)', (tester) async {
+      final plRepo = _FakePlaylistRepository();
+      final player = _RecordingPlayer();
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: <Override>[
+            localRecommendChannelsProvider.overrideWith(
+              (Ref ref) async => <LocalRecommendChannel>[
+                LocalRecommendChannel(
+                  source: 'keyword',
+                  pluginId: 'keyword-roam',
+                  name: '类合歌单',
+                  count: 1,
+                  playlists: <LocalRecommendPlaylist>[
+                    LocalRecommendPlaylist(
+                      id: 'pl-kw-abc',
+                      name: '抖音',
+                      songCount: 3,
+                      kind: 'keyword',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            localChannelProvider.overrideWith((
+              Ref ref,
+              LocalChannelQuery q,
+            ) async {
+              expect(q.pluginId, 'keyword-roam');
+              expect(q.source, 'keyword');
+              return LocalRecommendChannel(
+                source: 'keyword',
+                pluginId: 'keyword-roam',
+                name: '类合歌单',
+                count: 3,
+                playlists: <LocalRecommendPlaylist>[
+                  LocalRecommendPlaylist(
+                    id: 'pl-kw-1',
+                    name: '抖音',
+                    songCount: 10,
+                    kind: 'keyword',
+                    playlistCount: 2,
+                  ),
+                  LocalRecommendPlaylist(
+                    id: 'pl-kw-2',
+                    name: '学习',
+                    songCount: 0,
+                    kind: 'keyword',
+                    playlistCount: 0,
+                  ),
+                  LocalRecommendPlaylist(
+                    id: 'pl-kw-3',
+                    name: '美食',
+                    songCount: 5,
+                    kind: 'keyword',
+                    playlistCount: 1,
+                  ),
+                ],
+              );
+            }),
+            playlistRepositoryProvider.overrideWithValue(plRepo),
+            offlineCacheDaemonProvider.overrideWith(
+              (ref) => _NoopOfflineCacheDaemon(ref),
+            ),
+            playerProvider.overrideWith(() => player),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            builder: (BuildContext context, Widget? child) {
+              final media = MediaQuery.of(context);
+              return MediaQuery(
+                data: media.copyWith(disableAnimations: true),
+                child: child!,
+              );
+            },
+            home: const Scaffold(
+              body: Padding(
+                padding: EdgeInsets.all(16),
+                child: LocalPlatformRecommendSection(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await drain(tester);
+
+      // 首页分区只展示截断后的 1 个歌单
+      expect(find.text('抖音'), findsOneWidget);
+      expect(find.text('学习'), findsNothing);
+
+      // 点频道标题 → 频道全部歌单页
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('local-channel-title-keyword-keyword-roam'),
+        ),
+      );
+      await drain(tester);
+
+      expect(find.byType(LocalChannelPage), findsOneWidget);
+      expect(find.text('3 个歌单'), findsOneWidget);
+      expect(find.text('抖音'), findsOneWidget);
+      expect(find.text('学习'), findsOneWidget);
+      expect(find.text('美食'), findsOneWidget);
+      expect(find.text('0 个歌单 · 0 首'), findsOneWidget);
       await tester.pump(const Duration(seconds: 6));
     });
   });

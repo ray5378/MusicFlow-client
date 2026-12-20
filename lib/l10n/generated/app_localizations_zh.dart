@@ -3556,7 +3556,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get style_title => '风格';
 
   @override
-  String get style_genres_title => '流派';
+  String get style_genres_title => '音乐标签';
 
   @override
   String get style_keywords_title => '类合歌单';
@@ -3596,4 +3596,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settings_restart_server_failed => '重启后未能连接服务，请检查服务端';
+
+  @override
+  String get style_keywords_empty => '暂无类合歌单';
+
+  @override
+  String get style_keywords_empty_desc => '可在服务端「类合歌单」插件中添加类合歌单';
+
+  @override
+  String get discover_channel_empty => '该频道暂无歌单';
+
+  @override
+  String get discover_channel_empty_desc => '稍后再来看看';
 }

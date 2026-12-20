@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:musicflow_client/core/utils/logger.dart';
+import 'package:musicflow_client/data/models/keyword.dart';
 import 'package:musicflow_client/data/models/recommend.dart';
 import 'package:musicflow_client/data/sources/database/app_database.dart';
 
@@ -18,6 +19,8 @@ class RecommendCacheRepository {
   static const String kindHomeCards = 'home_cards';
   static const String kindRecommend = 'recommend';
   static const String kindLocalRecommend = 'local_recommend';
+  static const String kindKeywords = 'keywords';
+  static const String kindLocalChannel = 'localChannel';
   static const String kindHomeRecommendSection = 'homeRecommendSection';
   static const String kindHomeSections = 'homeSections';
   static const String kindHomePlaylistCount = 'homePlaylistCount';
@@ -132,6 +135,44 @@ class RecommendCacheRepository {
       map['channels'] as List?,
       LocalRecommendChannel.fromJson,
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // 风格页「类合歌单」全量关键词（缓存优先 SWR）
+  // -------------------------------------------------------------------------
+
+  Future<void> saveKeywords(String libraryId, List<KeywordItem> items) {
+    return _write(kindKeywords, libraryId, {
+      'items': items.map((e) => e.toJson()).toList(),
+    });
+  }
+
+  Future<List<KeywordItem>?> getKeywords(String libraryId) async {
+    final map = await _read(kindKeywords, libraryId);
+    if (map == null) return null;
+    return _parseList<KeywordItem>(map['items'] as List?, KeywordItem.fromJson);
+  }
+
+  // -------------------------------------------------------------------------
+  // 频道全量歌单（cacheKey = libraryId::pluginId::source）
+  // -------------------------------------------------------------------------
+
+  Future<void> saveLocalChannel(
+    String cacheKey,
+    LocalRecommendChannel channel,
+  ) {
+    return _write(kindLocalChannel, cacheKey, channel.toJson());
+  }
+
+  Future<LocalRecommendChannel?> getLocalChannel(String cacheKey) async {
+    final map = await _read(kindLocalChannel, cacheKey);
+    if (map == null) return null;
+    try {
+      return LocalRecommendChannel.fromJson(map);
+    } catch (e) {
+      Logger.warnWithTag(_tag, 'cache parse failed kind=$kindLocalChannel', e);
+      return null;
+    }
   }
 
   // -------------------------------------------------------------------------

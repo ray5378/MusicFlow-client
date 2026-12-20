@@ -124,12 +124,16 @@ class LocalRecommendPlaylist {
   /// 普通本地随机歌单为 null。
   final String? kind;
 
+  /// 命中歌单数(关键词卡「N 个歌单 · M 首」;仅关键词类卡片下发)。
+  final int? playlistCount;
+
   LocalRecommendPlaylist({
     required this.id,
     required this.name,
     this.coverArt,
     required this.songCount,
     this.kind,
+    this.playlistCount,
   });
 
   factory LocalRecommendPlaylist.fromJson(Map<String, dynamic> json) {
@@ -140,6 +144,7 @@ class LocalRecommendPlaylist {
       coverArt: json['coverArt'] as String?,
       songCount: (json['songCount'] as num?)?.toInt() ?? 0,
       kind: rawKind is String && rawKind.isNotEmpty ? rawKind : null,
+      playlistCount: (json['playlistCount'] as num?)?.toInt(),
     );
   }
 
@@ -149,6 +154,7 @@ class LocalRecommendPlaylist {
         if (coverArt != null) 'coverArt': coverArt,
         'songCount': songCount,
         if (kind != null) 'kind': kind,
+        if (playlistCount != null) 'playlistCount': playlistCount,
       };
 }
 
@@ -159,6 +165,9 @@ class LocalRecommendChannel {
   final String source;
   final String name;
   final int count;
+
+  /// 频道归属插件 id(后端透传;同名 source 可来自不同插件,如 qq 榜单 vs qq 本地歌单)。
+  final String pluginId;
   final String? subtag;
   final String? tagline;
   final List<LocalRecommendPlaylist> playlists;
@@ -167,6 +176,7 @@ class LocalRecommendChannel {
     required this.source,
     required this.name,
     required this.count,
+    this.pluginId = '',
     this.subtag,
     this.tagline,
     required this.playlists,
@@ -178,6 +188,7 @@ class LocalRecommendChannel {
       source: json['source'] as String? ?? '',
       name: json['name'] as String? ?? '',
       count: (json['count'] as num?)?.toInt() ?? 0,
+      pluginId: json['pluginId'] as String? ?? '',
       subtag: json['subtag'] as String?,
       tagline: json['tagline'] as String?,
       playlists: list
@@ -190,6 +201,7 @@ class LocalRecommendChannel {
         'source': source,
         'name': name,
         'count': count,
+        if (pluginId.isNotEmpty) 'pluginId': pluginId,
         if (subtag != null) 'subtag': subtag,
         if (tagline != null) 'tagline': tagline,
         'playlists': playlists.map((e) => e.toJson()).toList(),

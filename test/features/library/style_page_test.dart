@@ -51,18 +51,22 @@ Future<void> drain(WidgetTester tester, {int frames = 12}) async {
   }
 }
 
+List<Override> _genresOverride() => <Override>[
+  genresProvider.overrideWith(
+    (Ref ref) async => const <GenreItem>[
+      GenreItem(id: 'g1', name: '摇滚', songCount: 12),
+    ],
+  ),
+];
+
 void main() {
-  testWidgets('风格页:展示流派 chips 与关键词 chips(含 0 计数)', (tester) async {
+  testWidgets('风格页:默认展示类合歌单卡片网格与两个子标题', (tester) async {
     await pumpPage(
       tester,
       const StylePage(),
       overrides: <Override>[
-        genresProvider.overrideWith(
-          (Ref ref) async => const <GenreItem>[
-            GenreItem(id: 'g1', name: '摇滚', songCount: 12),
-          ],
-        ),
-        keywordsProvider.overrideWith(
+        ..._genresOverride(),
+        styleKeywordsProvider.overrideWith(
           (Ref ref) async => <KeywordItem>[
             _kw,
             const KeywordItem(
@@ -78,53 +82,90 @@ void main() {
       ],
     );
 
-    expect(find.text('流派'), findsOneWidget);
+    // 两个子标题常驻
     expect(find.text('类合歌单'), findsOneWidget);
-    expect(find.text('摇滚'), findsOneWidget);
-    expect(find.text('12 首'), findsOneWidget);
+    expect(find.text('音乐标签'), findsOneWidget);
+    // 默认落在类合歌单:全部卡片(含 0 歌单的类合歌单)
     expect(find.text('抖音'), findsOneWidget);
-    expect(find.text('2 个歌单'), findsOneWidget);
-    // 0 计数的关键词仍显示 chips
+    expect(find.text('2 个歌单 · 10 首'), findsOneWidget);
     expect(find.text('学习'), findsOneWidget);
-    expect(find.text('0 个歌单'), findsOneWidget);
-    // 未选流派时不再渲染占半页的引导空态遮挡物,chips 区占满页面。
-    expect(find.text('选择流派查看歌曲，选择类合歌单查看歌单'), findsNothing);
+    expect(find.text('0 个歌单 · 0 首'), findsOneWidget);
+    // 未切到音乐标签时不展示流派 chips
+    expect(find.text('摇滚'), findsNothing);
+    expect(find.text('12 首'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('风格页:插件停用/无关键词时关键词区整块隐藏', (tester) async {
+  testWidgets('风格页:切到音乐标签展示流派 chips,再切回类合歌单', (tester) async {
     await pumpPage(
       tester,
       const StylePage(),
       overrides: <Override>[
-        genresProvider.overrideWith(
-          (Ref ref) async => const <GenreItem>[
-            GenreItem(id: 'g1', name: '摇滚', songCount: 12),
-          ],
-        ),
-        keywordsProvider.overrideWith(
+        ..._genresOverride(),
+        styleKeywordsProvider.overrideWith((Ref ref) async => <KeywordItem>[_kw]),
+      ],
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('style-tab-tags')));
+    await drain(tester);
+
+    expect(find.text('摇滚'), findsOneWidget);
+    expect(find.text('12 首'), findsOneWidget);
+    expect(find.text('抖音'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('style-tab-keywords')));
+    await drain(tester);
+
+    expect(find.text('抖音'), findsOneWidget);
+    expect(find.text('摇滚'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('风格页:无类合歌单时展示空态,子标题仍保留', (tester) async {
+    await pumpPage(
+      tester,
+      const StylePage(),
+      overrides: <Override>[
+        ..._genresOverride(),
+        styleKeywordsProvider.overrideWith(
           (Ref ref) async => const <KeywordItem>[],
         ),
       ],
     );
 
-    expect(find.text('流派'), findsOneWidget);
-    expect(find.text('类合歌单'), findsNothing);
-    expect(find.text('抖音'), findsNothing);
+    expect(find.text('类合歌单'), findsOneWidget);
+    expect(find.text('音乐标签'), findsOneWidget);
+    expect(find.text('暂无类合歌单'), findsOneWidget);
+    expect(find.text('可在服务端「类合歌单」插件中添加类合歌单'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('风格页:点关键词 → 进入关键词详情页,只显示命中歌单不显示歌曲', (tester) async {
+  testWidgets('风格页:类合歌单加载失败且无缓存时展示错误态与重试', (tester) async {
     await pumpPage(
       tester,
       const StylePage(),
       overrides: <Override>[
-        genresProvider.overrideWith(
-          (Ref ref) async => const <GenreItem>[
-            GenreItem(id: 'g1', name: '摇滚', songCount: 12),
-          ],
+        ..._genresOverride(),
+        styleKeywordsProvider.overrideWith(
+          (Ref ref) async => throw Exception('network down'),
         ),
-        keywordsProvider.overrideWith(
+        styleKeywordsLoadFailedProvider.overrideWith((ref) => true),
+      ],
+    );
+
+    expect(find.text('歌单加载失败'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+    expect(find.text('抖音'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('风格页:点类合歌单卡片 → 进入关键词详情页,只显示命中歌单不显示歌曲', (tester) async {
+    await pumpPage(
+      tester,
+      const StylePage(),
+      overrides: <Override>[
+        ..._genresOverride(),
+        styleKeywordsProvider.overrideWith(
           (Ref ref) async => <KeywordItem>[_kw],
         ),
         keywordPlaylistsProvider.overrideWith((

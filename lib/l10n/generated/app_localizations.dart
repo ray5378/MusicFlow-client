@@ -6419,7 +6419,7 @@ abstract class AppLocalizations {
   /// No description provided for @style_genres_title.
   ///
   /// In zh, this message translates to:
-  /// **'流派'**
+  /// **'音乐标签'**
   String get style_genres_title;
 
   /// No description provided for @style_keywords_title.
@@ -6487,6 +6487,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重启后未能连接服务，请检查服务端'**
   String get settings_restart_server_failed;
+
+  /// No description provided for @style_keywords_empty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无类合歌单'**
+  String get style_keywords_empty;
+
+  /// No description provided for @style_keywords_empty_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'可在服务端「类合歌单」插件中添加类合歌单'**
+  String get style_keywords_empty_desc;
+
+  /// No description provided for @discover_channel_empty.
+  ///
+  /// In zh, this message translates to:
+  /// **'该频道暂无歌单'**
+  String get discover_channel_empty;
+
+  /// No description provided for @discover_channel_empty_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍后再来看看'**
+  String get discover_channel_empty_desc;
 }
 
 class _AppLocalizationsDelegate
