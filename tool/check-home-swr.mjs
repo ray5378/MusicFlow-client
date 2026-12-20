@@ -201,6 +201,14 @@ const HOME_SWR = [
     wiring: ["saveLocalRecommendChannels", "getLocalRecommendChannels"],
   },
   {
+    block: "频道全部歌单（首页频道标题点入）",
+    provider: "localChannelProvider",
+    rel: RECOMMEND_REL,
+    kind: "kindLocalChannel",
+    kindValue: "localChannel",
+    wiring: ["saveLocalChannel", "getLocalChannel"],
+  },
+  {
     block: "首页分区清单",
     provider: "homeSectionsProvider",
     rel: RECOMMEND_REL,
