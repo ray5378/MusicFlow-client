@@ -266,6 +266,35 @@ class PlaylistRepository {
     }
   }
 
+  /// 另存为我的歌单（阶段 4B）：把副本当前条目复制为当前用户的普通歌单。
+  ///
+  /// 服务端 `POST /rest/api/v1/playlists/:id/save-as`，可携带新名称；返回新歌单
+  /// 的物理 id/名称/条目数。副本逻辑/物理 id 均由服务端按当前用户解析。
+  Future<({String playlistId, String name, int songCount, int skippedStubs})>
+      savePlaylistAs(String playlistId, {String? name}) async {
+    try {
+      final trimmedName = name?.trim() ?? '';
+      final response = await _apiClient.postRaw(
+        '/rest/api/v1/playlists/${Uri.encodeComponent(playlistId)}/save-as',
+        data: <String, dynamic>{
+          if (trimmedName.isNotEmpty) 'name': trimmedName,
+        },
+      );
+      if (response is! Map || response['success'] != true) {
+        throw Exception('save-as failed');
+      }
+      return (
+        playlistId: (response['playlistId'] as String?) ?? '',
+        name: (response['name'] as String?) ?? trimmedName,
+        songCount: (response['songCount'] as num?)?.toInt() ?? 0,
+        skippedStubs: (response['skippedStubs'] as num?)?.toInt() ?? 0,
+      );
+    } catch (e) {
+      Logger.error('Failed to save playlist as mine', e);
+      rethrow;
+    }
+  }
+
   /// 删除歌单
   Future<void> deletePlaylist(String playlistId) async {
     try {

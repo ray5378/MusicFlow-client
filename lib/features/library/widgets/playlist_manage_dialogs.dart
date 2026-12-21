@@ -8,11 +8,15 @@ class PlaylistFormResult {
     required this.name,
     required this.comment,
     required this.isPublic,
+    this.saveAs = false,
   });
 
   final String name;
   final String comment;
   final bool isPublic;
+
+  /// 用户点了「另存为我的歌单」而不是保存原歌单。
+  final bool saveAs;
 }
 
 Future<PlaylistFormResult?> showPlaylistFormDialog({
@@ -22,6 +26,8 @@ Future<PlaylistFormResult?> showPlaylistFormDialog({
   String initialName = '',
   String initialComment = '',
   bool initialPublic = false,
+  String? notice,
+  String? saveAsLabel,
 }) async {
   return showMusicFlowBottomSheet<PlaylistFormResult>(
     context: context,
@@ -33,6 +39,8 @@ Future<PlaylistFormResult?> showPlaylistFormDialog({
       initialName: initialName,
       initialComment: initialComment,
       initialPublic: initialPublic,
+      notice: notice,
+      saveAsLabel: saveAsLabel,
     ),
   );
 }
@@ -96,6 +104,8 @@ class _PlaylistFormSheet extends StatefulWidget {
     required this.initialName,
     required this.initialComment,
     required this.initialPublic,
+    this.notice,
+    this.saveAsLabel,
   });
 
   final String title;
@@ -103,6 +113,8 @@ class _PlaylistFormSheet extends StatefulWidget {
   final String initialName;
   final String initialComment;
   final bool initialPublic;
+  final String? notice;
+  final String? saveAsLabel;
 
   @override
   State<_PlaylistFormSheet> createState() => _PlaylistFormSheetState();
@@ -140,6 +152,17 @@ class _PlaylistFormSheetState extends State<_PlaylistFormSheet> {
     );
   }
 
+  void _saveAs() {
+    Navigator.of(context).pop(
+      PlaylistFormResult(
+        name: _nameController.text.trim(),
+        comment: _commentController.text.trim(),
+        isPublic: _isPublic,
+        saveAs: true,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
@@ -164,6 +187,15 @@ class _PlaylistFormSheetState extends State<_PlaylistFormSheet> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
+                  if (widget.notice != null && widget.notice!.isNotEmpty) ...[
+                    Text(
+                      widget.notice!,
+                      style: context.musicFlowTypography.body.copyWith(
+                        color: context.musicFlowColors.muted,
+                      ),
+                    ),
+                    SizedBox(height: context.musicFlowSpacing.md),
+                  ],
                   MusicFlowTextField(
                     controller: _nameController,
                     label: loc.library_playlist_name,
@@ -196,6 +228,14 @@ class _PlaylistFormSheetState extends State<_PlaylistFormSheet> {
                     onChanged: (value) => setState(() => _isPublic = value),
                   ),
                   SizedBox(height: context.musicFlowSpacing.lg),
+                  if (widget.saveAsLabel != null &&
+                      widget.saveAsLabel!.isNotEmpty) ...[
+                    MusicFlowButton.secondary(
+                      label: widget.saveAsLabel!,
+                      onPressed: _saveAs,
+                    ),
+                    SizedBox(height: context.musicFlowSpacing.sm),
+                  ],
                   Row(
                     children: <Widget>[
                       Expanded(

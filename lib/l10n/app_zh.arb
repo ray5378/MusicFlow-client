@@ -1308,6 +1308,26 @@
   "@library_edit_playlist": {
     "description": "library_edit_playlist"
   },
+  "library_save_as_my_playlist": "另存为我的歌单",
+  "@library_save_as_my_playlist": {
+    "description": "library_save_as_my_playlist"
+  },
+  "library_save_as_my_playlist_hint": "后续重建不会覆盖",
+  "@library_save_as_my_playlist_hint": {
+    "description": "library_save_as_my_playlist_hint"
+  },
+  "library_save_as_my_playlist_success": "已另存为「{name}」",
+  "@library_save_as_my_playlist_success": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "library_save_as_my_playlist_failed": "另存为失败，请稍后重试",
+  "@library_save_as_my_playlist_failed": {
+    "description": "library_save_as_my_playlist_failed"
+  },
   "library_edit_probe_all": "全部测试",
   "@library_edit_probe_all": {
     "description": "library_edit_probe_all"

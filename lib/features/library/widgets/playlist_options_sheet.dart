@@ -13,7 +13,7 @@ import 'package:musicflow_client/providers/player/queue_origin_provider.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 
 /// 需要调用方继续处理的歌单操作（播放/喜欢在弹窗内直接执行）。
-enum PlaylistOptionsAction { addToQueue, edit, delete }
+enum PlaylistOptionsAction { addToQueue, edit, saveAs, delete }
 
 Future<PlaylistOptionsAction?> showPlaylistOptionsSheet({
   required BuildContext context,
@@ -99,6 +99,14 @@ class _PlaylistOptionsSheet extends ConsumerWidget {
               onPressed: () =>
                   Navigator.of(context).pop(PlaylistOptionsAction.edit),
             ),
+            if (playlist.isPluginCopy)
+              MusicFlowActionRow(
+                icon: AppIcons.save,
+                title: loc.library_save_as_my_playlist,
+                subtitle: loc.library_save_as_my_playlist_hint,
+                onPressed: () =>
+                    Navigator.of(context).pop(PlaylistOptionsAction.saveAs),
+              ),
             MusicFlowActionRow(
               icon: AppIcons.delete,
               title: loc.library_delete_playlist,

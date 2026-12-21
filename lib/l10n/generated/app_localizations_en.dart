@@ -1699,6 +1699,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get library_edit_playlist => 'Edit playlist';
 
   @override
+  String get library_save_as_my_playlist => 'Save as my playlist';
+
+  @override
+  String get library_save_as_my_playlist_hint =>
+      'Future rebuilds won\'t overwrite it';
+
+  @override
+  String library_save_as_my_playlist_success(String name) {
+    return 'Saved as “$name”';
+  }
+
+  @override
+  String get library_save_as_my_playlist_failed =>
+      'Failed to save. Please try again';
+
+  @override
   String get library_edit_probe_all => 'Test all';
 
   @override

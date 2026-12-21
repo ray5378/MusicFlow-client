@@ -583,9 +583,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     if (repository == null) return;
     try {
       // PF-6 候选②：大歌单「播放全部」不再等全量拉完 —— 首页（≤200 首）
-      // 先起播，剩余页后台续拉、增量补到队尾。4000 首歌单的起播等待从
-      // ~20 页（5 批）压到 1 页；shuffleRandomStart 只对首屏随机，
-      // 续拉部分按歌单序接在队尾（与随机推送续批同款语义）。
+      // 先起播，剩余页后台续拉、增量补到队尾。随机模式下的起播由服务端按
+      // 逻辑 playlistId 生成序列（旧服务端在 playEffectiveQueue 内回退）。
       final first = await repository.getPlaylistTracksPage(
         widget.playlistId,
         1,
@@ -597,7 +596,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
         ref,
         first.items,
         startIndex: 0,
-        shuffleRandomStart: true,
         origin: QueueOrigin(QueueOriginKind.playlist, widget.playlistId),
       );
       // 起播之后：后台续拉剩余页 → 补队尾 → 接原有「自动匹配 + 队尾补齐」
@@ -1000,6 +998,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
         await _addPlaylistToQueue();
       case PlaylistOptionsAction.edit:
         await _editPlaylist(playlist);
+      case PlaylistOptionsAction.saveAs:
+        await _savePlaylistAs(playlist);
       case PlaylistOptionsAction.delete:
         await _deletePlaylist(playlist);
     }
@@ -1027,6 +1027,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       return;
     }
 
+    final isCopy = playlist.isPluginCopy;
     final formResult = await showPlaylistFormDialog(
       context: context,
       title: loc.library_edit_playlist,
@@ -1034,8 +1035,14 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       initialName: playlist.name,
       initialComment: playlist.comment ?? '',
       initialPublic: playlist.public,
+      notice: isCopy ? loc.library_save_as_my_playlist_hint : null,
+      saveAsLabel: isCopy ? loc.library_save_as_my_playlist : null,
     );
     if (formResult == null) return;
+    if (formResult.saveAs) {
+      await _savePlaylistAs(playlist);
+      return;
+    }
     final currentComment = (playlist.comment ?? '').trim();
     if (formResult.name == playlist.name &&
         formResult.comment == currentComment &&
@@ -1061,6 +1068,31 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       }
     } catch (_) {
       NetworkErrorNotifier.show(loc.library_edit_failed_network);
+    }
+  }
+
+  /// 副本一键另存为当前用户的普通歌单（保留当前条目与手动修改，后续重建不覆盖）。
+  Future<void> _savePlaylistAs(Playlist playlist) async {
+    final loc = AppLocalizations.of(context);
+    final repository = ref.read(playlistRepositoryProvider);
+    if (repository == null) {
+      NetworkErrorNotifier.show(loc.library_no_library_selected);
+      return;
+    }
+    try {
+      await ref.read(ensureActiveAddressProvider.future);
+      final result = await repository.savePlaylistAs(playlist.id);
+      ref.invalidate(playlistsProvider);
+      if (mounted) {
+        ToastNotifier.show(
+          loc.library_save_as_my_playlist_success(result.name),
+          kind: MusicFlowMessageKind.success,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        NetworkErrorNotifier.show(loc.library_save_as_my_playlist_failed);
+      }
     }
   }
 

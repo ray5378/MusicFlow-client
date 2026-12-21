@@ -1602,6 +1602,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get library_edit_playlist => '编辑歌单';
 
   @override
+  String get library_save_as_my_playlist => '另存为我的歌单';
+
+  @override
+  String get library_save_as_my_playlist_hint => '后续重建不会覆盖';
+
+  @override
+  String library_save_as_my_playlist_success(String name) {
+    return '已另存为「$name」';
+  }
+
+  @override
+  String get library_save_as_my_playlist_failed => '另存为失败，请稍后重试';
+
+  @override
   String get library_edit_probe_all => '全部测试';
 
   @override

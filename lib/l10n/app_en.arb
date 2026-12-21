@@ -1308,6 +1308,26 @@
   "@library_edit_playlist": {
     "description": "library_edit_playlist"
   },
+  "library_save_as_my_playlist": "Save as my playlist",
+  "@library_save_as_my_playlist": {
+    "description": "library_save_as_my_playlist"
+  },
+  "library_save_as_my_playlist_hint": "Future rebuilds won't overwrite it",
+  "@library_save_as_my_playlist_hint": {
+    "description": "library_save_as_my_playlist_hint"
+  },
+  "library_save_as_my_playlist_success": "Saved as “{name}”",
+  "@library_save_as_my_playlist_success": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "library_save_as_my_playlist_failed": "Failed to save. Please try again",
+  "@library_save_as_my_playlist_failed": {
+    "description": "library_save_as_my_playlist_failed"
+  },
   "library_edit_probe_all": "Test all",
   "@library_edit_probe_all": {
     "description": "library_edit_probe_all"

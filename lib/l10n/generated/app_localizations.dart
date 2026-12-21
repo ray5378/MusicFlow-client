@@ -2967,6 +2967,30 @@ abstract class AppLocalizations {
   /// **'编辑歌单'**
   String get library_edit_playlist;
 
+  /// library_save_as_my_playlist
+  ///
+  /// In zh, this message translates to:
+  /// **'另存为我的歌单'**
+  String get library_save_as_my_playlist;
+
+  /// library_save_as_my_playlist_hint
+  ///
+  /// In zh, this message translates to:
+  /// **'后续重建不会覆盖'**
+  String get library_save_as_my_playlist_hint;
+
+  /// No description provided for @library_save_as_my_playlist_success.
+  ///
+  /// In zh, this message translates to:
+  /// **'已另存为「{name}」'**
+  String library_save_as_my_playlist_success(String name);
+
+  /// library_save_as_my_playlist_failed
+  ///
+  /// In zh, this message translates to:
+  /// **'另存为失败，请稍后重试'**
+  String get library_save_as_my_playlist_failed;
+
   /// library_edit_probe_all
   ///
   /// In zh, this message translates to:

@@ -16,6 +16,10 @@ class Playlist {
   final bool isImported; // 来自平台导入/插件同步(非本地自建)
   final String? sourcePlatform; // 来源平台,如 netease / qq / mixed
   final bool favorite; // 当前用户是否收藏该歌单(服务端 /rest/api/v1/playlists 返回)
+  final String? pluginLogicalId; // 插件托管副本的逻辑 id(非空即副本)
+  final bool isDaily; // 每日推荐类固定歌单(插件副本)
+  final bool pluginSynced; // 插件同步歌单(每日刷新/重建)
+  final bool isPluginCopyFlag; // 服务端显式副本标记(isPluginCopy/isCopy/pluginManaged)
   final List<Song>? songs; // 歌单详情时才有
 
   Playlist({
@@ -32,8 +36,44 @@ class Playlist {
     this.isImported = false,
     this.sourcePlatform,
     this.favorite = false,
+    this.pluginLogicalId,
+    this.isDaily = false,
+    this.pluginSynced = false,
+    this.isPluginCopyFlag = false,
     this.songs,
   });
+
+  /// 是否为插件托管的用户级副本（每日/下次刷新会被重建覆盖）。
+  ///
+  /// 优先认服务端显式字段；旧服务端尚未回传时按逻辑 id 约定兜底识别。
+  bool get isPluginCopy =>
+      isPluginCopyFlag ||
+      (pluginLogicalId?.trim().isNotEmpty ?? false) ||
+      isDaily ||
+      pluginSynced ||
+      _looksLikePluginLogicalId(id);
+
+  static bool _looksLikePluginLogicalId(String id) {
+    final normalized = id.trim();
+    if (normalized.isEmpty) return false;
+    return normalized == 'pl-random-songs' ||
+        normalized.startsWith('pl-daily-') ||
+        normalized.startsWith('pl-kw-');
+  }
+
+  static String? _toPluginLogicalId(Map<String, dynamic> json) {
+    final raw = json['pluginLogicalId'] ?? json['plugin_logical_id'];
+    if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+    return null;
+  }
+
+  static bool _readBool(Map<String, dynamic> json, List<String> keys) {
+    for (final key in keys) {
+      final value = json[key];
+      if (value is bool) return value;
+    }
+    return false;
+  }
 
   /// 从 JSON 反序列化
   factory Playlist.fromJson(Map<String, dynamic> json) {
@@ -58,6 +98,13 @@ class Playlist {
       isImported: json['isImported'] as bool? ?? false,
       sourcePlatform: json['sourcePlatform'] as String?,
       favorite: json['favorite'] as bool? ?? false,
+      pluginLogicalId: _toPluginLogicalId(json),
+      isDaily: json['isDaily'] as bool? ?? false,
+      pluginSynced: json['pluginSynced'] as bool? ?? false,
+      isPluginCopyFlag: _readBool(
+        json,
+        const <String>['isPluginCopy', 'isCopy', 'pluginManaged'],
+      ),
       songs: songsList,
     );
   }
@@ -78,6 +125,10 @@ class Playlist {
       'isImported': isImported,
       'favorite': favorite,
       if (sourcePlatform != null) 'sourcePlatform': sourcePlatform,
+      if (pluginLogicalId != null) 'pluginLogicalId': pluginLogicalId,
+      if (isDaily) 'isDaily': isDaily,
+      if (pluginSynced) 'pluginSynced': pluginSynced,
+      if (isPluginCopyFlag) 'isPluginCopy': isPluginCopyFlag,
       if (songs != null) 'entry': songs!.map((s) => s.toJson()).toList(),
     };
   }

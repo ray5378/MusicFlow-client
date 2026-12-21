@@ -243,6 +243,38 @@ void main() {
       expect(actionRow(h.loc!.library_add_to_queue), findsOneWidget);
       expect(actionRow(h.loc!.library_edit_playlist), findsOneWidget);
       expect(actionRow(h.loc!.library_delete_playlist), findsOneWidget);
+      expect(
+        actionRow(h.loc!.library_save_as_my_playlist),
+        findsNothing,
+        reason: '普通歌单不显示「另存为我的歌单」入口',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('副本歌单 -> 显示「另存为我的歌单」+「后续重建不会覆盖」提示', (
+      WidgetTester tester,
+    ) async {
+      final h = SheetHarness(
+        playlist: Playlist(
+          id: 'pl-kw-abc',
+          name: '抖音副本',
+          songCount: 2,
+          duration: 100,
+        ),
+        repository: FakePlaylistRepository(),
+      );
+      await h.pump(tester);
+      await h.open(tester);
+
+      expect(actionRow(h.loc!.library_save_as_my_playlist), findsOneWidget);
+      expect(
+        find.text(h.loc!.library_save_as_my_playlist_hint),
+        findsOneWidget,
+      );
+      await tester.tap(actionRow(h.loc!.library_save_as_my_playlist));
+      await settle(tester, frames: 14);
+      expect(h.lastResult!.isCompleted, isTrue);
+      expect(await h.lastResult!.future, PlaylistOptionsAction.saveAs);
       expect(tester.takeException(), isNull);
     });
 
