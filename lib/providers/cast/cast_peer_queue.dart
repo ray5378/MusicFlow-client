@@ -33,6 +33,10 @@ mixin CastPeerQueue on CastPeerControllerBase {
   /// 新服务端已确认支持 entryKey 增量接口（`/v1/play` 返回权威序列后置真）。
   bool _serverSupportsEntryKeySync = false;
 
+  /// 新服务端统一增量队列接口（`/queue/incremental`）可用；旧服务端首次调用
+  /// 失败后本会话直接回落既有细粒度端点，避免每次队列变化都多一次失败请求。
+  bool _serverSupportsIncrementalQueue = true;
+
   /// 订阅本机播放状态:队列 / 游标 / 播放模式变化 → 防抖上报。
   @override
   void _watchLocalQueue() {
@@ -79,6 +83,7 @@ mixin CastPeerQueue on CastPeerControllerBase {
       s.currentIndex,
       mapLocalPlayMode(s.playbackMode),
       full: true,
+      force: true,
     );
   }
 
@@ -228,6 +233,7 @@ mixin CastPeerQueue on CastPeerControllerBase {
     int index,
     String mode, {
     required bool full,
+    bool force = false,
   }) async {
     // 遥控远端期间不写本机队列(与 _watchLocalQueue / syncLocalQueueNow 同口径)。
     // 防抖定时器可能在 switchTo 落地后才触发,此处兜底拦截 —— 否则会把恢复中的
@@ -243,10 +249,13 @@ mixin CastPeerQueue on CastPeerControllerBase {
     final client = ref.read(subsonicApiClientProvider);
     final items = _localQueueItems(queue);
     final queueIds = queue.map((s) => s.id).toList(growable: false);
-    final sameAsSynced = _syncedLocalSongIds.length == queueIds.length &&
+    // 会话恢复/显式 syncLocalQueueNow 必须强制整队重推(服务端可能已重启丢失内存/队列),
+    // 不能被本端缓存的上次同步结果短路。
+    final sameAsSynced = !force &&
+        _syncedLocalSongIds.length == queueIds.length &&
         _listEquals(_syncedLocalSongIds, queueIds);
     try {
-      if (full && !sameAsSynced && _syncedLocalSongIds.isNotEmpty) {
+      if (full && !force && !sameAsSynced && _syncedLocalSongIds.isNotEmpty) {
         final handled = await _tryIncrementalLocalSync(
           client: client,
           pid: pid,
@@ -307,7 +316,45 @@ mixin CastPeerQueue on CastPeerControllerBase {
     }
   }
 
-  /// 游标同步：新服务端按 entryKey 走 `queue/jump`；旧服务端保持 `queue/index`
+  /// 统一增量队列入口（本地路径）：新服务端走 `/queue/incremental`（按 entryKey）；
+  /// 旧服务端/请求失败返回 null，由调用方回落既有细粒度端点。
+  Future<Map<String, dynamic>?> _postLocalQueueIncremental({
+    required SubsonicApiClient client,
+    required String pid,
+    required Map<String, dynamic> data,
+  }) async {
+    if (!_serverSupportsIncrementalQueue) return null;
+    try {
+      final res = await client.postRaw(
+        '/rest/api/v1/peers/${Uri.encodeComponent(pid)}/queue/incremental',
+        data: data,
+      );
+      if (res is Map && res['success'] == true) {
+        return Map<String, dynamic>.from(res);
+      }
+      return null;
+    } catch (_) {
+      _serverSupportsIncrementalQueue = false;
+      return null;
+    }
+  }
+
+  /// 统一增量队列入口（投屏路径）：新服务端走 `/queue/incremental`（按 entryKey）；
+  /// 旧服务端/请求失败返回 null，由调用方回落既有细粒度端点。
+  Future<Map<String, dynamic>?> _postCastQueueIncremental(
+    Map<String, dynamic> data, {
+    Duration? budget,
+  }) async {
+    if (!_serverSupportsIncrementalQueue) return null;
+    final res = await _post('queue/incremental', data: data, budget: budget);
+    if (res is Map && res['success'] == true) {
+      return Map<String, dynamic>.from(res);
+    }
+    if (res == null) _serverSupportsIncrementalQueue = false;
+    return null;
+  }
+
+  /// 游标同步：新服务端优先走统一增量 `jump`；旧服务端回落 `queue/jump` / `queue/index`
   /// （附带 entryKey 供新服务端兼容读取）。
   Future<void> _syncLocalCursor({
     required SubsonicApiClient client,
@@ -320,6 +367,17 @@ mixin CastPeerQueue on CastPeerControllerBase {
         : '';
     final hasKey = entryKey.isNotEmpty;
     final base = '/rest/api/v1/peers/${Uri.encodeComponent(pid)}';
+    if (hasKey) {
+      final inc = await _postLocalQueueIncremental(
+        client: client,
+        pid: pid,
+        data: <String, dynamic>{'op': 'jump', 'entryKey': entryKey},
+      );
+      if (inc != null) {
+        _syncedLocalIndex = index;
+        return;
+      }
+    }
     if (_serverSupportsEntryKeySync && hasKey) {
       try {
         final res = await client.postRaw(
@@ -397,23 +455,39 @@ mixin CastPeerQueue on CastPeerControllerBase {
         for (final item in items) (item['entryKey'] as String?) ?? '',
       ];
 
-      // 2) remove：按旧下标倒序删除（旧服务端用 index；新服务端用 entryKey）。
+      // 2) remove：新服务端一次批量按 entryKey 删除；旧服务端回落逐个 delete。
       final removals = List<int>.of(removedOldIdx)..sort((a, b) => b.compareTo(a));
-      for (final oldIdx in removals) {
-        final key = oldKeys[oldIdx];
-        final res = await client.deleteRaw(
-          '$base/queue/$oldIdx',
-          queryParameters: key.isNotEmpty ? <String, dynamic>{'entryKey': key} : null,
-        );
-        if (res is Map && res['success'] == false) return false;
+      if (removals.isNotEmpty) {
+        final removeKeys = <String>[
+          for (final idx in removals)
+            if (oldKeys[idx].isNotEmpty) oldKeys[idx],
+        ];
+        final inc = removeKeys.length == removals.length
+            ? await _postLocalQueueIncremental(
+                client: client,
+                pid: pid,
+                data: <String, dynamic>{'op': 'remove', 'entryKeys': removeKeys},
+              )
+            : null;
+        if (inc == null) {
+          for (final oldIdx in removals) {
+            final key = oldKeys[oldIdx];
+            final res = await client.deleteRaw(
+              '$base/queue/$oldIdx',
+              queryParameters:
+                  key.isNotEmpty ? <String, dynamic>{'entryKey': key} : null,
+            );
+            if (res is Map && res['success'] == false) return false;
+          }
+        }
       }
 
-      // 3) add：队尾追加两端兼容；中间插入仅新服务端（afterEntryKey/index）。
+      // 3) add：新服务端走统一增量 add(afterEntryKey 插锚点后);旧服务端回落
+      // queue/enqueue(队尾追加两端兼容;中间插入仅已确认支持 entryKey 的新服务端)。
       if (addedNewIdx.isNotEmpty) {
         final isAppend = addedNewIdx.length == queueIds.length - currentIds.length &&
             addedNewIdx.first == currentIds.length &&
             addedNewIdx.last == queueIds.length - 1;
-        if (!isAppend && !_serverSupportsEntryKeySync) return false;
         final segments = <List<int>>[];
         for (final idx in addedNewIdx) {
           if (segments.isEmpty || idx != segments.last.last + 1) {
@@ -427,15 +501,27 @@ mixin CastPeerQueue on CastPeerControllerBase {
             for (final i in seg) items[i],
           ];
           final prevKey = seg.first > 0 ? newKeys[seg.first - 1] : '';
-          final res = await client.postRaw(
-            '$base/queue/enqueue',
+          final inc = await _postLocalQueueIncremental(
+            client: client,
+            pid: pid,
             data: <String, dynamic>{
+              'op': 'add',
               'items': segItems,
               if (prevKey.isNotEmpty) 'afterEntryKey': prevKey,
-              'index': seg.first,
             },
           );
-          if (!(res is Map && res['success'] == true)) return false;
+          if (inc == null) {
+            if (!isAppend && !_serverSupportsEntryKeySync) return false;
+            final res = await client.postRaw(
+              '$base/queue/enqueue',
+              data: <String, dynamic>{
+                'items': segItems,
+                if (prevKey.isNotEmpty) 'afterEntryKey': prevKey,
+                'index': seg.first,
+              },
+            );
+            if (!(res is Map && res['success'] == true)) return false;
+          }
           for (var k = 0; k < seg.length; k++) {
             currentIds.insert(seg.first + k, queueIds[seg[k]]);
             currentKeys.insert(seg.first + k, newKeys[seg[k]]);
@@ -443,28 +529,42 @@ mixin CastPeerQueue on CastPeerControllerBase {
         }
       }
 
-      // 4) reorder：同集合顺序变化 → 逐个 move（from/to + entryKey 双字段）。
+      // 4) reorder：新服务端一次提交完整目标 entryKey 排列；旧服务端回落逐个 move。
       if (!_listEquals(currentIds, queueIds)) {
-        var moves = 0;
-        for (var i = 0; i < queueIds.length; i++) {
-          if (currentIds[i] == queueIds[i]) continue;
-          final j = currentIds.indexOf(queueIds[i], i + 1);
-          if (j < 0) return false;
-          final res = await client.postRaw(
-            '$base/queue/reorder',
-            data: <String, dynamic>{
-              'from': j,
-              'to': i,
-              if (currentKeys[j].isNotEmpty) 'fromEntryKey': currentKeys[j],
-              if (currentKeys[i].isNotEmpty) 'toEntryKey': currentKeys[i],
-            },
-          );
-          if (!(res is Map && res['success'] == true)) return false;
-          final movedId = currentIds.removeAt(j);
-          final movedKey = currentKeys.removeAt(j);
-          currentIds.insert(i, movedId);
-          currentKeys.insert(i, movedKey);
-          if (++moves > 8) return false;
+        final inc = await _postLocalQueueIncremental(
+          client: client,
+          pid: pid,
+          data: <String, dynamic>{'op': 'reorder', 'entryKeys': newKeys},
+        );
+        if (inc != null) {
+          currentIds
+            ..clear()
+            ..addAll(queueIds);
+          currentKeys
+            ..clear()
+            ..addAll(newKeys);
+        } else {
+          var moves = 0;
+          for (var i = 0; i < queueIds.length; i++) {
+            if (currentIds[i] == queueIds[i]) continue;
+            final j = currentIds.indexOf(queueIds[i], i + 1);
+            if (j < 0) return false;
+            final res = await client.postRaw(
+              '$base/queue/reorder',
+              data: <String, dynamic>{
+                'from': j,
+                'to': i,
+                if (currentKeys[j].isNotEmpty) 'fromEntryKey': currentKeys[j],
+                if (currentKeys[i].isNotEmpty) 'toEntryKey': currentKeys[i],
+              },
+            );
+            if (!(res is Map && res['success'] == true)) return false;
+            final movedId = currentIds.removeAt(j);
+            final movedKey = currentKeys.removeAt(j);
+            currentIds.insert(i, movedId);
+            currentKeys.insert(i, movedKey);
+            if (++moves > 8) return false;
+          }
         }
       }
 
@@ -889,12 +989,18 @@ mixin CastPeerQueue on CastPeerControllerBase {
       item['entryKey'] = 'q:$sid#$n';
       items.add(item);
     }
+    // 新服务端优先走统一增量 add;旧服务端回落 queue/enqueue。
     // [D-016 失败外显(2026-10-07)] 加歌未送达时 warn 外显并跳过补拉。
-    final res = await _post(
-      'queue/enqueue',
-      data: <String, dynamic>{'items': items},
-      budget: queueTransferBudget(items.length),
-    );
+    final budget = queueTransferBudget(items.length);
+    final res = await _postCastQueueIncremental(
+          <String, dynamic>{'op': 'add', 'items': items},
+          budget: budget,
+        ) ??
+        await _post(
+          'queue/enqueue',
+          data: <String, dynamic>{'items': items},
+          budget: budget,
+        );
     if (res == null) {
       Logger.warnWithTag(
         'CAST-PEER',
@@ -914,19 +1020,25 @@ mixin CastPeerQueue on CastPeerControllerBase {
     return key is String && key.isNotEmpty ? key : null;
   }
 
-  /// 点歌:跳播到指定索引(即使随机模式也尊重 index,对齐后端 queue/jump)。
+  /// 点歌:跳播到指定索引(即使随机模式也尊重 index);新服务端走统一增量 jump,
+  /// 旧服务端回落 queue/jump。
   Future<void> jumpTo(int index) async {
     final peerId = state.activePeer?.peerId;
     if (peerId == null) return;
     final entryKey = _castEntryKeyAt(index);
     // [D-016 失败外显(2026-10-07)] 点歌未送达时 warn 外显并跳过补拉。
-    final res = await _post(
-      'queue/jump',
-      data: <String, dynamic>{
-        'index': index,
-        if (entryKey != null) 'entryKey': entryKey,
-      },
-    );
+    final res = (entryKey != null
+            ? await _postCastQueueIncremental(
+                <String, dynamic>{'op': 'jump', 'entryKey': entryKey},
+              )
+            : null) ??
+        await _post(
+          'queue/jump',
+          data: <String, dynamic>{
+            'index': index,
+            if (entryKey != null) 'entryKey': entryKey,
+          },
+        );
     if (res == null) {
       Logger.warnWithTag(
         'CAST-PEER',
@@ -938,44 +1050,82 @@ mixin CastPeerQueue on CastPeerControllerBase {
     unawaited(pollOnce(fullQueue: true));
   }
 
-  /// 从投屏队列移除指定索引(播放保持连贯,对齐前端 castRemoveFromQueue)。
+  /// 从投屏队列移除指定索引(播放保持连贯);新服务端走统一增量 remove,
+  /// 旧服务端回落 DELETE queue/:index。
   Future<void> removeQueueItem(int index) async {
     final peerId = state.activePeer?.peerId;
     final client = ref.read(subsonicApiClientProvider);
     if (peerId == null) return;
     final entryKey = _castEntryKeyAt(index);
-    try {
-      await client
-          .deleteRaw(
-            '/rest/api/v1/peers/${Uri.encodeComponent(peerId)}/queue/$index',
-            queryParameters: entryKey != null
-                ? <String, dynamic>{'entryKey': entryKey}
-                : null,
+    final inc = entryKey != null
+        ? await _postCastQueueIncremental(
+            <String, dynamic>{
+              'op': 'remove',
+              'entryKeys': <String>[entryKey],
+            },
           )
-          .timeout(const Duration(seconds: 8));
-    } catch (e) {
-      // [D-016 失败外显(2026-10-07)] 删歌失败从 debug 升级为 warn。
-      Logger.warnWithTag('CAST-PEER', 'removeQueueItem failed: $e');
+        : null;
+    if (inc == null) {
+      try {
+        await client
+            .deleteRaw(
+              '/rest/api/v1/peers/${Uri.encodeComponent(peerId)}/queue/$index',
+              queryParameters: entryKey != null
+                  ? <String, dynamic>{'entryKey': entryKey}
+                  : null,
+            )
+            .timeout(const Duration(seconds: 8));
+      } catch (e) {
+        // [D-016 失败外显(2026-10-07)] 删歌失败从 debug 升级为 warn。
+        Logger.warnWithTag('CAST-PEER', 'removeQueueItem failed: $e');
+      }
     }
     unawaited(pollOnce(fullQueue: true));
   }
 
-  /// 队列拖拽排序(from → to,对齐前端 castReorderQueue)。
+  /// 队列拖拽排序(from → to);新服务端一次提交完整目标 entryKey 排列,
+  /// 旧服务端回落 queue/reorder。
   Future<void> reorderQueue(int from, int to) async {
     final peerId = state.activePeer?.peerId;
     if (peerId == null) return;
     final fromKey = _castEntryKeyAt(from);
     final toKey = _castEntryKeyAt(to);
+    final queueKeys = <String>[];
+    var allKeysPresent = fromKey != null && toKey != null;
+    if (allKeysPresent) {
+      for (var i = 0; i < state.castQueue.length; i++) {
+        final k = _castEntryKeyAt(i);
+        if (k == null) {
+          allKeysPresent = false;
+          break;
+        }
+        queueKeys.add(k);
+      }
+    }
+    Map<String, dynamic>? inc;
+    if (allKeysPresent &&
+        from >= 0 &&
+        from < queueKeys.length &&
+        to >= 0 &&
+        to < queueKeys.length) {
+      final desired = List<String>.of(queueKeys);
+      final moved = desired.removeAt(from);
+      desired.insert(to, moved);
+      inc = await _postCastQueueIncremental(
+        <String, dynamic>{'op': 'reorder', 'entryKeys': desired},
+      );
+    }
     // [D-016 失败外显(2026-10-07)] 重排未送达时 warn 外显并跳过补拉。
-    final res = await _post(
-      'queue/reorder',
-      data: <String, dynamic>{
-        'from': from,
-        'to': to,
-        if (fromKey != null) 'fromEntryKey': fromKey,
-        if (toKey != null) 'toEntryKey': toKey,
-      },
-    );
+    final res = inc ??
+        await _post(
+          'queue/reorder',
+          data: <String, dynamic>{
+            'from': from,
+            'to': to,
+            if (fromKey != null) 'fromEntryKey': fromKey,
+            if (toKey != null) 'toEntryKey': toKey,
+          },
+        );
     if (res == null) {
       Logger.warnWithTag(
         'CAST-PEER',

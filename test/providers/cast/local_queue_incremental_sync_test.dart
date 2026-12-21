@@ -74,8 +74,8 @@ void main() {
     );
   }
 
-  group('本机队列增量同步（按 entryKey）', () {
-    test('删除条目 → 增量 remove（路径带旧 index，query 带 entryKey）', () async {
+  group('本机队列增量同步（按 entryKey，统一走 /queue/incremental）', () {
+    test('删除条目 → 增量 remove（按 entryKey 批量删除）', () async {
       stubPostRaw();
       await controller.registerAndHeartbeat();
       playerNotifier.emit(PlayerState(
@@ -91,10 +91,19 @@ void main() {
       ));
       await pumpSync();
 
-      verify(() => client.deleteRaw(
-            '/rest/api/v1/peers/$pidEnc/queue/1',
-            queryParameters: <String, dynamic>{'entryKey': 'q:s2#0'},
-          )).called(1);
+      final captured = verify(() => client.postRaw(
+            '/rest/api/v1/peers/$pidEnc/queue/incremental',
+            data: captureAny(named: 'data'),
+          )).captured;
+      expect(captured, hasLength(1));
+      expect(captured.single, <String, dynamic>{
+        'op': 'remove',
+        'entryKeys': <String>['q:s2#0'],
+      });
+      verifyNever(() => client.deleteRaw(
+            any(),
+            queryParameters: any(named: 'queryParameters'),
+          ));
       verifyNever(() => client.postRaw(
             '/rest/api/v1/peers/$pidEnc/queue/play',
             data: any(named: 'data'),
@@ -102,7 +111,7 @@ void main() {
           ));
     });
 
-    test('拖拽排序 → queue/reorder 同时携带 from/to 与 entryKey 双字段', () async {
+    test('拖拽排序 → 增量 reorder（提交完整目标 entryKey 排列）', () async {
       stubPostRaw();
       await controller.registerAndHeartbeat();
       playerNotifier.emit(PlayerState(
@@ -119,15 +128,14 @@ void main() {
       await pumpSync();
 
       final captured = verify(() => client.postRaw(
-            '/rest/api/v1/peers/$pidEnc/queue/reorder',
+            '/rest/api/v1/peers/$pidEnc/queue/incremental',
             data: captureAny(named: 'data'),
           )).captured;
       expect(captured, hasLength(1));
-      final body = captured.single as Map<String, dynamic>;
-      expect(body['from'], 1);
-      expect(body['to'], 0);
-      expect(body['fromEntryKey'], 'q:s2#0');
-      expect(body['toEntryKey'], 'q:s1#0');
+      expect(captured.single, <String, dynamic>{
+        'op': 'reorder',
+        'entryKeys': <String>['q:s2#0', 'q:s1#0', 'q:s3#0'],
+      });
       verifyNever(() => client.postRaw(
             '/rest/api/v1/peers/$pidEnc/queue/play',
             data: any(named: 'data'),
@@ -135,8 +143,46 @@ void main() {
           ));
     });
 
-    test('队尾追加 → queue/enqueue（条目带 entryKey，不整队重推）', () async {
+    test('队尾追加 → 增量 add（条目带 entryKey 与 afterEntryKey，不整队重推）', () async {
       stubPostRaw();
+      await controller.registerAndHeartbeat();
+      playerNotifier.emit(PlayerState(
+        queue: <Song>[song('s1')],
+        currentIndex: 0,
+      ));
+      await pumpSync();
+      clearInteractions(client);
+
+      playerNotifier.emit(PlayerState(
+        queue: <Song>[song('s1'), song('s2')],
+        currentIndex: 0,
+      ));
+      await pumpSync();
+
+      final captured = verify(() => client.postRaw(
+            '/rest/api/v1/peers/$pidEnc/queue/incremental',
+            data: captureAny(named: 'data'),
+          )).captured;
+      expect(captured, hasLength(1));
+      final body = captured.single as Map<String, dynamic>;
+      expect(body['op'], 'add');
+      expect(body['afterEntryKey'], 'q:s1#0');
+      final items = body['items'] as List<dynamic>;
+      expect(items, hasLength(1));
+      expect((items.single as Map<String, dynamic>)['entryKey'], 'q:s2#0');
+      verifyNever(() => client.postRaw(
+            '/rest/api/v1/peers/$pidEnc/queue/play',
+            data: any(named: 'data'),
+            receiveTimeout: any(named: 'receiveTimeout'),
+          ));
+    });
+
+    test('旧服务端无 /queue/incremental → 回落既有 queue/enqueue', () async {
+      stubPostRaw();
+      when(() => client.postRaw(
+            '/rest/api/v1/peers/$pidEnc/queue/incremental',
+            data: any(named: 'data'),
+          )).thenThrow(Exception('404'));
       await controller.registerAndHeartbeat();
       playerNotifier.emit(PlayerState(
         queue: <Song>[song('s1')],
@@ -155,9 +201,9 @@ void main() {
             '/rest/api/v1/peers/$pidEnc/queue/enqueue',
             data: captureAny(named: 'data'),
           )).captured;
+      expect(captured, hasLength(1));
       final body = captured.single as Map<String, dynamic>;
       final items = body['items'] as List<dynamic>;
-      expect(items, hasLength(1));
       expect((items.single as Map<String, dynamic>)['entryKey'], 'q:s2#0');
       expect(body['afterEntryKey'], 'q:s1#0');
       verifyNever(() => client.postRaw(

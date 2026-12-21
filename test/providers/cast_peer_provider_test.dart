@@ -920,6 +920,62 @@ void main() {
             data: <String, dynamic>{'from': 0, 'to': 2}),
       ).called(1);
     });
+
+    test('新服务端统一走 /queue/incremental（按 entryKey）', () async {
+      await setupCasting();
+      stubQueuePoll(queueSnapshot(items: <Map<String, dynamic>>[
+        <String, dynamic>{
+          'songId': 's1',
+          'title': '测试曲',
+          'artist': '歌手',
+          'duration': 200,
+          'entryKey': 'q:s1#0',
+        },
+        <String, dynamic>{
+          'songId': 's2',
+          'title': '测试曲2',
+          'artist': '歌手',
+          'duration': 200,
+          'entryKey': 'q:s2#0',
+        },
+        <String, dynamic>{
+          'songId': 's3',
+          'title': '测试曲3',
+          'artist': '歌手',
+          'duration': 200,
+          'entryKey': 'q:s3#0',
+        },
+      ]));
+      await controller.pollOnce(fullQueue: true);
+      when(
+        () => client.postRaw('/rest/api/v1/peers/dlna-1/queue/incremental',
+            data: any(named: 'data'),
+            receiveTimeout: any(named: 'receiveTimeout')),
+      ).thenAnswer((_) async => <String, dynamic>{'success': true});
+
+      await controller.enqueueSongs(<Song>[song]);
+      await controller.jumpTo(1);
+      await controller.removeQueueItem(2);
+      await controller.reorderQueue(0, 2);
+
+      final captured = verify(
+        () => client.postRaw('/rest/api/v1/peers/dlna-1/queue/incremental',
+            data: captureAny(named: 'data'),
+            receiveTimeout: any(named: 'receiveTimeout')),
+      ).captured;
+      expect(
+        captured.map((e) => (e as Map<String, dynamic>)['op']).toList(),
+        <String>['add', 'jump', 'remove', 'reorder'],
+      );
+      expect((captured[1] as Map<String, dynamic>)['entryKey'], 'q:s2#0');
+      expect((captured[2] as Map<String, dynamic>)['entryKeys'], <String>['q:s3#0']);
+      expect((captured[3] as Map<String, dynamic>)['entryKeys'],
+          <String>['q:s2#0', 'q:s3#0', 'q:s1#0']);
+      verifyNever(
+        () => client.postRaw('/rest/api/v1/peers/dlna-1/queue/enqueue',
+            data: any(named: 'data'), receiveTimeout: any(named: 'receiveTimeout')),
+      );
+    });
   });
 
   // -------------------------------------------------------------------------
