@@ -263,7 +263,7 @@ Future<bool> playEffectiveQueue(
   bool shuffleRandomStart = false,
   QueueOrigin? origin,
   /// 显式播放模式(如关键词漫游 `shuffle`):投屏主通道/兜底通道透传给后端,
-  /// 让设备按该模式起播;本机播放由调用方预洗牌,这里不再重复处理。
+  /// 让设备按该模式起播;本机歌单随机起播也据此请求服务端生成序列。
   String? playMode,
 }) async {
   // 每次发起播放都覆盖来源标记：null → other（首页随机/搜索等无来源场景）。
@@ -304,12 +304,48 @@ Future<bool> playEffectiveQueue(
         .read(castPeerControllerProvider.notifier)
         .playQueueOnPeer(songs, startIndex: startIndex, playMode: playMode);
   }
+  // 本机随机播放歌单：取消客户端预洗/随机挑起点，改由服务端按逻辑 playlistId
+  // 解析并生成智能随机序列；旧服务端（不返回权威序列）回退旧整队路径。
+  final localMode = ref.read(playerProvider).playbackMode;
+  final localShuffle = localMode == PlaybackMode.shuffle;
+  final wantShuffle = localShuffle || playMode == 'shuffle';
+  final playlistId = origin?.isPlaylist == true ? origin?.id : null;
+  if (playlistId != null && playlistId.isNotEmpty && wantShuffle && songs.length > 1) {
+    final controller = ref.read(castPeerControllerProvider.notifier);
+    final serverStart = await controller.prepareLocalPlaylistShuffle(
+      playlistId: playlistId,
+      songs: songs,
+    );
+    if (serverStart != null) {
+      controller.markLocalQueueSyncedFromServer(
+        songs: serverStart.songs,
+        entryKeys: serverStart.entryKeys,
+        index: serverStart.startIndex,
+        mode: 'shuffle',
+      );
+      if (!localShuffle) {
+        await ref
+            .read(playerProvider.notifier)
+            .setPlaybackMode(PlaybackMode.shuffle);
+      }
+      await ref.read(playerProvider.notifier).playQueue(
+            serverStart.songs,
+            startIndex: serverStart.startIndex,
+          );
+      return true;
+    }
+  }
+  // 旧服务端回退：旧端起播曲由客户端随机选出（服务端按全局默认窗口智能排序，
+  // 当前曲锚点钉在序列头）；显式 playMode=shuffle 时本地也切到随机模式。
+  if (playMode == 'shuffle' && !localShuffle) {
+    await ref.read(playerProvider.notifier).setPlaybackMode(PlaybackMode.shuffle);
+  }
   await ref
       .read(playerProvider.notifier)
       .playQueue(
         songs,
         startIndex: startIndex,
-        shuffleRandomStart: shuffleRandomStart,
+        shuffleRandomStart: shuffleRandomStart || wantShuffle,
       );
   return true;
 }

@@ -1,5 +1,22 @@
 part of 'cast_peer_provider.dart';
 
+/// 本机歌单随机起播的服务端解析结果。
+///
+/// 新服务端按逻辑 playlistId 解析歌单、生成智能随机序列并返回权威序列
+/// （`shuffleOrder`）；客户端据此整队起播，不再前端预洗/随机挑起点。
+/// 旧服务端不返回序列字段 → 调用方回退到旧整队上报路径。
+class LocalPlaylistShuffleStart {
+  const LocalPlaylistShuffleStart({
+    required this.songs,
+    required this.entryKeys,
+    required this.startIndex,
+  });
+
+  final List<Song> songs;
+  final List<String> entryKeys;
+  final int startIndex;
+}
+
 /// 「队列段」—— 本机队列镜像与上报、远端队列快照拉取/恢复、队列搬移
 /// （本机 ⇄ 远端）、投屏入队/跳转/重排/清空。
 ///
@@ -7,6 +24,15 @@ part of 'cast_peer_provider.dart';
 /// 服务端权威侧的落盘/取回，与保活、控制目标切换正交；跨段出口是对远端
 /// 下发整队（[playContentOnPeer]/[_pushQueueAndPlay]）与接回本机前停设备。
 mixin CastPeerQueue on CastPeerControllerBase {
+  /// 最近一次与服务端同步的本机队列快照（songId / entryKey / 游标），用于
+  /// 增删/拖拽/跳播走增量接口（按 entryKey）并识别「队列未变」。
+  List<String> _syncedLocalSongIds = const <String>[];
+  List<String> _syncedLocalEntryKeys = const <String>[];
+  int _syncedLocalIndex = 0;
+
+  /// 新服务端已确认支持 entryKey 增量接口（`/v1/play` 返回权威序列后置真）。
+  bool _serverSupportsEntryKeySync = false;
+
   /// 订阅本机播放状态:队列 / 游标 / 播放模式变化 → 防抖上报。
   @override
   void _watchLocalQueue() {
@@ -67,6 +93,135 @@ mixin CastPeerQueue on CastPeerControllerBase {
   @visibleForTesting
   Future<String?> waitForLocalPeerIdForTest() => _waitForLocalPeerId();
 
+  /// 新端歌单随机起播：把逻辑 playlistId 交给服务端解析并生成智能随机序列。
+  ///
+  /// 成功返回服务端权威队列/游标/entryKey（`/v1/play` 回执带 `shuffleOrder` 才算
+  /// 新服务端）；旧服务端无该字段/本地未注册/请求失败一律返回 null，由调用方走
+  /// 旧整队上报回退（全局默认窗口 + 当前曲锚点钉头）。
+  Future<LocalPlaylistShuffleStart?> prepareLocalPlaylistShuffle({
+    required String playlistId,
+    required List<Song> songs,
+  }) async {
+    final pid = _localPeerId;
+    if (pid == null || pid.isEmpty || playlistId.isEmpty) return null;
+    final client = ref.read(subsonicApiClientProvider);
+    final budget = contentPlayBudget(songs.length);
+    try {
+      final resp = await client
+          .postRaw(
+            '/rest/api/v1/play',
+            data: <String, dynamic>{
+              'peerId': pid,
+              'type': 'playlist',
+              'id': playlistId,
+              'playMode': 'shuffle',
+            },
+            receiveTimeout: budget,
+          )
+          .timeout(budget);
+      if (resp is! Map || resp['success'] != true) return null;
+      final rawOrder = resp['shuffleOrder'];
+      if (rawOrder is! List || rawOrder.isEmpty) return null;
+      final queueResp = await client
+          .getRaw(
+            '/rest/api/v1/peers/${Uri.encodeComponent(pid)}/queue',
+            receiveTimeout: kQueueFetchBudget,
+          )
+          .timeout(kQueueFetchBudget);
+      if (queueResp is! Map) return null;
+      final rawItems = (queueResp['items'] as List? ?? const <dynamic>[])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      if (rawItems.isEmpty) return null;
+      final serverSongs =
+          rawItems.map(castQueueItemToSong).toList(growable: false);
+      final keys = <String>[];
+      for (var i = 0; i < rawItems.length; i++) {
+        final k = rawItems[i]['entryKey'];
+        keys.add(k is String && k.isNotEmpty
+            ? k
+            : 'q:${serverSongs[i].id}#${_occurrenceBefore(serverSongs, i)}');
+      }
+      var start = (resp['startIndex'] as num?)?.toInt() ?? -1;
+      if (start < 0 || start >= serverSongs.length) {
+        start = (queueResp['currentIndex'] as num?)?.toInt() ?? -1;
+      }
+      final startSongId = resp['songId'];
+      if ((start < 0 || start >= serverSongs.length) &&
+          startSongId is String &&
+          startSongId.isNotEmpty) {
+        final found = rawItems.indexWhere((it) => it['songId'] == startSongId);
+        if (found >= 0) start = found;
+      }
+      if (start < 0 || start >= serverSongs.length) start = 0;
+      _serverSupportsEntryKeySync = true;
+      return LocalPlaylistShuffleStart(
+        songs: serverSongs,
+        entryKeys: keys,
+        startIndex: start,
+      );
+    } catch (e) {
+      Logger.debugWithTag('CAST-PEER', 'prepareLocalPlaylistShuffle failed: $e');
+      return null;
+    }
+  }
+
+  /// 标记本机队列已由服务端权威序列直接起播（避免 600ms 防抖再整队覆盖）。
+  void markLocalQueueSyncedFromServer({
+    required List<Song> songs,
+    required List<String> entryKeys,
+    required int index,
+    required String mode,
+  }) {
+    _syncedLocalSongIds = songs.map((s) => s.id).toList(growable: false);
+    _syncedLocalEntryKeys = List<String>.of(entryKeys);
+    _syncedLocalIndex = index;
+    _lastPushedLocalCount = songs.length;
+    _lastPushedLocalMode = mode;
+    _serverSupportsEntryKeySync = true;
+  }
+
+  static int _occurrenceBefore(List<Song> songs, int index) {
+    var n = 0;
+    final id = songs[index].id;
+    for (var i = 0; i < index; i++) {
+      if (songs[i].id == id) n++;
+    }
+    return n;
+  }
+
+  /// 本机队列条目序列化：附带稳定 `entryKey`（与后端 ensureLocalEntryKeys 同口径），
+  /// 供增量接口按 entryKey 精确区分重复曲目。
+  List<Map<String, dynamic>> _localQueueItems(List<Song> queue) {
+    final counts = <String, int>{};
+    final items = <Map<String, dynamic>>[];
+    for (final song in queue) {
+      final item = Map<String, dynamic>.from(songToQueueItem(song));
+      final n = counts[song.id] ?? 0;
+      counts[song.id] = n + 1;
+      item['entryKey'] = 'q:${song.id}#$n';
+      items.add(item);
+    }
+    return items;
+  }
+
+  void _recordSyncedLocal(
+    List<String> queueIds,
+    List<Map<String, dynamic>> items,
+    int index,
+    String mode,
+  ) {
+    _syncedLocalSongIds = List<String>.of(queueIds);
+    _syncedLocalEntryKeys = <String>[
+      for (final item in items)
+        (item['entryKey'] as String?) ?? '',
+    ];
+    _syncedLocalIndex = index;
+    _lastPushedLocalCount = items.length;
+    _lastPushedLocalMode = mode;
+  }
+
   /// 把本机队列/游标/模式镜像到服务端。失败静默(下个变化点再试)。
   Future<void> _syncLocalQueue(
     List<Song> queue,
@@ -86,17 +241,37 @@ mixin CastPeerQueue on CastPeerControllerBase {
     final pid = _localPeerId;
     if (pid == null || pid.isEmpty) return;
     final client = ref.read(subsonicApiClientProvider);
-    final items = queue.map(songToQueueItem).toList();
+    final items = _localQueueItems(queue);
+    final queueIds = queue.map((s) => s.id).toList(growable: false);
+    final sameAsSynced = _syncedLocalSongIds.length == queueIds.length &&
+        _listEquals(_syncedLocalSongIds, queueIds);
     try {
-      if (full) {
+      if (full && !sameAsSynced && _syncedLocalSongIds.isNotEmpty) {
+        final handled = await _tryIncrementalLocalSync(
+          client: client,
+          pid: pid,
+          items: items,
+          queueIds: queueIds,
+          index: index,
+          mode: mode,
+        );
+        if (handled) return;
+      }
+      if (full && !sameAsSynced) {
         // 整队替换:超时预算随队列规模缩放(与投屏同一公式)。
         final budget = queueTransferBudget(items.length);
+        final origin = ref.read(queueOriginProvider);
         await client
             .postRaw(
               '/rest/api/v1/peers/${Uri.encodeComponent(pid)}/queue/play',
               data: <String, dynamic>{
                 'items': items,
                 'startIndex': index < 0 ? 0 : index,
+                if (origin != null &&
+                    origin.isPlaylist &&
+                    (origin.id?.isNotEmpty ?? false))
+                  'playlistId': origin.id,
+                if (mode == 'shuffle') 'playMode': mode,
               },
               receiveTimeout: budget,
             )
@@ -107,23 +282,227 @@ mixin CastPeerQueue on CastPeerControllerBase {
           '/rest/api/v1/peers/${Uri.encodeComponent(pid)}/play-mode',
           data: <String, dynamic>{'mode': mode},
         );
+        _recordSyncedLocal(queueIds, items, index, mode);
       } else {
+        // 队列未变（或由服务端权威序列直接起播）→ 只补模式/游标增量。
         if (_lastPushedLocalMode != mode) {
           await client.postRaw(
             '/rest/api/v1/peers/${Uri.encodeComponent(pid)}/play-mode',
             data: <String, dynamic>{'mode': mode},
           );
         }
-        await client.postRaw(
-          '/rest/api/v1/peers/${Uri.encodeComponent(pid)}/queue/index',
-          data: <String, dynamic>{'index': index},
-        );
+        if (index != _syncedLocalIndex) {
+          await _syncLocalCursor(
+            client: client,
+            pid: pid,
+            index: index,
+            mode: mode,
+          );
+        }
+        _lastPushedLocalCount = items.length;
+        _lastPushedLocalMode = mode;
       }
-      _lastPushedLocalCount = items.length;
-      _lastPushedLocalMode = mode;
     } catch (e) {
       Logger.debugWithTag('CAST-PEER', 'local queue sync failed: $e');
     }
+  }
+
+  /// 游标同步：新服务端按 entryKey 走 `queue/jump`；旧服务端保持 `queue/index`
+  /// （附带 entryKey 供新服务端兼容读取）。
+  Future<void> _syncLocalCursor({
+    required SubsonicApiClient client,
+    required String pid,
+    required int index,
+    required String mode,
+  }) async {
+    final entryKey = (index >= 0 && index < _syncedLocalEntryKeys.length)
+        ? _syncedLocalEntryKeys[index]
+        : '';
+    final hasKey = entryKey.isNotEmpty;
+    final base = '/rest/api/v1/peers/${Uri.encodeComponent(pid)}';
+    if (_serverSupportsEntryKeySync && hasKey) {
+      try {
+        final res = await client.postRaw(
+          '$base/queue/jump',
+          data: <String, dynamic>{'index': index, 'entryKey': entryKey},
+        );
+        if (res is Map && res['success'] == true) {
+          _syncedLocalIndex = index;
+          return;
+        }
+      } catch (_) {
+        // 新端点不可用 → 回落旧游标端点。
+      }
+    }
+    await client.postRaw(
+      '$base/queue/index',
+      data: <String, dynamic>{
+        'index': index,
+        if (hasKey) 'entryKey': entryKey,
+      },
+    );
+    _syncedLocalIndex = index;
+  }
+
+  /// 本地队列增删/拖拽/自动补齐：按 entryKey 走增量接口（add/remove/reorder/jump），
+  /// 旧服务端忽略扩展字段或回退整队（由调用方 `full` 分支兜底）。成功返回 true。
+  Future<bool> _tryIncrementalLocalSync({
+    required SubsonicApiClient client,
+    required String pid,
+    required List<Map<String, dynamic>> items,
+    required List<String> queueIds,
+    required int index,
+    required String mode,
+  }) async {
+    final oldIds = List<String>.of(_syncedLocalSongIds);
+    final oldKeys = List<String>.of(_syncedLocalEntryKeys);
+    if (oldIds.isEmpty || oldKeys.length != oldIds.length) return false;
+    final base = '/rest/api/v1/peers/${Uri.encodeComponent(pid)}';
+    try {
+      // 1) 计算删除/新增条目（重复曲目按出现次数配对）。
+      final oldTotals = <String, int>{};
+      for (final id in oldIds) {
+        oldTotals[id] = (oldTotals[id] ?? 0) + 1;
+      }
+      final newTotals = <String, int>{};
+      for (final id in queueIds) {
+        newTotals[id] = (newTotals[id] ?? 0) + 1;
+      }
+      final oldSeen = <String, int>{};
+      final removedOldIdx = <int>[];
+      for (var i = 0; i < oldIds.length; i++) {
+        final id = oldIds[i];
+        final n = (oldSeen[id] ?? 0) + 1;
+        oldSeen[id] = n;
+        if (n > (newTotals[id] ?? 0)) removedOldIdx.add(i);
+      }
+      final newSeen = <String, int>{};
+      final addedNewIdx = <int>[];
+      for (var i = 0; i < queueIds.length; i++) {
+        final id = queueIds[i];
+        final n = (newSeen[id] ?? 0) + 1;
+        newSeen[id] = n;
+        if (n > (oldTotals[id] ?? 0)) addedNewIdx.add(i);
+      }
+      final removedSet = removedOldIdx.toSet();
+      final currentIds = <String>[
+        for (var i = 0; i < oldIds.length; i++)
+          if (!removedSet.contains(i)) oldIds[i],
+      ];
+      final currentKeys = <String>[
+        for (var i = 0; i < oldIds.length; i++)
+          if (!removedSet.contains(i)) oldKeys[i],
+      ];
+      final newKeys = <String>[
+        for (final item in items) (item['entryKey'] as String?) ?? '',
+      ];
+
+      // 2) remove：按旧下标倒序删除（旧服务端用 index；新服务端用 entryKey）。
+      final removals = List<int>.of(removedOldIdx)..sort((a, b) => b.compareTo(a));
+      for (final oldIdx in removals) {
+        final key = oldKeys[oldIdx];
+        final res = await client.deleteRaw(
+          '$base/queue/$oldIdx',
+          queryParameters: key.isNotEmpty ? <String, dynamic>{'entryKey': key} : null,
+        );
+        if (res is Map && res['success'] == false) return false;
+      }
+
+      // 3) add：队尾追加两端兼容；中间插入仅新服务端（afterEntryKey/index）。
+      if (addedNewIdx.isNotEmpty) {
+        final isAppend = addedNewIdx.length == queueIds.length - currentIds.length &&
+            addedNewIdx.first == currentIds.length &&
+            addedNewIdx.last == queueIds.length - 1;
+        if (!isAppend && !_serverSupportsEntryKeySync) return false;
+        final segments = <List<int>>[];
+        for (final idx in addedNewIdx) {
+          if (segments.isEmpty || idx != segments.last.last + 1) {
+            segments.add(<int>[idx]);
+          } else {
+            segments.last.add(idx);
+          }
+        }
+        for (final seg in segments) {
+          final segItems = <Map<String, dynamic>>[
+            for (final i in seg) items[i],
+          ];
+          final prevKey = seg.first > 0 ? newKeys[seg.first - 1] : '';
+          final res = await client.postRaw(
+            '$base/queue/enqueue',
+            data: <String, dynamic>{
+              'items': segItems,
+              if (prevKey.isNotEmpty) 'afterEntryKey': prevKey,
+              'index': seg.first,
+            },
+          );
+          if (!(res is Map && res['success'] == true)) return false;
+          for (var k = 0; k < seg.length; k++) {
+            currentIds.insert(seg.first + k, queueIds[seg[k]]);
+            currentKeys.insert(seg.first + k, newKeys[seg[k]]);
+          }
+        }
+      }
+
+      // 4) reorder：同集合顺序变化 → 逐个 move（from/to + entryKey 双字段）。
+      if (!_listEquals(currentIds, queueIds)) {
+        var moves = 0;
+        for (var i = 0; i < queueIds.length; i++) {
+          if (currentIds[i] == queueIds[i]) continue;
+          final j = currentIds.indexOf(queueIds[i], i + 1);
+          if (j < 0) return false;
+          final res = await client.postRaw(
+            '$base/queue/reorder',
+            data: <String, dynamic>{
+              'from': j,
+              'to': i,
+              if (currentKeys[j].isNotEmpty) 'fromEntryKey': currentKeys[j],
+              if (currentKeys[i].isNotEmpty) 'toEntryKey': currentKeys[i],
+            },
+          );
+          if (!(res is Map && res['success'] == true)) return false;
+          final movedId = currentIds.removeAt(j);
+          final movedKey = currentKeys.removeAt(j);
+          currentIds.insert(i, movedId);
+          currentKeys.insert(i, movedKey);
+          if (++moves > 8) return false;
+        }
+      }
+
+      // 5) 游标/模式增量。
+      if (_lastPushedLocalMode != mode) {
+        await client.postRaw(
+          '$base/play-mode',
+          data: <String, dynamic>{'mode': mode},
+        );
+      }
+      if (index != _syncedLocalIndex) {
+        _syncedLocalEntryKeys = currentKeys;
+        await _syncLocalCursor(
+          client: client,
+          pid: pid,
+          index: index,
+          mode: mode,
+        );
+      }
+      _syncedLocalSongIds = List<String>.of(queueIds);
+      _syncedLocalEntryKeys = currentKeys;
+      _syncedLocalIndex = index;
+      _lastPushedLocalCount = queueIds.length;
+      _lastPushedLocalMode = mode;
+      return true;
+    } catch (e) {
+      Logger.debugWithTag('CAST-PEER', 'incremental local sync failed: $e');
+      return false;
+    }
+  }
+
+  static bool _listEquals(List<String> a, List<String> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   Future<bool> transferQueue(PeerInfo from, PeerInfo to) async {    if (from.peerId == to.peerId) return false;
@@ -493,7 +872,23 @@ mixin CastPeerQueue on CastPeerControllerBase {
   Future<void> enqueueSongs(List<dynamic> songs) async {
     final peerId = state.activePeer?.peerId;
     if (peerId == null || songs.isEmpty) return;
-    final items = songs.map(songToQueueItem).toList();
+    final existing = state.castQueue;
+    final counts = <String, int>{};
+    for (final it in existing) {
+      final sid = it['songId'];
+      if (sid is String && sid.isNotEmpty) {
+        counts[sid] = (counts[sid] ?? 0) + 1;
+      }
+    }
+    final items = <Map<String, dynamic>>[];
+    for (final song in songs) {
+      final item = Map<String, dynamic>.from(songToQueueItem(song));
+      final sid = (item['songId'] as String?) ?? '';
+      final n = counts[sid] ?? 0;
+      counts[sid] = n + 1;
+      item['entryKey'] = 'q:$sid#$n';
+      items.add(item);
+    }
     // [D-016 失败外显(2026-10-07)] 加歌未送达时 warn 外显并跳过补拉。
     final res = await _post(
       'queue/enqueue',
@@ -511,12 +906,27 @@ mixin CastPeerQueue on CastPeerControllerBase {
     unawaited(pollOnce(fullQueue: true));
   }
 
+  /// 投屏队列指定索引条目的稳定 entryKey（新服务端返回后用于增量接口）。
+  String? _castEntryKeyAt(int index) {
+    final queue = state.castQueue;
+    if (index < 0 || index >= queue.length) return null;
+    final key = queue[index]['entryKey'];
+    return key is String && key.isNotEmpty ? key : null;
+  }
+
   /// 点歌:跳播到指定索引(即使随机模式也尊重 index,对齐后端 queue/jump)。
   Future<void> jumpTo(int index) async {
     final peerId = state.activePeer?.peerId;
     if (peerId == null) return;
+    final entryKey = _castEntryKeyAt(index);
     // [D-016 失败外显(2026-10-07)] 点歌未送达时 warn 外显并跳过补拉。
-    final res = await _post('queue/jump', data: <String, dynamic>{'index': index});
+    final res = await _post(
+      'queue/jump',
+      data: <String, dynamic>{
+        'index': index,
+        if (entryKey != null) 'entryKey': entryKey,
+      },
+    );
     if (res == null) {
       Logger.warnWithTag(
         'CAST-PEER',
@@ -533,10 +943,14 @@ mixin CastPeerQueue on CastPeerControllerBase {
     final peerId = state.activePeer?.peerId;
     final client = ref.read(subsonicApiClientProvider);
     if (peerId == null) return;
+    final entryKey = _castEntryKeyAt(index);
     try {
       await client
           .deleteRaw(
             '/rest/api/v1/peers/${Uri.encodeComponent(peerId)}/queue/$index',
+            queryParameters: entryKey != null
+                ? <String, dynamic>{'entryKey': entryKey}
+                : null,
           )
           .timeout(const Duration(seconds: 8));
     } catch (e) {
@@ -550,8 +964,18 @@ mixin CastPeerQueue on CastPeerControllerBase {
   Future<void> reorderQueue(int from, int to) async {
     final peerId = state.activePeer?.peerId;
     if (peerId == null) return;
+    final fromKey = _castEntryKeyAt(from);
+    final toKey = _castEntryKeyAt(to);
     // [D-016 失败外显(2026-10-07)] 重排未送达时 warn 外显并跳过补拉。
-    final res = await _post('queue/reorder', data: <String, dynamic>{'from': from, 'to': to});
+    final res = await _post(
+      'queue/reorder',
+      data: <String, dynamic>{
+        'from': from,
+        'to': to,
+        if (fromKey != null) 'fromEntryKey': fromKey,
+        if (toKey != null) 'toEntryKey': toKey,
+      },
+    );
     if (res == null) {
       Logger.warnWithTag(
         'CAST-PEER',

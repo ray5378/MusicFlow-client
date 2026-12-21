@@ -7,7 +7,6 @@ import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/l10n/localizations.dart';
 import 'package:musicflow_client/core/utils/network_error_notifier.dart';
 import 'package:musicflow_client/data/models/recommend.dart';
-import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/providers/library/playlist_provider.dart';
 import 'package:musicflow_client/providers/offline/offline_cache_daemon.dart';
@@ -120,7 +119,6 @@ Future<void> playLocalPlaylistById(
       ref,
       songs,
       startIndex: 0,
-      shuffleRandomStart: true,
       origin: QueueOrigin(QueueOriginKind.playlist, playlistId),
     );
   } catch (_) {
@@ -128,9 +126,11 @@ Future<void> playLocalPlaylistById(
   }
 }
 
-/// 关键词漫游:拉取动态歌单(`pl-kw-*`)全量歌曲 → Fisher–Yates 洗牌 → 整队播放。
+/// 关键词漫游:拉取动态歌单(`pl-kw-*`)全量歌曲 → 按逻辑 playlistId 交服务端
+/// 生成随机序列（客户端不再预洗/随机挑起点；旧服务端回退由 playEffectiveQueue
+/// 内部整队上报，服务端按全局默认窗口智能排序并钉住当前曲）。
 ///
-/// 每次点击都会重新洗牌;队列来源仍标记为歌单(封面「正在播放」指示器与投屏
+/// 每次点击都会重新生成序列;队列来源仍标记为歌单(封面「正在播放」指示器与投屏
 /// 队列识别照常工作)。投屏/直投场景透传 `playMode: 'shuffle'`(与 Web/HA 对齐)。
 /// 成功起播返回 true;仓库未就绪/空歌单/异常返回 false 并已弹提示。
 Future<bool> playKeywordRoam(
@@ -161,10 +161,9 @@ Future<bool> playKeywordRoam(
             .cachePlaylistCover(effectiveCover, playlistName: playlistName),
       );
     }
-    final shuffled = List<Song>.of(songs)..shuffle();
     await playEffectiveQueue(
       ref,
-      shuffled,
+      songs,
       startIndex: 0,
       origin: QueueOrigin(QueueOriginKind.playlist, playlistId),
       playMode: 'shuffle',

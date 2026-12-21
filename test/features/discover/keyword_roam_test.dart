@@ -176,7 +176,7 @@ void main() {
   }
 
   group('playKeywordRoam · 洗牌漫游', () {
-    testWidgets('拉全量 → 洗牌 → 整队起播并标记歌单来源', (tester) async {
+    testWidgets('拉全量 → 不预洗 → 整队起播并标记歌单来源', (tester) async {
       final plRepo = _FakePlaylistRepository()
         ..songs = <Song>[
           Song(id: 'k1', title: '一', artist: 'A'),
@@ -204,8 +204,8 @@ void main() {
       expect(ok, isTrue);
       expect(plRepo.getAllCalls, <String>['pl-kw-abc']);
       expect(player.queues.single.length, 3);
-      // 洗牌只改变顺序:歌曲集合与歌单全量一致,起点 0。
-      expect(player.queues.single.toSet(), <String>{'k1', 'k2', 'k3'});
+      // 客户端不再预洗：顺序保持服务端/仓库原序，随机序列交由服务端生成。
+      expect(player.queues.single, <String>['k1', 'k2', 'k3']);
       expect(player.startIndices.single, 0);
 
       final container = ProviderScope.containerOf(

@@ -18,6 +18,7 @@ import 'package:musicflow_client/providers/cast/dlna_cast_permissions.dart';
 import 'package:musicflow_client/providers/cast/peer_remote_control_provider.dart';
 import 'package:musicflow_client/data/models/song.dart';
 import 'package:musicflow_client/data/sources/local_storage.dart';
+import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/api/connection_gate.dart';
 import 'package:musicflow_client/providers/ui/app_visibility_provider.dart';
