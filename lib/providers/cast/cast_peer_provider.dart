@@ -149,6 +149,8 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
   Future<bool> switchTo(PeerInfo peer);
   Future<void> backToLocal({bool resumeLocal = false});
   Future<void> stopCasting();
+  /// 作废本地队列「上次已同步」缓存（实现见队列段 `cast_peer_queue.dart`）。
+  void resetLocalQueueSyncCache();
 
   /// 释放投屏后台保活（实现与会话段同址：`cast_peer_session.dart`）。
   ///
@@ -696,6 +698,10 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     // 会把刚丢掉的队列与那首歌原样搬回来并续播（它不看来源死活），
     // 等于销毁根本没生效。
     _localSnapshot = null;
+    // 本机作为源端被搬走:服务端本机队列已清空(见 _resetPeer),本地「上次已同步」
+    // 缓存必须一并作废 —— 否则之后从投流接回本机时,同歌曲序列会被 sameAsSynced
+    // 短路而跳过整队重推,服务端空队列回声把本机播放清掉。
+    resetLocalQueueSyncCache();
     try {
       await ref.read(playerProvider.notifier).clearQueue(keepCurrent: false);
     } catch (e) {
@@ -793,6 +799,9 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
     // 本机进度在 switchTo **之前**取:switchTo 会把本机暂停(接续搬移语义),
     // 之后读到的进度就冻住了 —— 越早取越贴近「用户按下流转那一刻」的位置。
     final localPosSeconds = ps.position.inMilliseconds / 1000.0;
+    // 播放模式随队列一起流转(否则目标端沿用旧模式:本机顺序→目标随机会随机挑首,
+    // 本机随机→目标顺序会丢掉随机)。
+    final localMode = mapLocalPlayMode(ps.playbackMode);
     // 本机队列的来源（播放该队列时写入；discover/search/other 的
     // serverContentType 为 null）。必须在 switchTo 之前读——切换只动控制目标，
     // 但提前取值语义更清晰，也不受后续状态变化影响。
@@ -816,6 +825,7 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
         localItems: items,
         localStartIndex: start,
         positionSeconds: localPosSeconds,
+        playMode: localMode,
       );
       if (ok) {
         await _resetPeer(_localPeerId ?? '');
@@ -834,6 +844,7 @@ abstract class CastPeerControllerBase extends Notifier<CastPeerState> {
       items,
       start,
       positionSeconds: localPosSeconds,
+      playMode: localMode,
     );
     if (pushed) {
       await _resetPeer(_localPeerId ?? '');

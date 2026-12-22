@@ -227,6 +227,20 @@ mixin CastPeerQueue on CastPeerControllerBase {
     _lastPushedLocalMode = mode;
   }
 
+  /// 服务端本机队列已被清空/重置后，本地「上次已同步」缓存必须作废。
+  ///
+  /// 否则下一次同步会因「歌曲序列没变」(sameAsSynced) 跳过整队重推，只补
+  /// play-mode / queue/index —— 服务端本机队列仍为空，它广播的空队列回声会被
+  /// 本端 `_handleQueueChanged` 当成「远端清空」而 clearQueue，表现为
+  /// 「投流 → 客户端后队列被清空、不播放」。
+  void resetLocalQueueSyncCache() {
+    _syncedLocalSongIds = const <String>[];
+    _syncedLocalEntryKeys = const <String>[];
+    _syncedLocalIndex = 0;
+    _lastPushedLocalCount = 0;
+    _lastPushedLocalMode = null;
+  }
+
   /// 把本机队列/游标/模式镜像到服务端。失败静默(下个变化点再试)。
   Future<void> _syncLocalQueue(
     List<Song> queue,
@@ -300,14 +314,14 @@ mixin CastPeerQueue on CastPeerControllerBase {
             data: <String, dynamic>{'mode': mode},
           );
         }
-        if (index != _syncedLocalIndex) {
-          await _syncLocalCursor(
-            client: client,
-            pid: pid,
-            index: index,
-            mode: mode,
-          );
-        }
+        // 增量分支总是再推一次游标(既有契约,见 b38b2 守卫):模式切换后服务端
+        // 可能重建序列/游标,重推一次把本机当前位置钉回权威侧,不依赖旧缓存。
+        await _syncLocalCursor(
+          client: client,
+          pid: pid,
+          index: index,
+          mode: mode,
+        );
         _lastPushedLocalCount = items.length;
         _lastPushedLocalMode = mode;
       }
@@ -637,13 +651,16 @@ mixin CastPeerQueue on CastPeerControllerBase {
     }
   }
 
-  /// 读某个播放端**此刻**的实时进度(秒)。读不到(离线 / 旧服务端无该读数)→ null。
+  /// 读某个播放端**此刻**的实时进度(秒)与当前曲 songId。读不到 → null。
   ///
-  /// 服务端 `/status` 是唯一统一口径:dlna 走 SOAP 实时值、group / airplay / sendspin
-  /// 由各自引擎给、local 取对端客户端的上报。流转必须在**停源端之前**取值(停完读数
-  /// 就归零/掉线),所以独立成方法,而不是复用轮询里的镜像值(那是上次轮询的旧值)。
-  Future<double?> _readPeerPositionSeconds(String peerId) async {
-    if (peerId.isEmpty) return null;
+  /// 服务端 `/status` 是唯一统一口径:位置来自设备/MA 实时值、当前曲来自实报
+  /// (media.songId / songId)。流转必须在**停源端之前**取值(停完读数就归零/掉线)。
+  /// 镜像队列的 currentIndex 可能滞后一拍(MA 自动前进/轮询间隔),必须用这里的
+  /// 实报当前曲定位起点,否则会接回「歌/进度对不上」。
+  Future<({double? position, String? songId})> _readPeerLiveState(
+    String peerId,
+  ) async {
+    if (peerId.isEmpty) return (position: null, songId: null);
     final client = ref.read(subsonicApiClientProvider);
     try {
       final res = await client
@@ -652,13 +669,30 @@ mixin CastPeerQueue on CastPeerControllerBase {
             receiveTimeout: const Duration(seconds: 8),
           )
           .timeout(const Duration(seconds: 8));
-      if (res is! Map) return null;
+      if (res is! Map) return (position: null, songId: null);
       final pos = (res['position'] as num?)?.toDouble();
-      if (pos == null || !pos.isFinite || pos < 0) return null;
-      return pos;
+      final position = pos != null && pos.isFinite && pos >= 0 ? pos : null;
+      String? songId;
+      final media = res['media'];
+      if (media is Map) {
+        final sid = media['songId'];
+        if (sid is String && sid.isNotEmpty) songId = sid;
+      }
+      if (songId == null) {
+        final sid = res['songId'];
+        if (sid is String && sid.isNotEmpty) songId = sid;
+      }
+      if (songId == null) {
+        final cm = res['currentMedia'];
+        if (cm is Map) {
+          final sid = cm['songId'];
+          if (sid is String && sid.isNotEmpty) songId = sid;
+        }
+      }
+      return (position: position, songId: songId);
     } catch (e) {
-      Logger.debugWithTag('CAST-PEER', 'readPeerPositionSeconds failed: $e');
-      return null;
+      Logger.debugWithTag('CAST-PEER', 'readPeerLiveState failed: $e');
+      return (position: null, songId: null);
     }
   }
 
@@ -687,9 +721,23 @@ mixin CastPeerQueue on CastPeerControllerBase {
     var index = (queueData['currentIndex'] as num?)?.toInt() ?? 0;
     if (index < 0 || index >= songs.length) index = 0;
 
-    // 源端此刻的进度:必须在下面停设备**之前**读(停完就归零/掉线)。
-    // 读不到 → null,退化为「从这首开头接续」(与改动前的行为一致,不会更差)。
-    final srcPos = await _readPeerPositionSeconds(peer.peerId);
+    // 源端此刻的进度 + 实报当前曲:必须在下面停设备**之前**读(停完就归零/掉线)。
+    // 读不到 → position=null,退化为「从这首开头接续」(与改动前一致,不会更差)。
+    final live = await _readPeerLiveState(peer.peerId);
+    var srcPos = live.position;
+    // 实报当前曲优先于队列镜像下标:MA 自动前进/轮询滞后时镜像 currentIndex
+    // 可能还停在上一首,直接按镜像下标接回会「歌/进度对不上」。
+    final liveSongId = live.songId;
+    if (liveSongId != null && liveSongId.isNotEmpty) {
+      final hit = songs.indexWhere((s) => s.id == liveSongId);
+      if (hit >= 0) {
+        index = hit;
+      } else {
+        // 实报曲不在源端队列里(MA 播了队列外的内容):这个进度属于另一首歌,
+        // 不能套到回落选的镜像下标上,否则进度条会落在错误位置。
+        srcPos = null;
+      }
+    }
 
     // 先停设备(数据已到手):active 时走完整 stopCasting(停+失活+切回本机),
     // 非 active 设备只尽力 stop,不影响当前投屏会话。
@@ -717,6 +765,10 @@ mixin CastPeerQueue on CastPeerControllerBase {
       // 本机接续成功才算搬完:彻底重置源端 —— 停止 + 清队列 + 清服务端运行态
       // (设备端媒体缓存 / 定时暂停 / 预探测 / 本机状态上报)。
       await _resetPeer(peer.peerId);
+      // 立即把本机队列整队镜像回服务端:本机作为源端流转出去时服务端本机队列已被
+      // 清空,若不在这里立刻重推,600ms 防抖窗口内任何 play-mode / queue/index
+      // 同步都会打到空队列上并回声成「清空队列」把本机刚接回的播放停掉。
+      await syncLocalQueueNow();
       return true;
     } catch (e) {
       Logger.debugWithTag('CAST-PEER', 'pullPeerToLocal: local resume failed: $e');
