@@ -50,3 +50,11 @@ jobs:
 
       - name: 行覆盖率门禁（≥97%）
         run: node tool/check-transfer-coverage.mjs
+
+      # 队列流转同步回归（本机 ↔ 投流 MA，2026-12-22）：拖拽落地的搬运行为也要锁住 ——
+      # 接回本机整队重推/实报当前曲定位/携带播放模式。
+      - name: 队列流转同步回归（本机 ↔ 投流 MA）
+        run: |
+          flutter test test/providers/cast_transfer_queue_test.dart
+          flutter test test/providers/cast_transfer_position_test.dart
+          flutter test test/providers/cast_transfer_regression_test.dart

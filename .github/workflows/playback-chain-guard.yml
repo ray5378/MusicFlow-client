@@ -13,6 +13,8 @@ name: Playback Chain Guard
 on:
   push:
     branches: ['main']
+    # 发版 tag 也走播放链路/流转守卫流:release 构建与守卫并行,结果在 Actions 可见。
+    tags: ['v*']
   pull_request:
     branches: ['main']
   workflow_dispatch:
@@ -103,8 +105,41 @@ jobs:
       #   本机→远端 pushLocalToPeer / 远端→本机 pullPeerToLocal /
       #   远端→远端 服务端 transfer-from(不收 items)。
       # 已做变异验证:远端→远端改回直接失败、去掉同端短路,对应用例均转红。
-      - name: Run queue transfer routing guard tests
-        run: flutter test test/providers/cast_transfer_queue_test.dart
+      # 队列流转路由 + 双向同步回归守卫(2026-12-22 补齐):
+      #   路由归属(本机→远端 push / 远端→本机 pull / 远端→远端 transfer-from)
+      #   + 投流→本机接回必须整队重推(同步缓存作废)、按实报当前曲定位、进度同源
+      #   + 本机→投流携带播放模式 + 增量同步守卫。
+      - name: Run queue transfer routing & sync guard tests
+        run: |
+          flutter test test/providers/cast_transfer_queue_test.dart
+          flutter test test/providers/cast_transfer_position_test.dart
+          flutter test test/providers/cast_transfer_regression_test.dart
+          flutter test test/providers/cast/b38b2_cast_peer_gaps_test.dart
+
+      # 双向流转同步/定位/模式契约静态锁(2026-12-22):
+      # 任一 plumbing 被删都会静默退化成「投流接回本机被清空队列 / 错歌错进度 /
+      # 本机→投流切歌」,单看某一条用例可能不红,这里按源码契约钉死。
+      - name: "Guard - queue transfer sync cache / live-song / play-mode contracts"
+        shell: bash
+        run: |
+          miss=0
+          F=lib/providers/cast/cast_peer_queue.dart
+          P=lib/providers/cast/cast_peer_provider.dart
+          grep -qF "resetLocalQueueSyncCache" "$F" || {
+            echo "::error::流转回归:cast_peer_queue 缺少 resetLocalQueueSyncCache(本机流转出去后缓存不作废)"; miss=1; }
+          grep -qF "await syncLocalQueueNow();" "$F" || {
+            echo "::error::流转回归:接回本机后必须立即整队重推 syncLocalQueueNow(否则空队列回声清空本机播放)"; miss=1; }
+          grep -qF "_readPeerLiveState" "$F" || {
+            echo "::error::流转回归:接回本机必须读源端实报当前曲 _readPeerLiveState(否则镜像下标滞后会错歌)"; miss=1; }
+          grep -qF "resetLocalQueueSyncCache();" "$P" || {
+            echo "::error::流转回归:本机流转出去(_abandonLocalSession)必须调用 resetLocalQueueSyncCache()"; miss=1; }
+          grep -qF "final localMode = mapLocalPlayMode" "$P" || {
+            echo "::error::流转回归:本机→投流必须映射并携带本地播放模式 localMode"; miss=1; }
+          n=$(grep -cF "playMode: localMode" "$P" || true)
+          [ "$n" -ge 2 ] || {
+            echo "::error::流转回归:主通道与整队兜底都必须传 playMode: localMode(当前 $n 处,期望 ≥2)"; miss=1; }
+          if [ "$miss" -eq 0 ]; then echo "OK: 流转同步缓存 / 实报定位 / 模式携带契约在位"; fi
+          exit "$miss"
 
       # 4 条链路「坏源 / 换源 / 全源失效」模拟（2026-09-10 用户要求）：
       # 本机源无效、WebDAV 源无效、未命中歌曲、换源、全部源失效切歌 —— 任一场景
