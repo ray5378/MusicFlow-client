@@ -50,6 +50,13 @@ jobs:
       - name: Run local playback chain guard tests
         run: flutter test test/core/player/playback_error_guard_test.dart
 
+      # 本机播放「服务端提前准备」链路守卫（阻塞，2026-12-23 拍板）：
+      # probe 必须带 peerId + prepare=true、第一候选始终保留实际下一首（已判 playable 不跳过、
+      # 死链跳过）、/local-status 4s 周期上报在位。任一处回退，服务端曲末预热与 probe prepare
+      # 会静默失效，线上退回「切歌才准备」。
+      - name: Run local preparation chain guard tests
+        run: flutter test test/providers/player/local_preparation_guard_test.dart
+
       # 本机播放模式契约(阻塞):四态映射 / 旧名迁移 / 顺序模式预跳过护栏。
       # 之前只在非阻塞 test-suite 跑,回归不挡发布 —— 随机/顺序模式被破坏时
       # 只会在桌面端被真人发现。playback_mode_test 钉死 order/all/one/shuffle

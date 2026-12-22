@@ -2,6 +2,17 @@
 
 本文件记录各版本的主要变更。版本号遵循语义化版本，仅在打 `vX.Y.Z` tag 时由 CI 构建并发布（产物：Android APK / Windows 安装包）。
 
+## [5.17.43]
+
+### Test 本机播放提前准备链路回归守卫
+
+- 新增 `test/providers/player/local_preparation_guard_test.dart`（4 用例）：静态钉死 `_probeUpcoming` 必带 `peerId + prepare=true`、第一候选始终保留实际下一首（已判 playable 不跳过、死链跳过）、临近曲末补探仍触发 `_probeUpcoming`、本机 `/local-status` 4 秒周期上报在位。
+- `playback-chain-guard.yml` 新增阻塞步骤 `Run local preparation chain guard tests`（push main / PR / tag `v*` 均触发），任一处回退直接红灯。
+
+### 验证
+
+- 守卫 `4 passed`；既有 `b29a_playback_helpers_cov_test.dart` 23 passed、`playback_mode_test.dart` + `playback_error_guard_test.dart` 17 passed。
+
 ## [5.17.42]
 
 ### Feat 本机预探测接入服务端提前预取
