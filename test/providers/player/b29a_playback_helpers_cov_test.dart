@@ -297,6 +297,8 @@ class _SpySubsonicApiClient extends SubsonicApiClient {
   final List<String> postPaths = <String>[];
   /// 每次 `/stream/probe` 请求体里带过去的 songIds（踩坑 #198-D 的观测窗）。
   final List<List<String>> probeSongIds = <List<String>>[];
+  /// `/stream/probe` 完整请求体（校验 peerId / prepare）。
+  final List<Map<String, dynamic>> probeBodies = <Map<String, dynamic>>[];
 
   String streamUrl = 'http://192.168.10.240:46400/rest/stream?id=s1';
 
@@ -349,7 +351,9 @@ class _SpySubsonicApiClient extends SubsonicApiClient {
   }) async {
     postPaths.add(path);
     if (path.endsWith('/stream/probe')) {
-      probeSongIds.add(List<String>.from((data as Map)['songIds'] as List));
+      final body = Map<String, dynamic>.from(data as Map);
+      probeSongIds.add(List<String>.from(body['songIds'] as List));
+      probeBodies.add(body);
     }
     if (throwOnProbe) {
       throw StateError('probe boom');
@@ -472,6 +476,7 @@ void main() {
     spy.getPaths.clear();
     spy.postPaths.clear();
     spy.probeSongIds.clear();
+    spy.probeBodies.clear();
     spy.throwOnProbe = false;
     spy.probeResult = <String, dynamic>{};
     spy.shuffleSeqResult = <String, dynamic>{};
@@ -599,6 +604,43 @@ void main() {
         isTrue,
         reason: 'shuffle 分支确实去拉了服务端序列',
       );
+    });
+
+    test('探测请求带 peerId + prepare=true（服务端按本机桶提前预取）', () async {
+      notifier = await boot();
+      peer.peerIdOverride = 'local:u1';
+      await notifier.playSong(
+        _song('s1'),
+        queue: <Song>[_song('s1'), _song('s2')],
+        autoPlay: false,
+      );
+      await waitProbe();
+
+      expect(spy.probeBodies.first['prepare'], isTrue);
+      expect(spy.probeBodies.first['peerId'], 'local:u1');
+    });
+
+    test('第一候选保留实际下一首（已判 playable 也不跳过，保证 prepare 预取实际下一首）',
+        () async {
+      notifier = await boot();
+      peer.peerIdOverride = 'local:u1';
+      spy.probeResult = <String, dynamic>{
+        'results': <Map<String, dynamic>>[
+          <String, dynamic>{'songId': 's2', 'ok': true, 'verdict': 'playable'},
+          <String, dynamic>{'songId': 's3', 'ok': true, 'verdict': 'playable'},
+        ],
+      };
+      final queue = <Song>[_song('s1'), _song('s2'), _song('s3'), _song('s4')];
+      await notifier.playSong(_song('s1'), queue: queue, autoPlay: false);
+      await waitProbe();
+      spy.probeSongIds.clear();
+      spy.probeBodies.clear();
+
+      await notifier.playSong(_song('s2'), queue: queue, index: 1, autoPlay: false);
+      await waitProbe();
+
+      expect(spy.probeSongIds.first.first, 's3',
+          reason: 's3 已判 playable 仍作为第一候选，prepare 才会预取实际下一首');
     });
   });
 

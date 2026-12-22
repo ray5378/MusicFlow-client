@@ -203,6 +203,18 @@ mixin PlayerPlaybackInternals on PlayerNotifier {
     // probeUpcoming 的 !s.streamUrl 排除)。试听歌同理不走 probe。
     bool isRemoteSong(Song s) => s.isPreview || s.id.startsWith('remote:');
 
+    // 候选选择：实际下一首（第一候选）即便已判过 playable 也要带上 —— 服务端
+    // prepare 按候选顺序只预取前 lookahead 首，若把它跳过就会把预取额度落到更
+    // 后面的歌上。已判 unplayable 的跳过（推进时会预跳它，不该占预取额度）。
+    bool pickCandidate(Song s, bool first) {
+      if (s.id.isEmpty || isRemoteSong(s)) return false;
+      if (_isKnownUnplayable(s.id)) return false;
+      if (!_probeNeedsRefresh(s.id) && !first) return false;
+      if (cands.contains(s.id)) return false;
+      cands.add(s.id);
+      return true;
+    }
+
     // 收集接下来 _probeWindow 首未探测过的非远程歌曲 ID
     //
     // shuffle:沿**服务端权威洗牌序列**取候选(2026-09-11 补齐 SPEC)——
@@ -220,38 +232,23 @@ mixin PlayerPlaybackInternals on PlayerNotifier {
         }
         if (pos >= 0) {
           usedShuffleSeq = true;
-          for (var k = 1; k <= _probeWindow && pos + k < order.length; k++) {
-            final s = queue[order[pos + k]];
-            if (s.id.isNotEmpty &&
-                !isRemoteSong(s) &&
-                _probeNeedsRefresh(s.id)) {
-              cands.add(s.id);
-            }
+          var used = 0;
+          for (var k = 1; k <= _probeWindow && pos + k < order.length && used < _probeWindow; k++) {
+            if (pickCandidate(queue[order[pos + k]], used == 0)) used++;
           }
         }
       }
     }
     if (!usedShuffleSeq) {
-      for (var i = 1; i <= _probeWindow; i++) {
+      var used = 0;
+      for (var i = 1; i <= _probeWindow && used < _probeWindow; i++) {
         final idx = currentIndex + i;
         if (idx < queue.length) {
-          final s = queue[idx];
-          if (s.id.isNotEmpty &&
-              !isRemoteSong(s) &&
-              !_probeCache.containsKey(s.id)) {
-            cands.add(s.id);
-          }
+          if (pickCandidate(queue[idx], used == 0)) used++;
         } else if (idx >= queue.length && state.playbackMode == PlaybackMode.all) {
           // 列表循环(all)回绕;order 到末尾不回绕(未来没有歌,窗口自然缩短)
           final wrap = idx % queue.length;
-          if (wrap != currentIndex) {
-            final s = queue[wrap];
-            if (s.id.isNotEmpty &&
-                !isRemoteSong(s) &&
-                _probeNeedsRefresh(s.id)) {
-              cands.add(s.id);
-            }
-          }
+          if (wrap != currentIndex && pickCandidate(queue[wrap], used == 0)) used++;
         }
       }
     }
@@ -260,11 +257,17 @@ mixin PlayerPlaybackInternals on PlayerNotifier {
     _probing = true;
     try {
       final client = _apiClient;
+      final peerId = _ref.read(castPeerControllerProvider.notifier).localPeerId;
       // 业务 API（非 OpenSubsonic）→ 必须用 postRaw，post 会按 subsonic-response
       // 解包返回 null，导致下面的 results['results'] 每次都抛错、预探测永不生效。
+      // prepare=true：让服务端按 lookahead 上限把下一首预取进本机 peer 桶（与 Web 对齐）。
       final results = await client.postRaw(
         '/rest/api/v1/stream/probe',
-        data: {'songIds': cands},
+        data: {
+          'songIds': cands,
+          if (peerId != null && peerId.isNotEmpty) 'peerId': peerId,
+          'prepare': true,
+        },
       );
       final items = (results is Map ? (results['results'] as List?) : null) ??
           const [];

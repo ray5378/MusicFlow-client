@@ -2,6 +2,17 @@
 
 本文件记录各版本的主要变更。版本号遵循语义化版本，仅在打 `vX.Y.Z` tag 时由 CI 构建并发布（产物：Android APK / Windows 安装包）。
 
+## [5.17.42]
+
+### Feat 本机预探测接入服务端提前预取
+
+- **probe 请求补 `peerId + prepare: true`**：本机预探测调用 `POST /rest/api/v1/stream/probe` 时带上当前本机 peerId 与 `prepare=true`，服务端按本机预取桶与 `core-prefetch.lookahead` 上限提前预取下一首，与 Web 端行为对齐；旧服务端忽略未知字段，向后兼容。
+- **第一候选始终保留实际下一首**：已判过 playable 的下一首不再从候选中跳过（已判 unplayable 的仍跳过），避免服务端 prepare 把预取额度落到更后面的歌；顺序 / 列表循环 / 随机（服务端洗牌序列）统一生效。
+
+### 验证
+
+- `b29a_playback_helpers_cov_test.dart` 23 passed（新增 `peerId + prepare` 与第一候选保留断言）；`playback_mode_test.dart` + `playback_error_guard_test.dart` 17 passed。
+
 ## [5.17.41]
 
 ### Fix
