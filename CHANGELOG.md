@@ -2,6 +2,18 @@
 
 本文件记录各版本的主要变更。版本号遵循语义化版本，仅在打 `vX.Y.Z` tag 时由 CI 构建并发布（产物：Android APK / Windows 安装包）。
 
+## [5.17.44]
+
+### Fix 原生 AudioPlayer 死锁自愈兜底
+
+- 即使反代 / 上游返回 HTTP 200 + 非音频响应（JSON / HTML）导致 Windows `media_kit`/libmpv 停在 `idle` 且 `setUrl` Future 永不终态，也能自动重建原生引擎自愈，无需手动退出重开 App。
+- `PlaybackPositionPollingDriver` 新增默认 `rebuildAudioPlayerForStuckStream()`；看门狗在 `idle + wantsPlaying` 且同一首连续 reload 达 `_startupReloadTolerance` 时先尝试重建，成功则在新 `AudioPlayer` 上重试当前曲，失败则回退既有 `handlePlaybackError` 跳歌链（默认 false，既有宿主零改动）。
+- 宿主 `_PlayerNotifierImpl` 覆写重建：仅桌面独立引擎模式、每轮卡死至多一次（出声 / `_teardownRun` 复位），fire-and-forget dispose 旧实例（避免 native 死锁拖死 dispose），`_sourceGeneration++` 作废旧在途标记并复用 `_wirePlayer` 重挂监听与轮询。
+
+### 验证
+
+- 新增 `test/providers/player/b58_native_player_rebuild_test.dart`（3 用例）与 `b34a_player_provider_test.dart` 宿主用例（1 用例），全部通过；全量 `flutter test test/providers/player/` 580 passed / 2 failed（2 个为 `b34a_effective_playback_test.dart` 基线既有失败，已用 HEAD 受控实验证实与本轮无关）；`flutter analyze` 无新增 error/warning。
+
 ## [5.17.43]
 
 ### Test 本机播放提前准备链路回归守卫

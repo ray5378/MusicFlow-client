@@ -151,6 +151,16 @@ abstract class PlaybackPositionPollingHost {
 /// 宿主（PlayerNotifier 家族）`with` 本 mixin 并实现
 /// [PlaybackPositionPollingHost]；轮询状态全部内聚于此。
 mixin PlaybackPositionPollingDriver on PlaybackPositionPollingHost {
+  /// 原生音频引擎死锁兜底：重建 AudioPlayer 实例（桌面独立引擎宿主覆写）。
+  ///
+  /// 触发形态：Windows(media_kit/libmpv) 拿到非法响应（HTTP 200 + 非音频
+  /// JSON、反代 502 HTML 等）后停在 idle 且 `setUrl` Future 永不终态；此时
+  /// 重复 reload 仍复用同一个已损坏的 AudioPlayer，native 通道不再发请求。
+  /// 返回 true 表示已受理重建，调用方应重新 `playSong` 当前曲；默认 false，
+  /// 保持既有宿主/测试替身行为不变（Dart `implements` 不继承接口默认实现，
+  /// 故放在 mixin 而非接口，避免破坏既有宿主实现）。
+  Future<bool> rebuildAudioPlayerForStuckStream() async => false;
+
   /// 位置轮询定时器。随 [startPositionPolling] 重建、[stopPositionPolling] 释放。
   Timer? _positionPollTimer;
   Duration _lastPolledPlayerPosition = Duration.zero;
@@ -462,6 +472,8 @@ mixin PlaybackPositionPollingDriver on PlaybackPositionPollingHost {
           final stuckSong = state.currentSong;
           final startTicks = _startupStuckTicks;
           final stuckSongId = stuckSong?.id;
+          final stuckQueue = state.queue;
+          final stuckIndex = state.currentIndex;
           _startupStuckTicks = 0;
           // 区分「瞬时挂起」(重载一次即恢复)与「真无可播源」(重载仍卡 0 秒):
           // 同一首连续达到重载容错上限仍无进展,判定为不可播,转入既有失败跳歌
@@ -475,6 +487,48 @@ mixin PlaybackPositionPollingDriver on PlaybackPositionPollingHost {
           }
           if (stuckSongId != null &&
               _startupReloadStreak >= _startupReloadTolerance) {
+            // ★ 原生引擎死锁兜底（2026-12-27）：idle + 播放意图 + 位置零前进，
+            // 且连续 reload 已达容错上限 ⇒ 不是服务端慢/坏曲，而是底层
+            // AudioPlayer 实例已死锁（setUrl 永不终态、native 不再发请求）。
+            // 此时直接 handlePlaybackError 只会空转跳歌且永不出声；先重建引擎
+            // 实例再重试当前曲一次（宿主每轮卡死至多受理一次），仍失败才走原
+            // 判死跳歌链。不依赖 playerDuration==0：libmpv 可能带元数据时长，
+            // idle + wantsPlaying + 连续 reload 失败已足够精确。
+            if (processing == ProcessingState.idle &&
+                wantsPlaying &&
+                stuckSong != null) {
+              unawaited(
+                rebuildAudioPlayerForStuckStream().then((rebuilt) {
+                  if (!rebuilt) {
+                    playDbg(
+                      'startup_stuck_watchdog GIVE_UP reload_streak=$_startupReloadStreak '
+                      'song=$stuckSongId ticks=$startTicks sourcePlayerPos=$sourcePlayerPos '
+                      'processing=${processing.name} — judged unplayable, skip to next',
+                    );
+                    _startupStuckSongId = null;
+                    _startupReloadStreak = 0;
+                    handlePlaybackError(stuckSongId);
+                    return;
+                  }
+                  playDbg(
+                    'startup_stuck_watchdog REBUILD native player '
+                    'reload_streak=$_startupReloadStreak song=$stuckSongId '
+                    'ticks=$startTicks processing=${processing.name} '
+                    '— retry current song on fresh AudioPlayer',
+                  );
+                  _startupStuckSongId = null;
+                  _startupReloadStreak = 0;
+                  unawaited(
+                    playSong(
+                      stuckSong,
+                      queue: stuckQueue,
+                      index: stuckIndex,
+                    ),
+                  );
+                }),
+              );
+              return;
+            }
             playDbg(
               'startup_stuck_watchdog GIVE_UP reload_streak=$_startupReloadStreak '
               'song=$stuckSongId ticks=$startTicks sourcePlayerPos=$sourcePlayerPos '

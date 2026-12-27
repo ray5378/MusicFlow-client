@@ -273,6 +273,10 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
   /// Android 正常」）。超过上限后放行看门狗自愈，避免永久冻结。
   int? _streamLoadInFlightSinceMs;
 
+  /// 本轮卡死是否已用「重建 AudioPlayer」兜底过（防无限重建）。
+  /// 真正出声（_syncPlaybackAfterSourceReady）或 run 拆卸时清零。
+  bool _nativePlayerRebuiltForStuck = false;
+
   /// 抗断网延后**兜底**上限（三档中的最后一档：既非 idle 停滞、也非 loading
   /// 无进展的其余情形，例如平台报告 `buffering` 等）。
   ///
@@ -726,6 +730,19 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
       _smtc = smtc;
     }
 
+    await _wirePlayer(player, generation);
+  }
+
+
+  /// player 接线（音量/倍速/模式恢复 + 全部流监听 + 位置轮询启动）。
+  ///
+  /// 从 [_init] 抽出，供原生引擎死锁重建时复用同一套订阅与恢复逻辑，
+  /// 避免两份接线漂移；[restoreSession] 仅首次初始化为真。
+  Future<void> _wirePlayer(
+    AudioPlayer player,
+    int generation, {
+    bool restoreSession = true,
+  }) async {
     // 优先恢复本机音量：桌面端 SharedPreferences 读取极快，player 一就绪就
     // 落库并写入 real 引擎。放在最前，避免后续模式/会话恢复失败时音量恢复被
     // 跳过（否则每次重开都停在默认值、观感上"回到 100%"）。也保证任何播放
@@ -977,7 +994,9 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
       await player.dispose();
       return;
     }
-    await sessionPersister.restorePlaybackSession();
+    if (restoreSession) {
+      await sessionPersister.restorePlaybackSession();
+    }
   }
 
   void _initConnectivityRetryHandling(int generation) {
@@ -2009,6 +2028,7 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
     // 真正播出一首后清零失败连跳计数,供日志反映当前失败段的长短。
     _consecutiveFailSkips = 0;
     _offlineFailSkips = 0; // 有歌真正播出来 → 离线连跳保护复位（D-058）
+    _nativePlayerRebuiltForStuck = false; // 引擎已确认恢复健康，允许下次再兜底
     // 学习音频倍速：新音源就绪后重放一次。just_audio 换源后速度可能回到 1.0,
     // 不重放会表现为「开了倍速后下一首按原速/异常停住」。
     await _applyEffectivePlaybackSpeed();
@@ -3474,6 +3494,7 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
   ///     恢复异步尾巴上的流程写回新 run。
   void _teardownRun() {
     debugRunTeardownCount += 1;
+    _nativePlayerRebuiltForStuck = false;
     // 先把「正在写」的那一轮结束前的状态补写一次（与旧 dispose 一致）。
     sessionPersister.cancelPersistTimer();
     _volumePersistTimer?.cancel();
@@ -3541,6 +3562,58 @@ class _PlayerNotifierImpl extends PlayerNotifier
         PlayerShuffleQueueInternals,
         PlayerSeekInternals,
         PlaybackPositionPollingDriver {
+  /// 原生音频引擎死锁兜底：重建 AudioPlayer 实例（看门狗 idle 档连续 reload
+  /// 无效后调用一次）。
+  ///
+  /// Windows(media_kit/libmpv) 拿到非法响应（HTTP 200 + 非音频 JSON、反代 502
+  /// HTML 等）后可能停在 idle 且 `setUrl` 的 Future 永不终态；此后对同一
+  /// AudioPlayer 实例的 reload 全部失效（native 通道不再发 HTTP 请求），
+  /// 导致「歌名在走、位置恒 0、0 次拉流」的假播放。只有换一个全新的
+  /// AudioPlayer 实例才能打破 native 死锁。
+  ///
+  /// 仅桌面独立引擎模式启用：移动端的 audio_service 持有 handler.audioPlayer，
+  /// 重建会与 handler 脱钩；且该死锁形态只在 Windows(media_kit) 实测出现。
+  /// 旧实例的 dispose 在 native 死锁时也可能永不返回，故 fire-and-forget。
+  @override
+  Future<bool> rebuildAudioPlayerForStuckStream() async {
+    if (!_isDesktopPlatform || _audioHandler != null) return false;
+    if (_nativePlayerRebuiltForStuck) return false;
+    final generation = _runGeneration;
+    if (!_isRunCurrent(generation)) return false;
+    _nativePlayerRebuiltForStuck = true;
+
+    playDbg('native_player_rebuild begin — previous AudioPlayer stuck in idle');
+    // 旧实例的 dispose 不能 await：native 死锁时它可能同样永不返回。
+    stopPositionPolling();
+    for (final sub in _playerSubscriptions) {
+      unawaited(sub.cancel());
+    }
+    _playerSubscriptions.clear();
+    final oldPlayer = _audioPlayer;
+    _audioPlayer = null;
+    if (oldPlayer != null) unawaited(oldPlayer.dispose());
+
+    // 让旧在途 _replaceLoadedSource 的收尾/finally 全部作废，防止旧加载
+    // 的标记或回调污染新实例。
+    _sourceGeneration += 1;
+    _loadedSourceSongId = null;
+    _streamLoadInFlightGeneration = null;
+    _streamLoadInFlightSongId = null;
+    _streamLoadInFlightSinceMs = null;
+
+    final freshPlayer = AudioPlayer(
+      audioLoadConfiguration: kAudioLoadConfiguration,
+    );
+    _audioPlayer = freshPlayer;
+    await _wirePlayer(freshPlayer, generation, restoreSession: false);
+    if (!_isRunCurrent(generation)) return false;
+    playDbg(
+      'native_player_rebuild done: fresh AudioPlayer wired, '
+      'sourceGeneration=$_sourceGeneration',
+    );
+    return true;
+  }
+
   // 无状态构造：`NotifierProvider` 收零参工厂 `_PlayerNotifierImpl.new`，逐 run
   // 的初始化已全部下沉到基类 `build()`（见上方「生命周期」一节）。
 }

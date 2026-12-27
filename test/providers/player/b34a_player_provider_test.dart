@@ -839,4 +839,61 @@ void main() {
     await waitUntil(() => notifier.state.queue[1].title == 's9-新');
     expect(notifier.state.currentSong?.id, 's1');
   });
+  group('原生 AudioPlayer 死锁重建兜底', () {
+    test('Windows 桌面模式：重建换新实例、dispose 旧实例、每轮卡死至多一次', () async {
+      final prevPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = prevPlatform);
+      platform = _CountingJustAudioPlatform();
+      JustAudioPlatform.instance = platform;
+      container = buildContainer();
+      final n = container.read(playerProvider.notifier);
+      notifier = n;
+      await waitQuiet(n);
+      final counting = platform as _CountingJustAudioPlatform;
+      final dynamic dyn = n;
+      // 先让旧实例真正加载过（just_audio 懒初始化到 platform）
+      await activate();
+      final beforeInit = counting.initCalls;
+
+      // idle 档连续 reload 无效后，宿主应能重建引擎
+      expect(await dyn.rebuildAudioPlayerForStuckStream(), isTrue);
+
+      // 防无限重建：同一轮卡死只受理一次
+      expect(await dyn.rebuildAudioPlayerForStuckStream(), isFalse);
+
+      // 重建后的新实例可正常接管播放（触发新一次 platform.init）
+      await activate();
+      expect(counting.initCalls, greaterThan(beforeInit));
+      expect(counting.created.length, greaterThanOrEqualTo(2));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(counting.disposeCalls, greaterThanOrEqualTo(1));
+
+      // 真正出声后守卫复位，允许后续再次兜底
+      expect(await dyn.rebuildAudioPlayerForStuckStream(), isTrue);
+    });
+  });
 }
+/// 每次 init 返回全新替身实例，用于验证「重建确实换了 AudioPlayer」。
+class _CountingJustAudioPlatform extends _FakeJustAudioPlatform {
+  int initCalls = 0;
+  int disposeCalls = 0;
+  final List<_FakeAudioPlayerPlatform> created = <_FakeAudioPlayerPlatform>[];
+
+  @override
+  Future<AudioPlayerPlatform> init(InitRequest request) async {
+    initCalls += 1;
+    final player = _FakeAudioPlayerPlatform(request.id);
+    created.add(player);
+    return player;
+  }
+
+  @override
+  Future<DisposePlayerResponse> disposePlayer(
+    DisposePlayerRequest request,
+  ) async {
+    disposeCalls += 1;
+    return DisposePlayerResponse.fromMap(const <dynamic, dynamic>{});
+  }
+}
+
