@@ -22,8 +22,25 @@ void main() {
         CategoryNavIds.artists,
         CategoryNavIds.albums,
         CategoryNavIds.style,
+        CategoryNavIds.haos,
       ];
       expect(normalizeNavOrder(saved, CategoryNavIds.defaults), saved);
+    });
+
+    test('老版本顺序缺少 HAOS 时补到最末尾', () {
+      const legacy = <String>[
+        CategoryNavIds.explore,
+        CategoryNavIds.favorites,
+        CategoryNavIds.playlists,
+        CategoryNavIds.study,
+        CategoryNavIds.songs,
+        CategoryNavIds.artists,
+        CategoryNavIds.albums,
+        CategoryNavIds.style,
+        CategoryNavIds.cached,
+      ];
+      final result = normalizeNavOrder(legacy, CategoryNavIds.defaults);
+      expect(result, <String>[...legacy, CategoryNavIds.haos]);
     });
 
     test('drops unknown ids and duplicates', () {

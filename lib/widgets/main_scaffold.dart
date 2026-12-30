@@ -12,6 +12,7 @@ import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/network/connectivity_monitor.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/data/models/server_address.dart';
+import 'package:musicflow_client/features/haos/pages/haos_page.dart';
 import 'package:musicflow_client/features/library/pages/album_list_page.dart';
 import 'package:musicflow_client/features/library/pages/artist_list_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_search_page.dart';
@@ -25,6 +26,7 @@ import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/player/effective_playback_provider.dart';
 import 'package:musicflow_client/providers/player/effective_volume.dart';
+import 'package:musicflow_client/providers/ui/haos_entry_provider.dart';
 import 'package:musicflow_client/providers/ui/home_section_layout_provider.dart';
 import 'package:musicflow_client/providers/ui/nav_order_provider.dart';
 import 'package:musicflow_client/providers/ui/navigation_provider.dart';
@@ -478,8 +480,15 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         ? loc.widgets_home
         : loc.widgets_music_flow;
     final destinations = musicFlowMainDestinations(label: homeLabel);
-    final navOrder = ref.watch(navOrderProvider).valueOrNull?.sidebar ??
+    final showHaos = haosEntryVisible(ref);
+    final storedNavOrder = ref.watch(navOrderProvider).valueOrNull?.sidebar ??
         SidebarNavIds.defaults;
+    // HAOS 入口默认不出现：本地开关关闭时从宽屏侧栏隐藏（排序仍按 id 持久化）。
+    final navOrder = showHaos
+        ? storedNavOrder
+        : storedNavOrder
+            .where((id) => id != SidebarNavIds.haos)
+            .toList(growable: false);
     final currentBranchIsVisible = destinations.any(
       (destination) => destination.branchIndex == currentBranchIndex,
     );
@@ -536,7 +545,11 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
                     unawaited(
                       ref
                           .read(navOrderProvider.notifier)
-                          .reorderSidebar(oldIndex, newIndex),
+                          .reorderSidebarVisible(
+                            oldIndex,
+                            newIndex,
+                            showHaos: showHaos,
+                          ),
                     );
                   },
                   onOpenPage: _openPageInContentArea,
@@ -647,6 +660,12 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         label: loc.offline_cache_cached_songs_title,
         icon: AppIcons.offline,
         onTap: () => unawaited(open(const OfflineCachedSongsPage())),
+      ),
+      SidebarNavIds.haos: MusicFlowSidebarLibraryEntry(
+        id: SidebarNavIds.haos,
+        label: loc.widgets_haos,
+        icon: AppIcons.router,
+        onTap: () => unawaited(open(const HaosPage())),
       ),
     };
 

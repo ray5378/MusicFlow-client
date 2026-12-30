@@ -25,6 +25,7 @@ import 'package:musicflow_client/providers/library/playlist_provider.dart';
 import 'package:musicflow_client/providers/media/status_lyrics_provider.dart';
 import 'package:musicflow_client/providers/settings/update_download_provider.dart';
 import 'package:musicflow_client/providers/system/server_restart_provider.dart';
+import 'package:musicflow_client/providers/ui/haos_entry_provider.dart';
 import 'package:musicflow_client/providers/ui/theme_provider.dart';
 import 'package:musicflow_client/providers/ui/locale_provider.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
@@ -581,6 +582,27 @@ class _AppSettingsPageState extends ConsumerState<AppSettingsPage> {
                     onChanged: (value) async {
                       setState(() => _autoPlayOnLaunch = value);
                       await LocalStorage.setAutoPlayOnLaunch(value);
+                    },
+                  ),
+                  // HAOS 入口开关（客户端本地，默认关闭）：仅控制首页分类栏、
+                  // 宽屏侧栏与抽屉是否出现 HAOS 入口，不影响服务端 HAOS 插件。
+                  Consumer(
+                    builder: (rowContext, rowRef, _) {
+                      final enabled =
+                          rowRef.watch(haosEntryEnabledProvider).valueOrNull ??
+                          false;
+                      final rowLoc = AppLocalizations.of(rowContext);
+                      return MusicFlowToggleSettingRow(
+                        icon: AppIcons.router,
+                        title: rowLoc.settings_haos_entry,
+                        description: rowLoc.settings_haos_entry_desc,
+                        value: enabled,
+                        onChanged: (value) async {
+                          await rowRef
+                              .read(haosEntryEnabledProvider.notifier)
+                              .setEnabled(value);
+                        },
+                      );
                     },
                   ),
                   // 「默认控制当前客户端」开关 —— 功能注释：

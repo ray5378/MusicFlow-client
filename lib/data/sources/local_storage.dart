@@ -57,6 +57,8 @@ class LocalStorage {
   static const String _keyLegacyStudyRate = 'study_rate';
   static const String _keyCategoryNavOrder = 'category_nav_order_v1';
   static const String _keySidebarNavOrder = 'sidebar_nav_order_v1';
+  /// HAOS 入口显隐开关（客户端本地，默认关闭；仅控制首页分类栏/侧栏/抽屉入口）。
+  static const String _keyHaosEntryEnabled = 'haos_entry_enabled';
 
   /// 本安装的「临时端 ID」——服务端用它把同一账号下多个播放端(网页标签页 /
   /// 多个客户端)的播放队列隔离开，谁也不会覆盖谁。
@@ -757,6 +759,19 @@ class LocalStorage {
     final prefs = await getPrefs();
     await prefs.setStringList(_keySidebarNavOrder, ids);
     Logger.infoWithTag(_logTag, 'sidebarNavOrder saved: ${ids.join(",")}');
+  }
+
+  /// 读取 HAOS 入口开关（本地设置，默认关闭）。
+  static Future<bool> getHaosEntryEnabled() async {
+    final prefs = await getPrefs();
+    return prefs.getBool(_keyHaosEntryEnabled) ?? false;
+  }
+
+  /// 保存 HAOS 入口开关。
+  static Future<void> setHaosEntryEnabled(bool value) async {
+    final prefs = await getPrefs();
+    await prefs.setBool(_keyHaosEntryEnabled, value);
+    Logger.infoWithTag(_logTag, 'haosEntryEnabled saved: $value');
   }
 
   /// 修复损坏的 SharedPreferences 文件。

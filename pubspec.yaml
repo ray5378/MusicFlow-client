@@ -96,7 +96,13 @@ dependencies:
   scrollable_positioned_list: ^0.2.3
   just_audio_media_kit: ^2.1.0
   media_kit_libs_linux: ^1.2.1
-  media_kit_libs_windows_audio: ^1.0.9
+  # HAOS 摄像头实时流（桌面 libmpv）：必须用视频版 Windows 库替换音频版，
+  # 两者同名 mpv 归档互斥，不能同时声明（视频版同时满足音频播放）。
+  media_kit: ^1.2.3
+  media_kit_video: ^2.0.1
+  media_kit_libs_windows_video: ^1.0.9
+  # HAOS 摄像头实时流（Android 原生 ExoPlayer HLS，不新增 libmpv）。
+  video_player: ^2.9.2
   remixicon: '>=4.9.3 <5.0.0'
   smtc_windows: ^1.1.0
   flutter_rust_bridge: 2.11.1
@@ -136,6 +142,10 @@ flutter:
   # the material Icons class.
   generate: true
   uses-material-design: true
+
+  # HAOS：文案（haos_i18n.json）、MDI 图标字体与名称表（摄像头/编辑器图标）。
+  assets:
+    - assets/haos/
 
   # 全局中文字体：HarmonyOS Sans SC（笔画均匀、干净耐看，修复 Windows 端
   # Segoe UI + 微软雅黑回退导致的部分字粗部分字细问题）。

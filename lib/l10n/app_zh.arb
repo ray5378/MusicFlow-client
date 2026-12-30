@@ -3784,5 +3784,8 @@
   "style_keywords_empty": "暂无类合歌单",
   "style_keywords_empty_desc": "可在服务端「类合歌单」插件中添加类合歌单",
   "discover_channel_empty": "该频道暂无歌单",
-  "discover_channel_empty_desc": "稍后再来看看"
+  "discover_channel_empty_desc": "稍后再来看看",
+  "settings_haos_entry": "显示 HAOS 入口",
+  "settings_haos_entry_desc": "在首页分类栏、侧边栏与抽屉中显示 HAOS 入口；打开后可在 HAOS 页面内配置 HA 连接。",
+  "widgets_haos": "HAOS"
 }

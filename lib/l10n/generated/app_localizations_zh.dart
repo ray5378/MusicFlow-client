@@ -3594,4 +3594,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get discover_channel_empty_desc => '稍后再来看看';
+
+  @override
+  String get settings_haos_entry => '显示 HAOS 入口';
+
+  @override
+  String get settings_haos_entry_desc =>
+      '在首页分类栏、侧边栏与抽屉中显示 HAOS 入口；打开后可在 HAOS 页面内配置 HA 连接。';
+
+  @override
+  String get widgets_haos => 'HAOS';
 }

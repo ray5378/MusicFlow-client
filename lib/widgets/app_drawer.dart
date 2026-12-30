@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/data/models/music_library.dart';
 import 'package:musicflow_client/data/models/server_address.dart';
+import 'package:musicflow_client/features/haos/pages/haos_page.dart';
 import 'package:musicflow_client/features/library/pages/album_list_page.dart';
 import 'package:musicflow_client/features/library/pages/artist_list_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_search_page.dart';
@@ -22,6 +23,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:musicflow_client/providers/auth/auth_provider.dart';
 import 'package:musicflow_client/providers/api/music_provider.dart';
+import 'package:musicflow_client/providers/ui/haos_entry_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
 import 'package:musicflow_client/providers/library/playlist_provider.dart';
 import 'package:musicflow_client/widgets/music_flow_app_shell/music_flow_drawer.dart';
@@ -213,6 +215,7 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
 
   Widget _buildNavigationList() {
     final loc = AppLocalizations.of(context);
+    final showHaos = haosEntryVisible(ref);
     final entries = <_DrawerNavigationEntry>[
       _DrawerNavigationEntry(
         title: loc.widgets_artists,
@@ -257,6 +260,13 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
           (context) => const OfflineCachedSongsPage(),
         ),
       ),
+      if (showHaos)
+        _DrawerNavigationEntry(
+          title: loc.widgets_haos,
+          icon: AppIcons.router,
+          onPressed: () =>
+              _closeDrawerAndPushPage((context) => const HaosPage()),
+        ),
       _DrawerNavigationEntry(
         icon: AppIcons.settings,
         title: loc.widgets_settings,

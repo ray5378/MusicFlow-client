@@ -2,6 +2,25 @@
 
 本文件记录各版本的主要变更。版本号遵循语义化版本，仅在打 `vX.Y.Z` tag 时由 CI 构建并发布（产物：Android APK / Windows 安装包）。
 
+## [5.17.45]
+
+### Feat HAOS 页面与摄像头实时流观看
+
+- 新增与 Web 端同源的 HAOS 页面（`lib/features/haos/`，27 个 Dart 文件）：经服务端 `/rest/api/v1/haos/*` 读取配置与实体状态、`/ws/haos` 实时刷新；支持仪表盘编辑（视图/分区/卡片增删改、拖拽排序、跨视图移动、复制卡片、加载示例布局）、连接配置弹窗、冲突检测与重载、保存防抖与失败重试；数据存后端，与 Web 端任一端编辑后另一端一致。
+- 摄像头卡片支持实时流观看：Android 用 `video_player` 播放 HLS（`/rest/api/v1/haos/camera/<id>/hls/master.m3u8`，带 JWT 鉴权头），Windows/Linux 桌面用 `media_kit` + `media_kit_video`（libmpv）；按进入视口与页面可见性自动起停，支持重试、刷新令牌、静音与放大。
+- 入口接入首页分类栏、宽屏侧栏与抽屉；设置页新增「显示 HAOS 入口」开关（客户端本地存储，默认关闭），打开后入口默认排在末尾并可拖拽排序，关闭时隐藏入口但保留已有排序槽位。
+- 服务端 HAOS 插件关闭时页面显示「管理员已停用 HAOS 功能」提示并可重试；未配置连接时显示引导横幅与「立即配置」入口。
+- 内置 `assets/haos/` 资源（251 条中英文文案、7448 个 MDI 图标映射与 MDI 字体），文案键与 Web 端 `haos.*` 同源。
+- 修复编辑态图标墙卡死与布局异常：拖拽包装闭包误捕获被重新赋值的 `body`（形成 DragTarget 自嵌套的无限递归）；分区编辑条 Row 在纵向无界约束下使用 `stretch` 导致无限高度断言。
+- 依赖调整：新增 `media_kit`、`media_kit_video`、`media_kit_libs_windows_video`（替换原 `media_kit_libs_windows_audio`，视频版同时满足音频播放）与 `video_player`，同步 Linux/Windows 自动生成的插件注册文件。
+
+### 验证
+
+- 新增 `test/features/haos/`：`haos_logic_test.dart`（19 用例）、`haos_wall_widget_test.dart`（4 用例）、`haos_entry_test.dart`（4 用例）共 27 passed；`nav_order_provider_test.dart`、抽屉与侧栏相关测试 12 passed。
+- `dart analyze lib/` 0 error（仅既有 info）；`tool/check_interaction_feedback.dart` 与 `tool/check-l10n.mjs` 全部通过。
+- 受入口改动影响的 13 个既有测试文件：失败 29 个，与干净 HEAD worktree 基线（+93 -29）完全一致，均为既有 `A Timer is still pending` 类问题，与本轮无关。
+- 说明：230 环境无 Android SDK 与桌面显示，APK/Windows 构建与摄像头实时流观感由本 tag 触发的 CI 与真机复核确认。
+
 ## [5.17.44]
 
 ### Fix 原生 AudioPlayer 死锁自愈兜底

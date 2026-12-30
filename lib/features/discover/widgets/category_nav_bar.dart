@@ -11,9 +11,11 @@ import 'package:musicflow_client/features/library/pages/playlist_search_page.dar
 import 'package:musicflow_client/features/library/pages/song_list_page.dart';
 import 'package:musicflow_client/features/library/pages/starred_page.dart';
 import 'package:musicflow_client/features/library/pages/style_page.dart';
+import 'package:musicflow_client/features/haos/pages/haos_page.dart';
 import 'package:musicflow_client/features/settings/pages/offline_cached_songs_page.dart';
 import 'package:musicflow_client/features/study/pages/study_home_page.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
+import 'package:musicflow_client/providers/ui/haos_entry_provider.dart';
 import 'package:musicflow_client/providers/ui/nav_order_provider.dart';
 
 /// 顶部分类导航条（可左右滑动，长按任意项可拖拽排序）。
@@ -29,8 +31,15 @@ class CategoryNavBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final loc = AppLocalizations.of(context);
-    final order = ref.watch(navOrderProvider).valueOrNull?.category ??
+    final showHaos = haosEntryVisible(ref);
+    final storedOrder = ref.watch(navOrderProvider).valueOrNull?.category ??
         CategoryNavIds.defaults;
+    // HAOS 入口默认不出现：本地开关关闭时从可见列表隐藏（顺序仍按 id 持久化）。
+    final order = showHaos
+        ? storedOrder
+        : storedOrder
+            .where((id) => id != CategoryNavIds.haos)
+            .toList(growable: false);
     final items = _items(loc);
 
     return Semantics(
@@ -52,7 +61,11 @@ class CategoryNavBar extends ConsumerWidget {
             unawaited(
               ref
                   .read(navOrderProvider.notifier)
-                  .reorderCategory(oldIndex, newIndex),
+                  .reorderCategoryVisible(
+                    oldIndex,
+                    newIndex,
+                    showHaos: showHaos,
+                  ),
             );
           },
           itemBuilder: (context, index) {
@@ -136,6 +149,11 @@ class CategoryNavBar extends ConsumerWidget {
         label: loc.offline_cache_cached_songs_title,
         icon: AppIcons.offline,
         page: const OfflineCachedSongsPage(),
+      ),
+      CategoryNavIds.haos: (
+        label: loc.widgets_haos,
+        icon: AppIcons.router,
+        page: const HaosPage(),
       ),
     };
   }

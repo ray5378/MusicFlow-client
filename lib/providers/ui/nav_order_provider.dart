@@ -16,8 +16,10 @@ abstract final class CategoryNavIds {
   static const String albums = 'albums';
   static const String style = 'style';
   static const String cached = 'cached';
+  /// HAOS 入口（默认关闭：开关打开后才会显示，默认排在最末尾、可拖拽排序）。
+  static const String haos = 'haos';
 
-  /// 默认顺序：探索、喜欢、歌单、学习、歌曲、艺术家、专辑、风格、已缓存。
+  /// 默认顺序：探索、喜欢、歌单、学习、歌曲、艺术家、专辑、风格、已缓存、HAOS。
   static const List<String> defaults = <String>[
     explore,
     favorites,
@@ -28,6 +30,7 @@ abstract final class CategoryNavIds {
     albums,
     style,
     cached,
+    haos,
   ];
 }
 
@@ -41,8 +44,10 @@ abstract final class SidebarNavIds {
   static const String liked = 'liked';
   static const String study = 'study';
   static const String cached = 'cached';
+  /// HAOS 入口（默认关闭：开关打开后才会显示，默认排在最末尾、可拖拽排序）。
+  static const String haos = 'haos';
 
-  /// 默认顺序：歌单、音乐、艺术家、专辑、风格、我喜欢、学习、已缓存音乐。
+  /// 默认顺序：歌单、音乐、艺术家、专辑、风格、我喜欢、学习、已缓存音乐、HAOS。
   static const List<String> defaults = <String>[
     playlists,
     music,
@@ -52,6 +57,7 @@ abstract final class SidebarNavIds {
     liked,
     study,
     cached,
+    haos,
   ];
 }
 
@@ -143,6 +149,71 @@ class NavOrderNotifier extends AsyncNotifier<NavOrderState> {
     } catch (e) {
       Logger.warnWithTag(_logTag, 'failed to save sidebar nav order', e);
     }
+  }
+
+  /// HAOS 入口关闭时按「可见列表」拖拽（映射回含隐藏项的完整顺序）。
+  Future<void> reorderCategoryVisible(
+    int oldIndex,
+    int newIndex, {
+    required bool showHaos,
+  }) async {
+    if (showHaos) return reorderCategory(oldIndex, newIndex);
+    final full = List<String>.of(_current.category);
+    final visible = full.where((id) => id != CategoryNavIds.haos).toList();
+    final moved = _move(visible, oldIndex, newIndex);
+    if (moved == null) return;
+    final ids = _mergeHidden(full, visible, CategoryNavIds.haos);
+    state = AsyncData(
+      NavOrderState(category: ids, sidebar: _current.sidebar),
+    );
+    try {
+      await LocalStorage.setCategoryNavOrder(ids);
+    } catch (e) {
+      Logger.warnWithTag(_logTag, 'failed to save category nav order', e);
+    }
+  }
+
+  /// HAOS 入口关闭时按「可见列表」拖拽（映射回含隐藏项的完整顺序）。
+  Future<void> reorderSidebarVisible(
+    int oldIndex,
+    int newIndex, {
+    required bool showHaos,
+  }) async {
+    if (showHaos) return reorderSidebar(oldIndex, newIndex);
+    final full = List<String>.of(_current.sidebar);
+    final visible = full.where((id) => id != SidebarNavIds.haos).toList();
+    final moved = _move(visible, oldIndex, newIndex);
+    if (moved == null) return;
+    final ids = _mergeHidden(full, visible, SidebarNavIds.haos);
+    state = AsyncData(
+      NavOrderState(category: _current.category, sidebar: ids),
+    );
+    try {
+      await LocalStorage.setSidebarNavOrder(ids);
+    } catch (e) {
+      Logger.warnWithTag(_logTag, 'failed to save sidebar nav order', e);
+    }
+  }
+
+  /// 把可见项新顺序填回完整顺序：隐藏项保持在它原来所在的槽位。
+  static List<String> _mergeHidden(
+    List<String> full,
+    List<String> movedVisible,
+    String hiddenId,
+  ) {
+    final out = <String>[];
+    var vi = 0;
+    for (final id in full) {
+      if (id == hiddenId) {
+        out.add(id);
+      } else if (vi < movedVisible.length) {
+        out.add(movedVisible[vi++]);
+      }
+    }
+    while (vi < movedVisible.length) {
+      out.add(movedVisible[vi++]);
+    }
+    return out;
   }
 
   static String? _move(List<String> ids, int oldIndex, int newIndex) {

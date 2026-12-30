@@ -1,0 +1,661 @@
+// HAOS 页面状态（Riverpod）：状态/实体快照（WS 实时）、仪表板（自动保存 + 版本冲突）、
+// 实体控制动作；镜像 Web 端 store.ts 行为（断线退避重连 1s/2s/5s/10s/30s，重连后快照整体替换）。
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import 'package:musicflow_client/core/utils/logger.dart';
+import 'package:musicflow_client/core/utils/server_url_security.dart';
+import 'package:musicflow_client/providers/api/api_provider.dart';
+import 'package:musicflow_client/providers/library/library_provider.dart';
+
+import '../api/haos_api.dart';
+import '../logic/icon_map.dart';
+import '../logic/icon_wall.dart';
+import '../logic/save_queue.dart';
+import '../models/haos_models.dart';
+
+const String _logTag = 'HAOS';
+const List<int> _wsBackoffMs = <int>[1000, 2000, 5000, 10000, 30000];
+
+final haosApiProvider = Provider<HaosApi>((ref) {
+  return HaosApi(ref.watch(subsonicApiClientProvider));
+});
+
+class HaosCameraStream {
+  const HaosCameraStream({required this.url, required this.headers});
+
+  final String url;
+  final Map<String, String> headers;
+}
+
+class HaosState {
+  const HaosState({
+    this.loading = false,
+    this.loaded = false,
+    this.disabled = false,
+    this.loadError = '',
+    required this.status,
+    this.entities = const <String, HaEntity>{},
+    this.areas = const <HaArea>[],
+    required this.dashboard,
+    this.version = 0,
+    this.activeViewId = '',
+    this.editing = false,
+    this.saveState = SaveState.idle,
+    this.saveError = '',
+    this.conflict = false,
+    this.conflictVersion,
+    this.wsConnected = false,
+    this.reconnecting = false,
+  });
+
+  final bool loading;
+  final bool loaded;
+  /// 服务端全局开关关闭（403 HAOS_DISABLED）：页面显示管理员停用提示。
+  final bool disabled;
+  final String loadError;
+  final HaosStatus status;
+  final Map<String, HaEntity> entities;
+  final List<HaArea> areas;
+  final HaosDashboard dashboard;
+  final int version;
+  final String activeViewId;
+  final bool editing;
+  final SaveState saveState;
+  final String saveError;
+  final bool conflict;
+  final int? conflictVersion;
+  final bool wsConnected;
+  final bool reconnecting;
+
+  List<HaEntity> get entityList => entities.values.toList();
+
+  HaosView? get activeView {
+    for (final v in dashboard.views) {
+      if (v.id == activeViewId) return v;
+    }
+    return dashboard.views.isEmpty ? null : dashboard.views.first;
+  }
+
+  HaosState copyWith({
+    bool? loading,
+    bool? loaded,
+    bool? disabled,
+    String? loadError,
+    HaosStatus? status,
+    Map<String, HaEntity>? entities,
+    List<HaArea>? areas,
+    HaosDashboard? dashboard,
+    int? version,
+    String? activeViewId,
+    bool? editing,
+    SaveState? saveState,
+    String? saveError,
+    bool? conflict,
+    int? conflictVersion,
+    bool clearConflictVersion = false,
+    bool? wsConnected,
+    bool? reconnecting,
+  }) {
+    return HaosState(
+      loading: loading ?? this.loading,
+      loaded: loaded ?? this.loaded,
+      disabled: disabled ?? this.disabled,
+      loadError: loadError ?? this.loadError,
+      status: status ?? this.status,
+      entities: entities ?? this.entities,
+      areas: areas ?? this.areas,
+      dashboard: dashboard ?? this.dashboard,
+      version: version ?? this.version,
+      activeViewId: activeViewId ?? this.activeViewId,
+      editing: editing ?? this.editing,
+      saveState: saveState ?? this.saveState,
+      saveError: saveError ?? this.saveError,
+      conflict: conflict ?? this.conflict,
+      conflictVersion: clearConflictVersion
+          ? null
+          : (conflictVersion ?? this.conflictVersion),
+      wsConnected: wsConnected ?? this.wsConnected,
+      reconnecting: reconnecting ?? this.reconnecting,
+    );
+  }
+}
+
+class HaosController extends AutoDisposeNotifier<HaosState> {
+  late SaveQueue _saveQueue;
+  bool _disposed = false;
+
+  WebSocketChannel? _ws;
+  StreamSubscription<dynamic>? _wsSub;
+  bool _wsClosedByUser = false;
+  Timer? _wsReconnectTimer;
+  int _wsAttempt = 0;
+  String? _jwt;
+
+  @override
+  HaosState build() {
+    _saveQueue = SaveQueue(
+      delayMs: 300,
+      getVersion: () => state.version,
+      getDashboard: () => state.dashboard,
+      save: (payload) async {
+        try {
+          final v = await ref
+              .read(haosApiProvider)
+              .putDashboard(payload.version, payload.dashboard);
+          return SaveOutcome.ok(v);
+        } on HaosApiException catch (e) {
+          if (e.isConflict) return SaveOutcome.conflict(e.currentVersion);
+          return SaveOutcome.error(e.message);
+        } catch (e) {
+          return SaveOutcome.error('$e');
+        }
+      },
+      onState: (event) {
+        if (_disposed) return;
+        switch (event.state) {
+          case SaveState.saving:
+            state = state.copyWith(saveState: SaveState.saving);
+          case SaveState.saved:
+            state = state.copyWith(saveState: SaveState.saved, saveError: '');
+          case SaveState.error:
+            if (event.conflict) {
+              state = state.copyWith(
+                saveState: SaveState.error,
+                conflict: true,
+                conflictVersion: event.currentVersion,
+                saveError: '',
+              );
+            } else {
+              state = state.copyWith(
+                saveState: SaveState.error,
+                saveError: event.error,
+              );
+            }
+          case SaveState.idle:
+            state = state.copyWith(saveState: SaveState.idle);
+        }
+      },
+      onVersion: (v) {
+        if (_disposed) return;
+        state = state.copyWith(version: v);
+      },
+    );
+    ref.onDispose(() {
+      _disposed = true;
+      _teardown();
+    });
+    return HaosState(
+      status: HaosStatus(),
+      dashboard: HaosDashboard(),
+    );
+  }
+
+  HaosApi get _api => ref.read(haosApiProvider);
+
+  // ---------- 加载 ----------
+  Future<void> load() async {
+    if (_disposed) return;
+    state = state.copyWith(loading: true, loadError: '', disabled: false);
+    try {
+      final results = await Future.wait<dynamic>(<Future<dynamic>>[
+        _api.fetchStatus(),
+        _api.fetchDashboard(),
+      ]);
+      if (_disposed) return;
+      final st = results[0] as HaosStatus;
+      final db = results[1] as HaosDashboardResponse;
+      _saveQueue.reset();
+      state = state.copyWith(
+        loading: false,
+        loaded: true,
+        disabled: false,
+        loadError: '',
+        status: st,
+        version: db.version,
+        dashboard: db.dashboard,
+        conflict: false,
+        clearConflictVersion: true,
+        saveState: SaveState.idle,
+        saveError: '',
+      );
+      _ensureViews();
+    } on HaosApiException catch (e) {
+      if (_disposed) return;
+      if (e.isDisabled) {
+        state = state.copyWith(
+          loading: false,
+          loaded: false,
+          disabled: true,
+          loadError: '',
+        );
+        return;
+      }
+      state = state.copyWith(loading: false, loadError: e.message);
+    } catch (e) {
+      if (_disposed) return;
+      state = state.copyWith(loading: false, loadError: '$e');
+    }
+  }
+
+  Future<void> refreshStatus() async {
+    try {
+      final st = await _api.fetchStatus();
+      if (_disposed) return;
+      state = state.copyWith(status: st, disabled: false);
+    } on HaosApiException catch (e) {
+      if (_disposed) return;
+      if (e.isDisabled) {
+        state = state.copyWith(disabled: true, loaded: false);
+      }
+    } catch (_) {
+      // 状态刷新失败不打断页面，WS 会继续推送
+    }
+  }
+
+  Future<String?> reloadDashboard() async {
+    try {
+      final db = await _api.fetchDashboard();
+      if (_disposed) return null;
+      _saveQueue.reset();
+      state = state.copyWith(
+        version: db.version,
+        dashboard: db.dashboard,
+        conflict: false,
+        clearConflictVersion: true,
+        saveState: SaveState.idle,
+        saveError: '',
+      );
+      _ensureViews();
+      return null;
+    } on HaosApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
+  void _ensureViews() {
+    final d = state.dashboard;
+    if (d.views.isEmpty) {
+      final next = d.copy();
+      next.views.add(
+        HaosView(
+          id: nextViewId(<HaosView>[]),
+          title: '',
+          sections: <HaosSection>[createSection()],
+        ),
+      );
+      state = state.copyWith(dashboard: next);
+    } else {
+      var changed = false;
+      final next = d.copy();
+      for (final v in next.views) {
+        if (v.sections.isEmpty) {
+          v.sections.add(createSection());
+          changed = true;
+        }
+      }
+      if (changed) state = state.copyWith(dashboard: next);
+    }
+    final views = state.dashboard.views;
+    final hasActive = views.any((v) => v.id == state.activeViewId);
+    if (!hasActive) {
+      state = state.copyWith(
+        activeViewId: views.isEmpty ? '' : views.first.id,
+      );
+    }
+  }
+
+  void applyStatusRaw(dynamic raw) {
+    if (_disposed) return;
+    state = state.copyWith(status: state.status.merge(raw));
+    if (raw is Map && raw['configured'] == false) clearRuntimeState();
+  }
+
+  void applyStatus(HaosStatus st) {
+    if (_disposed) return;
+    state = state.copyWith(status: st, disabled: false);
+  }
+
+  void clearRuntimeState() {
+    if (_disposed) return;
+    state = state.copyWith(
+      entities: const <String, HaEntity>{},
+      areas: const <HaArea>[],
+    );
+  }
+
+  // ---------- 重连 / WebSocket ----------
+  Future<String?> reconnect() async {
+    if (_disposed) return null;
+    state = state.copyWith(reconnecting: true);
+    try {
+      await _api.postReconnect();
+      await refreshStatus();
+      await connectSocket();
+      return null;
+    } on HaosApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return '$e';
+    } finally {
+      if (!_disposed) state = state.copyWith(reconnecting: false);
+    }
+  }
+
+  Future<String> _serverBase() async {
+    final addr = ref.read(activeAddressProvider)?.url ?? '';
+    final normalized = normalizeServerBaseUrl(addr);
+    if (normalized.isNotEmpty) return normalized;
+    try {
+      return normalizeServerBaseUrl(
+        ref.read(subsonicApiClientProvider).dio.options.baseUrl,
+      );
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<String?> _resolveToken({bool force = false}) async {
+    if (!force && (_jwt ?? '').isNotEmpty) return _jwt;
+    final lib = ref.read(activeLibraryProvider);
+    if (lib == null) return null;
+    if ((lib.username ?? '').isNotEmpty && (lib.password ?? '').isNotEmpty) {
+      try {
+        final dio = ref.read(dioProvider);
+        final base = await _serverBase();
+        if (base.isEmpty) return null;
+        final resp = await dio.post<Map<String, dynamic>>(
+          joinServerUrl(base, '/rest/api/v1/auth/login'),
+          data: <String, String>{
+            'username': lib.username!,
+            'password': lib.password!,
+          },
+          options: Options(contentType: 'application/json'),
+        );
+        final token = resp.data?['token'];
+        if (token is String && token.isNotEmpty) {
+          _jwt = token;
+          return token;
+        }
+      } catch (e) {
+        Logger.warnWithTag(_logTag, 'login for ws/haos token failed', e);
+      }
+    }
+    return null;
+  }
+
+  Future<HaosCameraStream?> buildCameraStream(String entityId) async {
+    final token = await _resolveToken();
+    if (token == null || token.isEmpty) return null;
+    final base = await _serverBase();
+    if (base.isEmpty) return null;
+    final url = joinServerUrl(base, HaosApi.cameraStreamPath(entityId));
+    return HaosCameraStream(
+      url: url,
+      headers: <String, String>{'Authorization': 'Bearer $token'},
+    );
+  }
+
+  Future<HaosCameraStream?> refreshCameraStream(String entityId) async {
+    _jwt = null;
+    return buildCameraStream(entityId);
+  }
+
+  Future<void> connectSocket() async {
+    if (_disposed) return;
+    _clearWsTimer();
+    if (_ws != null) return;
+    _wsClosedByUser = false;
+    final token = await _resolveToken();
+    if (_disposed || _wsClosedByUser) return;
+    if (token == null || token.isEmpty) {
+      Logger.warnWithTag(_logTag, 'no token for /ws/haos, retry later');
+      _scheduleWsReconnect();
+      return;
+    }
+    final base = await _serverBase();
+    if (_disposed || _wsClosedByUser) return;
+    if (base.isEmpty) {
+      _scheduleWsReconnect();
+      return;
+    }
+    final wsBase = base.startsWith('https://')
+        ? 'wss://${base.substring(8)}'
+        : base.startsWith('http://')
+        ? 'ws://${base.substring(7)}'
+        : base;
+    final uri = Uri.parse('$wsBase/ws/haos').replace(
+      queryParameters: <String, String>{'token': token},
+    );
+    try {
+      final channel = WebSocketChannel.connect(uri);
+      _ws = channel;
+      // ready 必须显式捕获：连接被拒时错误发生在 ready 上而非 stream 上。
+      unawaited(
+        channel.ready.then((_) {
+          if (_disposed || _ws != channel) return;
+          _wsAttempt = 0;
+          state = state.copyWith(wsConnected: true);
+        }).catchError((Object e) {
+          Logger.warnWithTag(_logTag, 'ws/haos connect failed', e);
+          _handleWsClosed(channel);
+        }),
+      );
+      _wsSub = channel.stream.listen(
+        _onWsMessage,
+        onError: (Object e) {
+          Logger.warnWithTag(_logTag, 'ws/haos error', e);
+          _handleWsClosed(channel);
+        },
+        onDone: () {
+          _handleWsClosed(channel);
+        },
+      );
+    } catch (e) {
+      Logger.warnWithTag(_logTag, 'ws/haos create failed', e);
+      _scheduleWsReconnect();
+    }
+  }
+
+  void _handleWsClosed(WebSocketChannel channel) {
+    if (_ws == channel) {
+      _ws = null;
+      _wsSub?.cancel();
+      _wsSub = null;
+      if (!_disposed) state = state.copyWith(wsConnected: false);
+    }
+    if (!_wsClosedByUser) _scheduleWsReconnect();
+  }
+
+  void _onWsMessage(dynamic raw) {
+    if (_disposed) return;
+    if (raw is! String) return;
+    dynamic msg;
+    try {
+      msg = jsonDecode(raw);
+    } catch (_) {
+      return;
+    }
+    if (msg is! Map) return;
+    final type = msg['type'];
+    if (type == 'haos_status') {
+      applyStatusRaw(msg);
+    } else if (type == 'haos_snapshot') {
+      final map = <String, HaEntity>{};
+      final list = msg['entities'];
+      if (list is List) {
+        for (final e in list) {
+          final entity = HaEntity.fromJson(e);
+          if (entity != null) map[entity.entityId] = entity;
+        }
+      }
+      final areaList = <HaArea>[];
+      final rawAreas = msg['areas'];
+      if (rawAreas is List) {
+        for (final a in rawAreas) {
+          final area = HaArea.fromJson(a);
+          if (area != null) areaList.add(area);
+        }
+      }
+      var st = state.status;
+      if (msg['haVersion'] is String && (msg['haVersion'] as String).isNotEmpty) {
+        st = st.copyWith(haVersion: msg['haVersion'] as String);
+      }
+      if (msg['lastSyncAt'] is String) {
+        st = st.copyWith(lastSyncAt: msg['lastSyncAt'] as String);
+      }
+      state = state.copyWith(entities: map, areas: areaList, status: st);
+    } else if (type == 'haos_state_changed') {
+      final id = msg['entity_id'];
+      if (id is! String) return;
+      final prev = state.entities[id];
+      if (prev == null) return;
+      final next = Map<String, HaEntity>.of(state.entities);
+      next[id] = prev.withState(
+        state: msg['state'] is String ? msg['state'] as String : prev.state,
+        attributes: msg['attributes'] is Map
+            ? Map<String, dynamic>.from(msg['attributes'] as Map)
+            : prev.attributes,
+        lastChanged: msg['last_changed'] is String
+            ? msg['last_changed'] as String
+            : null,
+        lastUpdated: msg['last_updated'] is String
+            ? msg['last_updated'] as String
+            : null,
+      );
+      state = state.copyWith(entities: next);
+    } else if (type == 'ping') {
+      // 服务端心跳：无需回包（与 Web 端一致，仅保持连接）
+    }
+  }
+
+  void _clearWsTimer() {
+    _wsReconnectTimer?.cancel();
+    _wsReconnectTimer = null;
+  }
+
+  void _scheduleWsReconnect() {
+    if (_disposed || _wsClosedByUser) return;
+    final delay = _wsBackoffMs[
+        _wsAttempt.clamp(0, _wsBackoffMs.length - 1)];
+    _wsAttempt += 1;
+    _clearWsTimer();
+    _wsReconnectTimer = Timer(Duration(milliseconds: delay), () {
+      _wsReconnectTimer = null;
+      unawaited(connectSocket());
+    });
+  }
+
+  void disconnectSocket() {
+    _wsClosedByUser = true;
+    _clearWsTimer();
+    _wsSub?.cancel();
+    _wsSub = null;
+    final ws = _ws;
+    _ws = null;
+    if (ws != null) {
+      try {
+        ws.sink.close();
+      } catch (_) {}
+    }
+    if (!_disposed) state = state.copyWith(wsConnected: false);
+  }
+
+  /// 供 WS 事件监听（连接成功时更新 wsConnected；在 onData 首个事件时置位）。
+  void markWsConnected() {
+    if (_disposed) return;
+    if (!state.wsConnected) state = state.copyWith(wsConnected: true);
+  }
+
+  // ---------- 仪表板编辑与自动保存 ----------
+  void updateDashboard(void Function(HaosDashboard draft) mutator) {
+    if (_disposed) return;
+    final next = state.dashboard.copy();
+    mutator(next);
+    state = state.copyWith(dashboard: next);
+    _ensureViews();
+    if (!state.conflict) _saveQueue.schedule();
+  }
+
+  Future<void> flushSave() => _saveQueue.flush();
+
+  Future<void> retrySave() => _saveQueue.retry();
+
+  void setEditing(bool value) {
+    if (_disposed) return;
+    state = state.copyWith(editing: value);
+  }
+
+  void setActiveView(String id) {
+    if (_disposed) return;
+    state = state.copyWith(activeViewId: id);
+  }
+
+  HaEntity? getEntity(String entityId) => state.entities[entityId];
+
+  HaosOverride? getEntityOverride(String entityId) =>
+      state.dashboard.entityOverrides[entityId];
+
+  HaosOverride? getRowOverride(HaosCard card, String entityId) =>
+      card.rows?[entityId];
+
+  /// 写入实体级覆盖（与 Web setEntityOverride 一致：合并 patch 并清理空字段）。
+  void setEntityOverride(String entityId, HaosOverride? patch) {
+    updateDashboard((draft) {
+      if (patch == null) {
+        draft.entityOverrides.remove(entityId);
+        return;
+      }
+      final prev = draft.entityOverrides[entityId];
+      final merged = HaosOverride(
+        name: patch.name ?? prev?.name,
+        icon: patch.icon ?? prev?.icon,
+      );
+      final cleaned = cleanOverride(merged);
+      if (cleaned != null) {
+        draft.entityOverrides[entityId] = cleaned;
+      } else {
+        draft.entityOverrides.remove(entityId);
+      }
+    });
+  }
+
+  void removeEntityOverride(String entityId) {
+    updateDashboard((draft) {
+      draft.entityOverrides.remove(entityId);
+    });
+  }
+
+  /// 执行实体动作：成功返回 null，失败返回错误文案（UI 负责提示）。
+  Future<String?> runAction(
+    String entityId,
+    String action, [
+    dynamic value,
+    String fallback = '',
+  ]) async {
+    try {
+      await _api.postEntityAction(entityId, action, value);
+      return null;
+    } on HaosApiException catch (e) {
+      return e.message.isNotEmpty ? e.message : fallback;
+    } catch (e) {
+      return fallback.isNotEmpty ? fallback : '$e';
+    }
+  }
+
+  void _teardown() {
+    disconnectSocket();
+    _saveQueue.dispose();
+  }
+}
+
+final haosControllerProvider =
+    NotifierProvider.autoDispose<HaosController, HaosState>(
+      HaosController.new,
+    );

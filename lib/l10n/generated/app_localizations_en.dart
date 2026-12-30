@@ -3778,4 +3778,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get discover_channel_empty_desc => 'Check back later';
+
+  @override
+  String get settings_haos_entry => 'Show HAOS entry';
+
+  @override
+  String get settings_haos_entry_desc =>
+      'Show the HAOS entry in the home category bar, sidebar and drawer. Configure your HA connection inside the HAOS page.';
+
+  @override
+  String get widgets_haos => 'HAOS';
 }

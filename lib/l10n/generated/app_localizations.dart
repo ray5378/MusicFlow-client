@@ -6487,6 +6487,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'稍后再来看看'**
   String get discover_channel_empty_desc;
+
+  /// No description provided for @settings_haos_entry.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示 HAOS 入口'**
+  String get settings_haos_entry;
+
+  /// No description provided for @settings_haos_entry_desc.
+  ///
+  /// In zh, this message translates to:
+  /// **'在首页分类栏、侧边栏与抽屉中显示 HAOS 入口；打开后可在 HAOS 页面内配置 HA 连接。'**
+  String get settings_haos_entry_desc;
+
+  /// No description provided for @widgets_haos.
+  ///
+  /// In zh, this message translates to:
+  /// **'HAOS'**
+  String get widgets_haos;
 }
 
 class _AppLocalizationsDelegate
