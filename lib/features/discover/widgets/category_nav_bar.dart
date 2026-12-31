@@ -13,6 +13,7 @@ import 'package:musicflow_client/features/library/pages/starred_page.dart';
 import 'package:musicflow_client/features/library/pages/style_page.dart';
 import 'package:musicflow_client/features/haos/pages/haos_page.dart';
 import 'package:musicflow_client/features/haos/widgets/haos_brand_icon.dart';
+import 'package:musicflow_client/features/haos/widgets/haos_entry_hover_float.dart';
 import 'package:musicflow_client/features/settings/pages/offline_cached_songs_page.dart';
 import 'package:musicflow_client/features/study/pages/study_home_page.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
@@ -50,6 +51,9 @@ class CategoryNavBar extends ConsumerWidget {
         child: ReorderableListView.builder(
           scrollDirection: Axis.horizontal,
           buildDefaultDragHandles: false,
+          // 放开视口裁剪：HAOS 入口悬停浮起的底部立体阴影允许画出条目边界，
+          // 不被列表视口硬切（其余条目常态无溢出绘制，不受影响）。
+          clipBehavior: Clip.none,
           // 条目很少(≤8)，一次性把屏外项也建出来：保持与旧版 Row 一致的
           // 可见性/语义树（读屏与 finder 都能拿到全部入口）。
           cacheExtent: 1200,
@@ -189,45 +193,51 @@ class _CategoryNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = context.musicFlowRadii.surface;
     return Semantics(
       button: true,
       label: label,
-      child: MusicFlowPressable(
-        onPressed: onPressed,
-        minimumSize: const Size(CategoryNavBar._itemWidth, 64),
-        borderRadius: context.musicFlowRadii.surface,
-        child: SizedBox(
-          width: CategoryNavBar._itemWidth,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              SizedBox.square(
-                dimension: 26,
-                // Widget 图标（HAOS 品牌logo）与 Icon 同色：经 IconTheme 下发。
-                child: IconTheme(
-                  data: IconThemeData(
-                    color: context.musicFlowColors.accent,
-                    size: 26,
-                  ),
-                  child: Center(
-                    child:
-                        iconWidget ??
-                        Icon(
-                          icon,
-                          size: 26,
-                          color: context.musicFlowColors.accent,
-                        ),
+      // HAOS 入口悬停对齐歌单卡片：浮起 + 立体阴影 + 扫光 + 底色高亮。
+      child: HaosEntryHoverFloat(
+        borderRadius: radius,
+        sheen: true,
+        child: MusicFlowPressable(
+          onPressed: onPressed,
+          minimumSize: const Size(CategoryNavBar._itemWidth, 64),
+          borderRadius: radius,
+          child: SizedBox(
+            width: CategoryNavBar._itemWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                SizedBox.square(
+                  dimension: 26,
+                  // Widget 图标（HAOS 品牌logo）与 Icon 同色：经 IconTheme 下发。
+                  child: IconTheme(
+                    data: IconThemeData(
+                      color: context.musicFlowColors.accent,
+                      size: 26,
+                    ),
+                    child: Center(
+                      child:
+                          iconWidget ??
+                          Icon(
+                            icon,
+                            size: 26,
+                            color: context.musicFlowColors.accent,
+                          ),
+                    ),
                   ),
                 ),
-              ),
-              SizedBox(height: context.musicFlowSpacing.xxs),
-              Text(
-                label,
-                style: context.musicFlowTypography.metadata,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+                SizedBox(height: context.musicFlowSpacing.xxs),
+                Text(
+                  label,
+                  style: context.musicFlowTypography.metadata,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -5,6 +5,7 @@ import 'package:musicflow_client/data/models/music_library.dart';
 import 'package:musicflow_client/data/models/server_address.dart';
 import 'package:musicflow_client/features/haos/pages/haos_page.dart';
 import 'package:musicflow_client/features/haos/widgets/haos_brand_icon.dart';
+import 'package:musicflow_client/features/haos/widgets/haos_entry_hover_float.dart';
 import 'package:musicflow_client/features/library/pages/album_list_page.dart';
 import 'package:musicflow_client/features/library/pages/artist_list_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_search_page.dart';
@@ -284,6 +285,21 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
       itemCount: entries.length,
       itemBuilder: (context, index) {
         final entry = entries[index];
+        final row = MusicFlowActionRow(
+          icon: entry.icon,
+          iconWidget: entry.iconWidget,
+          title: entry.title,
+          // 安卓端侧边栏不显示向右箭头,其余平台保留。
+          trailing: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+              ? null
+              : Icon(
+                  AppIcons.chevronRight,
+                  size: context.musicFlowInteraction.smallIconSize,
+                  color: context.musicFlowColors.muted,
+                ),
+          onPressed: entry.onPressed,
+        );
+        // HAOS 入口（Widget 图标条目）悬停浮起：对齐歌曲行规格（不扫光）。
         return Padding(
           padding: EdgeInsets.fromLTRB(
             context.musicFlowSpacing.xs,
@@ -291,20 +307,12 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
             context.musicFlowSpacing.xs,
             context.musicFlowSpacing.xs,
           ),
-          child: MusicFlowActionRow(
-            icon: entry.icon,
-            iconWidget: entry.iconWidget,
-            title: entry.title,
-            // 安卓端侧边栏不显示向右箭头,其余平台保留。
-            trailing: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-                ? null
-                : Icon(
-                    AppIcons.chevronRight,
-                    size: context.musicFlowInteraction.smallIconSize,
-                    color: context.musicFlowColors.muted,
-                  ),
-            onPressed: entry.onPressed,
-          ),
+          child: entry.iconWidget == null
+              ? row
+              : HaosEntryHoverFloat(
+                  borderRadius: context.musicFlowRadii.control,
+                  child: row,
+                ),
         );
       },
     );

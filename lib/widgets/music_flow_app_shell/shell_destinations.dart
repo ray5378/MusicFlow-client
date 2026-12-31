@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:musicflow_client/core/design/music_flow_design.dart';
+import 'package:musicflow_client/features/haos/widgets/haos_entry_hover_float.dart';
 
 class MusicFlowShellDestination {
   const MusicFlowShellDestination({
@@ -383,14 +384,15 @@ class ShellSidebarActionEntry extends StatelessWidget {
     final colors = context.musicFlowColors;
     final spacing = context.musicFlowSpacing;
     final foreground = selected ? colors.accent : colors.muted;
+    final radius = context.musicFlowRadii.detail;
 
-    return MusicFlowPressable(
+    final row = MusicFlowPressable(
       semanticLabel: label,
       selected: selected,
       onPressed: onPressed,
       enableHaptics: true,
       minimumSize: const Size(double.infinity, 64),
-      borderRadius: context.musicFlowRadii.detail,
+      borderRadius: radius,
       child: Padding(
         padding: EdgeInsetsDirectional.fromSTEB(
           spacing.xxs,
@@ -448,6 +450,15 @@ class ShellSidebarActionEntry extends StatelessWidget {
           ],
         ),
       ),
+    );
+
+    // HAOS 入口（Widget 图标条目）悬停浮起：对齐歌曲行（浮起 + 阴影 + 底色，
+    // 不扫光）；其余曲库快捷入口维持既有 InkWell 悬停叠色。
+    if (iconWidget == null) return row;
+    return HaosEntryHoverFloat(
+      borderRadius: radius,
+      selected: selected,
+      child: row,
     );
   }
 }
@@ -539,54 +550,63 @@ class ShellSidebarIconEntry extends StatelessWidget {
     final colors = context.musicFlowColors;
     final spacing = context.musicFlowSpacing;
     final foreground = selected ? colors.accent : colors.muted;
+    final radius = context.musicFlowRadii.detail;
 
+    final row = MusicFlowPressable(
+      semanticLabel: label,
+      selected: selected,
+      onPressed: onPressed,
+      enableHaptics: true,
+      minimumSize: const Size(double.infinity, 56),
+      borderRadius: radius,
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          spacing.xxs,
+          spacing.xs,
+          spacing.xxs,
+          spacing.xs,
+        ),
+        child: Row(
+          children: <Widget>[
+            ShellSelectionMarker(
+              markerKey: ValueKey<String>(
+                'musicflow-sidebar-icon-entry-indicator-$label',
+              ),
+              selected: selected,
+              axis: Axis.vertical,
+            ),
+            SizedBox(width: spacing.xxs),
+            Expanded(
+              child: Center(
+                // Widget 图标（HAOS 品牌logo）与 Icon 同色：经 IconTheme 下发。
+                child: IconTheme(
+                  data: IconThemeData(
+                    color: foreground,
+                    size: context.musicFlowInteraction.iconSize,
+                  ),
+                  child:
+                      iconWidget ??
+                      Icon(
+                        icon,
+                        size: context.musicFlowInteraction.iconSize,
+                        color: foreground,
+                      ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // HAOS 入口（Widget 图标条目）悬停浮起：对齐歌曲行规格（不扫光）。
+    if (iconWidget == null) return Tooltip(message: label, child: row);
     return Tooltip(
       message: label,
-      child: MusicFlowPressable(
-        semanticLabel: label,
+      child: HaosEntryHoverFloat(
+        borderRadius: radius,
         selected: selected,
-        onPressed: onPressed,
-        enableHaptics: true,
-        minimumSize: const Size(double.infinity, 56),
-        borderRadius: context.musicFlowRadii.detail,
-        child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            spacing.xxs,
-            spacing.xs,
-            spacing.xxs,
-            spacing.xs,
-          ),
-          child: Row(
-            children: <Widget>[
-              ShellSelectionMarker(
-                markerKey: ValueKey<String>(
-                  'musicflow-sidebar-icon-entry-indicator-$label',
-                ),
-                selected: selected,
-                axis: Axis.vertical,
-              ),
-              SizedBox(width: spacing.xxs),
-              Expanded(
-                child: Center(
-                  // Widget 图标（HAOS 品牌logo）与 Icon 同色：经 IconTheme 下发。
-                  child: IconTheme(
-                    data: IconThemeData(
-                      color: foreground,
-                      size: context.musicFlowInteraction.iconSize,
-                    ),
-                    child:
-                        iconWidget ??
-                        Icon(
-                          icon,
-                          size: context.musicFlowInteraction.iconSize,
-                          color: foreground,
-                        ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        child: row,
       ),
     );
   }
