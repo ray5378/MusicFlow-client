@@ -104,9 +104,10 @@ class _IconPickerDialogState extends State<_IconPickerDialog> {
   }
 
   List<String> _recommended() {
-    return recommendIconsFor(entity: widget.entity, domain: widget.domain)
-        .where((icon) => MdiRegistry.hasIcon(icon))
-        .toList();
+    return recommendIconsFor(
+      entity: widget.entity,
+      domain: widget.domain,
+    ).where((icon) => MdiRegistry.hasIcon(icon)).toList();
   }
 
   String _fallbackIcon() {
@@ -198,8 +199,9 @@ class _IconPickerDialogState extends State<_IconPickerDialog> {
                         child: Text(
                           s.t('haos.icon.empty'),
                           textAlign: TextAlign.center,
-                          style: context.musicFlowTypography.metadata
-                              .copyWith(color: colors.muted),
+                          style: context.musicFlowTypography.metadata.copyWith(
+                            color: colors.muted,
+                          ),
                         ),
                       );
                     }

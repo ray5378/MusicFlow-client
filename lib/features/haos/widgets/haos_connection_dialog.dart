@@ -74,7 +74,10 @@ class _ConnectionDialogState extends ConsumerState<_ConnectionDialog> {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null) return false;
     final scheme = uri.scheme.toLowerCase();
-    if (!(scheme == 'http' || scheme == 'https' || scheme == 'ws' || scheme == 'wss')) {
+    if (!(scheme == 'http' ||
+        scheme == 'https' ||
+        scheme == 'ws' ||
+        scheme == 'wss')) {
       return false;
     }
     return uri.host.isNotEmpty;
@@ -94,11 +97,13 @@ class _ConnectionDialogState extends ConsumerState<_ConnectionDialog> {
     }
     setState(() => _saving = true);
     try {
-      final status = await ref.read(haosApiProvider).saveUserConfig(
-        haUrl: _urlCtrl.text.trim(),
-        haToken: token.isEmpty ? null : token,
-        allowSelfSigned: _allowSelfSigned,
-      );
+      final status = await ref
+          .read(haosApiProvider)
+          .saveUserConfig(
+            haUrl: _urlCtrl.text.trim(),
+            haToken: token.isEmpty ? null : token,
+            allowSelfSigned: _allowSelfSigned,
+          );
       if (!mounted) return;
       final ctl = ref.read(haosControllerProvider.notifier);
       ctl.applyStatus(status);

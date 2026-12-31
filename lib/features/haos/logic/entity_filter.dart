@@ -44,7 +44,9 @@ List<HaEntity> filterEntities(
     if (q.isEmpty) return true;
     final areaName =
         (e.areaName ??
-                ((e.areaId ?? '').isNotEmpty ? areaNameById[e.areaId] ?? '' : ''))
+                ((e.areaId ?? '').isNotEmpty
+                    ? areaNameById[e.areaId] ?? ''
+                    : ''))
             .toLowerCase();
     return e.name.toLowerCase().contains(q) ||
         e.entityId.toLowerCase().contains(q) ||

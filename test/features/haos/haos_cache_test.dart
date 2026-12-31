@@ -177,9 +177,7 @@ ProviderContainer _makeContainer({
     overrides: <Override>[
       haosApiProvider.overrideWithValue(api),
       if (libState != null)
-        activeLibraryProvider.overrideWith(
-          (ref) => ref.watch(libState),
-        )
+        activeLibraryProvider.overrideWith((ref) => ref.watch(libState))
       else
         activeLibraryProvider.overrideWithValue(library),
       activeAddressProvider.overrideWith(
@@ -370,10 +368,7 @@ void main() {
       expect(st.status.connected, isTrue);
       expect(st.dashboard.views.first.title, 'v-net');
 
-      await _waitUntil(
-        () => _cacheVersionOnDisk() == 9,
-        reason: '刷新成功后应写回缓存',
-      );
+      await _waitUntil(() => _cacheVersionOnDisk() == 9, reason: '刷新成功后应写回缓存');
       final cached = await HaosCacheStore.read();
       expect(cached!.version, 9);
       expect(cached.dashboard.views.first.title, 'v-net');
@@ -419,10 +414,7 @@ void main() {
       );
       final st = container.read(haosControllerProvider);
       expect(st.loaded, isFalse);
-      await _waitUntil(
-        () => _cacheRawOnDisk() == null,
-        reason: '停用时清空本地缓存',
-      );
+      await _waitUntil(() => _cacheRawOnDisk() == null, reason: '停用时清空本地缓存');
     });
 
     test('切换媒体库：清空旧缓存，按新库重新拉取并写回；登出清空缓存', () async {
@@ -451,10 +443,7 @@ void main() {
         state: 'connected',
       );
       container.read(libState.notifier).state = _lib('lib-2');
-      await _waitUntil(
-        () => _cacheRawOnDisk() == null,
-        reason: '切换媒体库应清空旧缓存',
-      );
+      await _waitUntil(() => _cacheRawOnDisk() == null, reason: '切换媒体库应清空旧缓存');
       await _waitUntil(() => api.dashCalls >= 2, reason: '新库应重新拉取');
       expect(container.read(haosControllerProvider).loaded, isFalse);
 
@@ -466,20 +455,14 @@ void main() {
         ),
       );
       api.statusCompleter!.complete(api.status);
-      await _waitUntil(
-        () => _cacheVersionOnDisk() == 3,
-        reason: '新库刷新后写回缓存',
-      );
+      await _waitUntil(() => _cacheVersionOnDisk() == 3, reason: '新库刷新后写回缓存');
       final cached = await HaosCacheStore.read();
       expect(cached!.libraryId, 'lib-2');
       expect(cached.dashboard.views.first.title, 'v-lib2');
 
       // 登出（活跃库置空）→ 清空缓存。
       container.read(libState.notifier).state = null;
-      await _waitUntil(
-        () => _cacheRawOnDisk() == null,
-        reason: '登出应清空缓存',
-      );
+      await _waitUntil(() => _cacheRawOnDisk() == null, reason: '登出应清空缓存');
       final st = container.read(haosControllerProvider);
       expect(st.loaded, isFalse);
       expect(st.dashboard.views, isEmpty);
@@ -493,7 +476,11 @@ void main() {
       name: '原始灯名',
     ).toPlaceholderEntity();
 
-    HaosCard tile({String? title, bool showState = true, String entityId = 'light.x'}) {
+    HaosCard tile({
+      String? title,
+      bool showState = true,
+      String entityId = 'light.x',
+    }) {
       final c = HaosCard(id: 'c1', type: 'tile')
         ..entities = <String>[entityId]
         ..showState = showState;
@@ -510,15 +497,16 @@ void main() {
         id: 'v1',
         title: '我的家',
         sections: <HaosSection>[
-          HaosSection(
-            id: 's1',
-            cards: cards ?? <HaosCard>[tile()],
-          ),
+          HaosSection(id: 's1', cards: cards ?? <HaosCard>[tile()]),
         ],
       );
       return HaosState(
         loaded: true,
-        status: HaosStatus(configured: true, connected: true, state: 'connected'),
+        status: HaosStatus(
+          configured: true,
+          connected: true,
+          state: 'connected',
+        ),
         statusKnown: true,
         entities: entities ?? <String, HaEntity>{'light.x': placeholder()},
         entitiesLive: entitiesLive,
@@ -560,7 +548,11 @@ void main() {
       );
       await tester.pumpWidget(
         _wrap(
-          IconWallCell(card: tile(showState: false), strings: s, cellWidth: 100),
+          IconWallCell(
+            card: tile(showState: false),
+            strings: s,
+            cellWidth: 100,
+          ),
           seed: pendingSeed,
         ),
       );
@@ -575,7 +567,11 @@ void main() {
       );
       await tester.pumpWidget(
         _wrap(
-          IconWallCell(card: tile(showState: false), strings: s, cellWidth: 100),
+          IconWallCell(
+            card: tile(showState: false),
+            strings: s,
+            cellWidth: 100,
+          ),
           seed: liveSeed,
         ),
       );
@@ -592,7 +588,10 @@ void main() {
         entities: <String, HaEntity>{'light.x': placeholder()},
       );
       await tester.pumpWidget(
-        _wrap(CardEntities(card: card, strings: s), seed: seed),
+        _wrap(
+          CardEntities(card: card, strings: s),
+          seed: seed,
+        ),
       );
       await tester.pump(const Duration(milliseconds: 30));
       expect(tester.takeException(), isNull);
@@ -608,7 +607,10 @@ void main() {
         entitiesLive: true,
       );
       await tester.pumpWidget(
-        _wrap(CardEntities(card: card, strings: s), seed: liveSeed),
+        _wrap(
+          CardEntities(card: card, strings: s),
+          seed: liveSeed,
+        ),
       );
       await tester.pump(const Duration(milliseconds: 30));
       expect(find.byType(EntityControl), findsOneWidget);

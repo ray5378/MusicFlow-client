@@ -408,7 +408,10 @@ class _HaosPageState extends ConsumerState<HaosPage> {
     );
     // 冲突自愈：保存命中 409 时由 controller 自动重拉服务端最新并重放样例。
     await _ctl.applySampleLayout((draft) {
-      final view = _findView(draft, ref.read(haosControllerProvider).activeViewId);
+      final view = _findView(
+        draft,
+        ref.read(haosControllerProvider).activeViewId,
+      );
       if (view != null) {
         view.columns = null;
         view.sections = sample.sections;
@@ -500,11 +503,19 @@ class _HaosPageState extends ConsumerState<HaosPage> {
         if (st.configured && !st.connected)
           PopupMenuItem<String>(
             value: 'reconnect',
-            child: _menuRow(s, 'mdi:lan-disconnect', s.t('haos.connection.retry')),
+            child: _menuRow(
+              s,
+              'mdi:lan-disconnect',
+              s.t('haos.connection.retry'),
+            ),
           ),
         PopupMenuItem<String>(
           value: 'settings',
-          child: _menuRow(s, 'mdi:cog-outline', s.t('haos.connection.settings')),
+          child: _menuRow(
+            s,
+            'mdi:cog-outline',
+            s.t('haos.connection.settings'),
+          ),
         ),
         PopupMenuItem<String>(
           value: 'edit',
@@ -596,7 +607,9 @@ class _HaosPageState extends ConsumerState<HaosPage> {
           Text(
             s.t('haos.disabled'),
             textAlign: TextAlign.center,
-            style: context.musicFlowTypography.title.copyWith(color: colors.ink),
+            style: context.musicFlowTypography.title.copyWith(
+              color: colors.ink,
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -693,9 +706,7 @@ class _HaosPageState extends ConsumerState<HaosPage> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         constraints: const BoxConstraints(maxWidth: 200),
         decoration: BoxDecoration(
-          color: active
-              ? colors.accent.withValues(alpha: 0.14)
-              : colors.raised,
+          color: active ? colors.accent.withValues(alpha: 0.14) : colors.raised,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
             color: active
@@ -844,9 +855,8 @@ class _HaosPageState extends ConsumerState<HaosPage> {
               label: s.t('haos.toolbar.viewSettings'),
               icon: 'mdi:cog-outline',
               dense: true,
-              onPressed: () => unawaited(
-                showHaosViewSettingsDialog(context, strings: s),
-              ),
+              onPressed: () =>
+                  unawaited(showHaosViewSettingsDialog(context, strings: s)),
             ),
           ],
           if (state.editing)
@@ -874,7 +884,10 @@ class _HaosPageState extends ConsumerState<HaosPage> {
               Expanded(child: tabStrip),
               const SizedBox(width: 12),
               lightActions,
-              if (state.editing) ...<Widget>[const SizedBox(width: 8), editingActions],
+              if (state.editing) ...<Widget>[
+                const SizedBox(width: 8),
+                editingActions,
+              ],
             ],
           );
         }
@@ -953,10 +966,7 @@ class _HaosPageState extends ConsumerState<HaosPage> {
     final hPad = context.musicFlowPageHorizontalPadding;
     final activeView = state.activeView;
     final totalCards =
-        activeView?.sections.fold<int>(
-          0,
-          (n, sec) => n + sec.cards.length,
-        ) ??
+        activeView?.sections.fold<int>(0, (n, sec) => n + sec.cards.length) ??
         0;
 
     return PopScope(
@@ -975,10 +985,10 @@ class _HaosPageState extends ConsumerState<HaosPage> {
             child: ListView(
               padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 120),
               children: <Widget>[
-              if (state.loaded &&
-                  state.statusKnown &&
-                  !state.status.configured)
-                _buildBanner(
+                if (state.loaded &&
+                    state.statusKnown &&
+                    !state.status.configured)
+                  _buildBanner(
                     icon: 'mdi:information-outline',
                     text: s.t('haos.connection.notConfiguredHint'),
                     border: colors.accent.withValues(alpha: 0.35),

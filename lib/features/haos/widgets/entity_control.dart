@@ -71,7 +71,8 @@ class _EntityControlState extends ConsumerState<EntityControl> {
       _clearOptimisticOn();
       _clearLockOptimistic();
     }
-    if (old.attributes['is_volume_muted'] != cur.attributes['is_volume_muted']) {
+    if (old.attributes['is_volume_muted'] !=
+        cur.attributes['is_volume_muted']) {
       _clearMutedOptimistic();
     }
     if (old.state != cur.state ||
@@ -123,11 +124,7 @@ class _EntityControlState extends ConsumerState<EntityControl> {
     _lockOptimistic = null;
   }
 
-  Future<bool> _run(
-    String action, [
-    dynamic value,
-    String kind = 'act',
-  ]) async {
+  Future<bool> _run(String action, [dynamic value, String kind = 'act']) async {
     if (!mounted) return false;
     setState(() => _busy = true);
     final err = await ref
@@ -193,9 +190,7 @@ class _EntityControlState extends ConsumerState<EntityControl> {
           children: <Widget>[
             Switch(
               value: isOn,
-              onChanged: disabled || _busy
-                  ? null
-                  : (next) => _onToggle(next),
+              onChanged: disabled || _busy ? null : (next) => _onToggle(next),
             ),
             if (disabled)
               Expanded(
@@ -214,7 +209,8 @@ class _EntityControlState extends ConsumerState<EntityControl> {
     }
 
     if (cap.fanPercentage) {
-      final pct = _fanPctDraft ?? _toNumber(attrs['percentage']).roundToDouble();
+      final pct =
+          _fanPctDraft ?? _toNumber(attrs['percentage']).roundToDouble();
       rows.add(
         _SliderRow(
           value: pct.clamp(0, 100).toDouble(),
@@ -306,7 +302,8 @@ class _EntityControlState extends ConsumerState<EntityControl> {
           : '°C';
       final range = cap.temperatureRange;
       final target =
-          _tempDraft ?? _toNumber(attrs['temperature'] ?? attrs['current_temperature'] ?? 20);
+          _tempDraft ??
+          _toNumber(attrs['temperature'] ?? attrs['current_temperature'] ?? 20);
       rows.add(
         Row(
           children: <Widget>[
@@ -315,7 +312,9 @@ class _EntityControlState extends ConsumerState<EntityControl> {
               dense: true,
               onPressed: disabled || _busy
                   ? null
-                  : () => _onTargetTemp((target - range.step).clamp(range.min, range.max)),
+                  : () => _onTargetTemp(
+                      (target - range.step).clamp(range.min, range.max),
+                    ),
             ),
             const SizedBox(width: 6),
             Expanded(
@@ -331,7 +330,9 @@ class _EntityControlState extends ConsumerState<EntityControl> {
               dense: true,
               onPressed: disabled || _busy
                   ? null
-                  : () => _onTargetTemp((target + range.step).clamp(range.min, range.max)),
+                  : () => _onTargetTemp(
+                      (target + range.step).clamp(range.min, range.max),
+                    ),
             ),
           ],
         ),
@@ -377,23 +378,17 @@ class _EntityControlState extends ConsumerState<EntityControl> {
             HaosChipButton(
               label: _s.t('haos.control.open'),
               dense: true,
-              onPressed: disabled || _busy
-                  ? null
-                  : () => _run('open_cover'),
+              onPressed: disabled || _busy ? null : () => _run('open_cover'),
             ),
             HaosChipButton(
               label: _s.t('haos.control.stop'),
               dense: true,
-              onPressed: disabled || _busy
-                  ? null
-                  : () => _run('stop_cover'),
+              onPressed: disabled || _busy ? null : () => _run('stop_cover'),
             ),
             HaosChipButton(
               label: _s.t('haos.control.close'),
               dense: true,
-              onPressed: disabled || _busy
-                  ? null
-                  : () => _run('close_cover'),
+              onPressed: disabled || _busy ? null : () => _run('close_cover'),
             ),
           ],
         ),
@@ -421,8 +416,7 @@ class _EntityControlState extends ConsumerState<EntityControl> {
 
     if (cap.media) {
       final playing = entity.state == 'playing';
-      final muted =
-          _mutedOptimistic ?? attrs['is_volume_muted'] == true;
+      final muted = _mutedOptimistic ?? attrs['is_volume_muted'] == true;
       rows.add(
         Wrap(
           spacing: 4,
@@ -475,8 +469,7 @@ class _EntityControlState extends ConsumerState<EntityControl> {
         );
       }
       if (cap.volume) {
-        final vol =
-            _volumeDraft ?? (_toNumber(attrs['volume_level']) * 100);
+        final vol = _volumeDraft ?? (_toNumber(attrs['volume_level']) * 100);
         rows.add(
           _SliderRow(
             value: vol.clamp(0, 100).toDouble(),
@@ -523,9 +516,7 @@ class _EntityControlState extends ConsumerState<EntityControl> {
                 : _s.t('haos.control.activate'),
             dense: true,
             selected: true,
-            onPressed: disabled || _busy
-                ? null
-                : () => _run(cap.pushAction),
+            onPressed: disabled || _busy ? null : () => _run(cap.pushAction),
           ),
         ),
       );
@@ -656,7 +647,8 @@ class _EntityControlState extends ConsumerState<EntityControl> {
 
   Future<void> _onToggleMute() async {
     if (_busy) return;
-    final want = !(_mutedOptimistic ?? _entity.attributes['is_volume_muted'] == true);
+    final want =
+        !(_mutedOptimistic ?? _entity.attributes['is_volume_muted'] == true);
     _mutedTimer?.cancel();
     setState(() => _mutedOptimistic = want);
     _mutedTimer = Timer(const Duration(seconds: 3), () {
@@ -673,7 +665,9 @@ class _EntityControlState extends ConsumerState<EntityControl> {
     final lockState = _lockOptimistic ?? _entity.state;
     final action = lockState == 'locked' ? 'unlock' : 'lock';
     _lockTimer?.cancel();
-    setState(() => _lockOptimistic = action == 'unlock' ? 'unlocked' : 'locked');
+    setState(
+      () => _lockOptimistic = action == 'unlock' ? 'unlocked' : 'locked',
+    );
     _lockTimer = Timer(const Duration(seconds: 3), () {
       if (mounted && _lockOptimistic != null) {
         setState(_clearLockOptimistic);
@@ -784,9 +778,7 @@ class _Swatch extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             shape: BoxShape.circle,
-            border: Border.all(
-              color: context.musicFlowColors.controlBoundary,
-            ),
+            border: Border.all(color: context.musicFlowColors.controlBoundary),
           ),
         ),
       ),

@@ -3,7 +3,11 @@ import '../models/haos_models.dart';
 import 'icon_map.dart';
 
 /// 在 MDI 名称列表中按英文关键词搜索：前缀命中优先，其次包含命中。
-List<String> searchIconNames(List<String> names, String query, {int limit = 160}) {
+List<String> searchIconNames(
+  List<String> names,
+  String query, {
+  int limit = 160,
+}) {
   final q = query.trim().toLowerCase();
   if (q.isEmpty) return <String>[];
   final prefix = <String>[];

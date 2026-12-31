@@ -118,7 +118,8 @@ class _HaCardDialogState extends ConsumerState<_HaCardDialog> {
     return _entityIds.isNotEmpty;
   }
 
-  String _snapshot() => jsonEncode(_draft?.toJson() ?? const <String, dynamic>{});
+  String _snapshot() =>
+      jsonEncode(_draft?.toJson() ?? const <String, dynamic>{});
 
   @override
   void initState() {
@@ -741,7 +742,8 @@ class _HaCardDialogState extends ConsumerState<_HaCardDialog> {
     };
     for (final id in _entityIds) {
       final ov = _entityOverrideDraft[id];
-      final hasOv = ov != null &&
+      final hasOv =
+          ov != null &&
           ((ov.name ?? '').isNotEmpty || (ov.icon ?? '').isNotEmpty);
       if (hasOv) {
         final existing = rows[id];
@@ -749,7 +751,8 @@ class _HaCardDialogState extends ConsumerState<_HaCardDialog> {
           name: (ov.name ?? '').isNotEmpty ? ov.name : existing?.name,
           icon: (ov.icon ?? '').isNotEmpty ? ov.icon : existing?.icon,
         );
-      } else if ((_rowNames[id] ?? '').isEmpty && (_rowIcons[id] ?? '').isEmpty) {
+      } else if ((_rowNames[id] ?? '').isEmpty &&
+          (_rowIcons[id] ?? '').isEmpty) {
         rows.remove(id);
       }
     }

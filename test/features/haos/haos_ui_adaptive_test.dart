@@ -39,9 +39,7 @@ class _FakeHaosApi extends HaosApi {
       sections: <HaosSection>[
         HaosSection(
           id: 'sec-1',
-          cards: <HaosCard>[
-            HaosCard(id: 'card-1', type: 'tile'),
-          ],
+          cards: <HaosCard>[HaosCard(id: 'card-1', type: 'tile')],
         ),
       ],
     );
@@ -52,7 +50,11 @@ class _FakeHaosApi extends HaosApi {
   }
 }
 
-Widget _wrap(Widget child, {Size? size, List<Override> overrides = const <Override>[]}) {
+Widget _wrap(
+  Widget child, {
+  Size? size,
+  List<Override> overrides = const <Override>[],
+}) {
   if (size != null) {
     // 由调用方通过 tester.view 设置视口，这里只负责主题与本地化。
   }
@@ -154,9 +156,9 @@ void main() {
     await tester.pumpWidget(_wrap(IconWall(view: view, strings: s)));
     await tester.pump(const Duration(milliseconds: 50));
 
-    final cells = tester.widgetList<IconWallCell>(
-      find.byType(IconWallCell),
-    ).toList();
+    final cells = tester
+        .widgetList<IconWallCell>(find.byType(IconWallCell))
+        .toList();
     expect(cells.length, 2, reason: '两个 1×1 tile 应各渲染一个 IconWallCell');
     for (final cell in cells) {
       final box = tester.renderObject<RenderBox>(
@@ -192,28 +194,26 @@ void main() {
 
     final box = tester.renderObject<RenderBox>(find.byType(IconWallCell));
     // cellWidth ≈ (420 - 3*8) / 4 ≈ 97 → 基准行高 max(cellWidth, 96)。
-    expect(
-      box.size.height,
-      lessThan(120),
-      reason: '短内容卡片不应被自适应估算显著撑高',
-    );
+    expect(box.size.height, lessThan(120), reason: '短内容卡片不应被自适应估算显著撑高');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('IconWall 开启态：accent 实底 + onAccent 白字，关闭态白底黑字（对齐效果图）', (tester) async {
+  testWidgets('IconWall 开启态：accent 实底 + onAccent 白字，关闭态白底黑字（对齐效果图）', (
+    tester,
+  ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(420, 1200);
     addTearDown(tester.view.reset);
 
     HaEntity entity(String id, String state) => HaEntity(
-          entityId: id,
-          domain: 'light',
-          state: state,
-          attributes: const <String, dynamic>{},
-          lastChanged: '',
-          lastUpdated: '',
-          name: id,
-        );
+      entityId: id,
+      domain: 'light',
+      state: state,
+      attributes: const <String, dynamic>{},
+      lastChanged: '',
+      lastUpdated: '',
+      name: id,
+    );
     final view = HaosView(
       id: 'v1',
       title: '我的家',
@@ -240,12 +240,16 @@ void main() {
       },
       dashboard: HaosDashboard(views: <HaosView>[view]),
     );
-    await tester.pumpWidget(_wrap(
-      IconWall(view: view, strings: s),
-      overrides: <Override>[
-        haosControllerProvider.overrideWith(() => _SeededHaosController(seed)),
-      ],
-    ));
+    await tester.pumpWidget(
+      _wrap(
+        IconWall(view: view, strings: s),
+        overrides: <Override>[
+          haosControllerProvider.overrideWith(
+            () => _SeededHaosController(seed),
+          ),
+        ],
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 50));
 
     final colors = MusicFlowColors.light();
@@ -256,9 +260,11 @@ void main() {
         of: find.text(title),
         matching: find.byType(IconWallCell),
       );
-      final container = tester.widgetList<Container>(
-        find.descendant(of: cell, matching: find.byType(Container)),
-      ).firstWhere((c) => c.decoration is BoxDecoration);
+      final container = tester
+          .widgetList<Container>(
+            find.descendant(of: cell, matching: find.byType(Container)),
+          )
+          .firstWhere((c) => c.decoration is BoxDecoration);
       return container.decoration! as BoxDecoration;
     }
 
@@ -287,9 +293,7 @@ void main() {
     tester.view.physicalSize = const Size(400, 900);
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(
-      _wrap(const HaosPage()),
-    );
+    await tester.pumpWidget(_wrap(const HaosPage()));
     await tester.pumpAndSettle();
 
     final tab = find.text('我的家');
@@ -306,8 +310,7 @@ void main() {
     );
   });
 
-  testWidgets('HAOS 品牌图标渲染 HA 官方 logo 字形并跟随 IconTheme 主题色',
-      (tester) async {
+  testWidgets('HAOS 品牌图标渲染 HA 官方 logo 字形并跟随 IconTheme 主题色', (tester) async {
     const themeColor = Color(0xFF123456);
     await tester.pumpWidget(
       _wrap(
@@ -380,7 +383,7 @@ class _SeededHaosController extends HaosController {
 /// 计数包装 API：统计 fetchDashboard 实际调用次数。
 class _CountingApi extends HaosApi {
   _CountingApi(this._inner, this._onDash)
-      : super(SubsonicApiClient(dio: Dio()));
+    : super(SubsonicApiClient(dio: Dio()));
 
   final HaosApi _inner;
   final void Function() _onDash;

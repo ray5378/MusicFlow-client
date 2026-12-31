@@ -191,8 +191,7 @@ EntityCapabilities getEntityCapabilities(
       cap.text = true;
       return cap;
     default:
-      if (!readonlyDomains.contains(domain) &&
-          toggleDomains.contains(domain)) {
+      if (!readonlyDomains.contains(domain) && toggleDomains.contains(domain)) {
         cap.toggle = true;
       }
       return cap;

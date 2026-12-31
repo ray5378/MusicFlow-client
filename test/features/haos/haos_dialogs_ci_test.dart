@@ -38,18 +38,18 @@ class _FakeHaosApi extends HaosApi {
   @override
   Future<HaosDashboardResponse> fetchDashboard() async {
     HaosView view(String id) => HaosView(
-          id: id,
-          title: '视图$id',
-          sections: <HaosSection>[
-            HaosSection(
-              id: 'sec-$id',
-              cards: <HaosCard>[
-                HaosCard(id: 'card-$id-1', type: 'tile'),
-                HaosCard(id: 'card-$id-2', type: 'entities'),
-              ],
-            ),
+      id: id,
+      title: '视图$id',
+      sections: <HaosSection>[
+        HaosSection(
+          id: 'sec-$id',
+          cards: <HaosCard>[
+            HaosCard(id: 'card-$id-1', type: 'tile'),
+            HaosCard(id: 'card-$id-2', type: 'entities'),
           ],
-        );
+        ),
+      ],
+    );
     return HaosDashboardResponse(
       version: 7,
       dashboard: HaosDashboard(views: <HaosView>[view('a'), view('b')]),
@@ -124,7 +124,9 @@ void main() {
     late BuildContext pageCtx;
     await tester.pumpWidget(
       ProviderScope(
-        overrides: <Override>[haosApiProvider.overrideWithValue(_FakeHaosApi())],
+        overrides: <Override>[
+          haosApiProvider.overrideWithValue(_FakeHaosApi()),
+        ],
         child: MaterialApp(
           theme: ThemeData(
             useMaterial3: true,
@@ -149,7 +151,10 @@ void main() {
   }
 
   /// 通过 controller.load() 注入假仪表板状态（两个视图）。
-  Future<void> _loadFakeDashboard(WidgetTester tester, BuildContext pageCtx) async {
+  Future<void> _loadFakeDashboard(
+    WidgetTester tester,
+    BuildContext pageCtx,
+  ) async {
     final container = ProviderScope.containerOf(pageCtx, listen: false);
     final notifier = container.read(haosControllerProvider.notifier);
     unawaited(notifier.load());
@@ -191,8 +196,11 @@ void main() {
     // 点确认 → 卡片移除（弹层干净关闭，无残留遮罩）。
     await tester.tap(find.text(s.t('haos.editor.delete')));
     await tester.pumpAndSettle();
-    expect(find.byTooltip(s.t('haos.wall.more')), findsNothing,
-        reason: '删除后卡片覆盖层应消失');
+    expect(
+      find.byTooltip(s.t('haos.wall.more')),
+      findsNothing,
+      reason: '删除后卡片覆盖层应消失',
+    );
   });
 
   testWidgets('haosConfirm 确认框（destructive）渲染', (tester) async {
@@ -219,36 +227,46 @@ void main() {
     final ctx = await _pumpApp(tester, const Scaffold(body: SizedBox()));
     unawaited(showHaosAddCardDialog(ctx, strings: s));
     await tester.pumpAndSettle();
-    expect(find.text(s.t('haos.wall.pickCardTitle')), findsOneWidget,
-        reason: '添加卡片弹窗应渲染标题');
+    expect(
+      find.text(s.t('haos.wall.pickCardTitle')),
+      findsOneWidget,
+      reason: '添加卡片弹窗应渲染标题',
+    );
 
     await tester.tap(find.text(s.t('haos.editor.pickEntity')));
     await tester.pumpAndSettle();
-    expect(find.text(s.t('haos.picker.searchPlaceholder')), findsOneWidget,
-        reason: '实体选择器应渲染搜索框');
+    expect(
+      find.text(s.t('haos.picker.searchPlaceholder')),
+      findsOneWidget,
+      reason: '实体选择器应渲染搜索框',
+    );
   });
 
   testWidgets('卡片编辑弹窗（tile）渲染', (tester) async {
     final ctx = await _pumpApp(tester, const Scaffold(body: SizedBox()));
-    unawaited(
-      showHaCardDialog(ctx, strings: s, edit: false, cardType: 'tile'),
-    );
+    unawaited(showHaCardDialog(ctx, strings: s, edit: false, cardType: 'tile'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining(s.t('haos.cards.tile')),
       findsWidgets,
       reason: '卡片编辑弹窗应渲染标题（含卡片类型名）',
     );
-    expect(find.text(s.t('haos.editor.pickEntity')), findsWidgets,
-        reason: '卡片编辑弹窗应渲染选择实体入口');
+    expect(
+      find.text(s.t('haos.editor.pickEntity')),
+      findsWidgets,
+      reason: '卡片编辑弹窗应渲染选择实体入口',
+    );
   });
 
   testWidgets('网格卡片编辑弹窗渲染', (tester) async {
     final ctx = await _pumpApp(tester, const Scaffold(body: SizedBox()));
     unawaited(showGridCardDialog(ctx, strings: s, edit: false));
     await tester.pumpAndSettle();
-    expect(find.text(s.t('haos.wall.gridConfigTitle')), findsOneWidget,
-        reason: '网格卡片弹窗应渲染标题');
+    expect(
+      find.text(s.t('haos.wall.gridConfigTitle')),
+      findsOneWidget,
+      reason: '网格卡片弹窗应渲染标题',
+    );
   });
 
   testWidgets('图标选择器渲染', (tester) async {
@@ -258,16 +276,22 @@ void main() {
     // 用有界 pump 断言弹窗骨架（标题/框架）真实渲染即可。
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text(s.t('haos.icon.title')), findsOneWidget,
-        reason: '图标选择器应渲染标题');
+    expect(
+      find.text(s.t('haos.icon.title')),
+      findsOneWidget,
+      reason: '图标选择器应渲染标题',
+    );
   });
 
   testWidgets('HA 连接设置弹窗渲染', (tester) async {
     final ctx = await _pumpApp(tester, const Scaffold(body: SizedBox()));
     unawaited(showHaosConnectionDialog(ctx, strings: s));
     await tester.pumpAndSettle();
-    expect(find.text(s.t('haos.connection.settings')), findsOneWidget,
-        reason: '连接设置弹窗应渲染标题');
+    expect(
+      find.text(s.t('haos.connection.settings')),
+      findsOneWidget,
+      reason: '连接设置弹窗应渲染标题',
+    );
   });
 
   testWidgets('移动到视图弹窗渲染（含其它视图）', (tester) async {
@@ -281,8 +305,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text(s.t('haos.wall.moveToView')), findsOneWidget,
-        reason: '移动到视图弹窗应渲染标题');
+    expect(
+      find.text(s.t('haos.wall.moveToView')),
+      findsOneWidget,
+      reason: '移动到视图弹窗应渲染标题',
+    );
   });
 
   testWidgets('视图设置弹窗渲染', (tester) async {
@@ -290,7 +317,10 @@ void main() {
     await _loadFakeDashboard(tester, ctx);
     unawaited(showHaosViewSettingsDialog(ctx, strings: s));
     await tester.pumpAndSettle();
-    expect(find.text(s.t('haos.views.settings')), findsOneWidget,
-        reason: '视图设置弹窗应渲染标题');
+    expect(
+      find.text(s.t('haos.views.settings')),
+      findsOneWidget,
+      reason: '视图设置弹窗应渲染标题',
+    );
   });
 }

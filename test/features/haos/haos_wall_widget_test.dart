@@ -49,7 +49,10 @@ HaosView _sampleView() {
     id: 'v1',
     title: '我的家',
     sections: <HaosSection>[
-      HaosSection(id: 's1', cards: <HaosCard>[heading, tile, camera, grid, entitiesCard]),
+      HaosSection(
+        id: 's1',
+        cards: <HaosCard>[heading, tile, camera, grid, entitiesCard],
+      ),
     ],
   );
 }
@@ -67,7 +70,9 @@ void main() {
     expect(en.t('haos.header.edit'), isNotEmpty);
   });
 
-  testWidgets('IconWall renders all card types without exceptions', (tester) async {
+  testWidgets('IconWall renders all card types without exceptions', (
+    tester,
+  ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 1800);
     addTearDown(tester.view.reset);
@@ -128,7 +133,7 @@ void main() {
         HaosSection(id: 'empty', cards: <HaosCard>[]),
         HaosSection(
           id: 'filled',
-          cards: <HaosCard>[HaosCard(id: 'c9', type: 'tile')..title = '唯一卡片']
+          cards: <HaosCard>[HaosCard(id: 'c9', type: 'tile')..title = '唯一卡片'],
         ),
       ],
     );

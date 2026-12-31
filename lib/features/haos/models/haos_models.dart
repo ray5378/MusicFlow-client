@@ -135,10 +135,8 @@ class HaosSection {
     'cards': cards.map((c) => c.toJson()).toList(),
   };
 
-  HaosSection copy() => HaosSection(
-    id: id,
-    cards: cards.map((c) => c.copy()).toList(),
-  );
+  HaosSection copy() =>
+      HaosSection(id: id, cards: cards.map((c) => c.copy()).toList());
 
   static HaosSection? fromJson(dynamic raw) {
     if (raw is! Map) return null;
@@ -167,6 +165,7 @@ class HaosView {
   String id;
   String title;
   List<HaosSection> sections;
+
   /// 分区内独立卡片网格列数（1-12）；null 表示自动（320px 最小列宽公式）。
   int? columns;
 
@@ -209,9 +208,11 @@ class HaosView {
 }
 
 class HaosDashboard {
-  HaosDashboard({List<HaosView>? views, Map<String, HaosOverride>? entityOverrides})
-    : views = views ?? <HaosView>[],
-      entityOverrides = entityOverrides ?? <String, HaosOverride>{};
+  HaosDashboard({
+    List<HaosView>? views,
+    Map<String, HaosOverride>? entityOverrides,
+  }) : views = views ?? <HaosView>[],
+       entityOverrides = entityOverrides ?? <String, HaosOverride>{};
 
   List<HaosView> views;
   Map<String, HaosOverride> entityOverrides;
@@ -314,8 +315,12 @@ class HaEntity {
       attributes: raw['attributes'] is Map
           ? Map<String, dynamic>.from(raw['attributes'] as Map)
           : <String, dynamic>{},
-      lastChanged: raw['last_changed'] is String ? raw['last_changed'] as String : '',
-      lastUpdated: raw['last_updated'] is String ? raw['last_updated'] as String : '',
+      lastChanged: raw['last_changed'] is String
+          ? raw['last_changed'] as String
+          : '',
+      lastUpdated: raw['last_updated'] is String
+          ? raw['last_updated'] as String
+          : '',
       name: raw['name'] is String ? raw['name'] as String : '',
       areaId: raw['area_id'] is String ? raw['area_id'] as String : null,
       areaName: raw['area_name'] is String ? raw['area_name'] as String : null,
@@ -387,7 +392,9 @@ class HaosStatus {
                 : (configured ? 'connecting' : 'unconfigured')),
       haVersion: raw['haVersion'] is String ? raw['haVersion'] as String : '',
       lastError: raw['lastError'] is String ? raw['lastError'] as String : null,
-      lastSyncAt: raw['lastSyncAt'] is String ? raw['lastSyncAt'] as String : null,
+      lastSyncAt: raw['lastSyncAt'] is String
+          ? raw['lastSyncAt'] as String
+          : null,
       reconnectAttempt: _toInt(raw['reconnectAttempt']),
       entityCount: _toInt(raw['entityCount']),
       areaCount: _toInt(raw['areaCount']),

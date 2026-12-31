@@ -45,7 +45,9 @@ class HaosApi {
     try {
       final data = await _client.getRaw('$base/dashboard');
       final map = data is Map ? data : const <String, dynamic>{};
-      final version = map['version'] is num ? (map['version'] as num).toInt() : 0;
+      final version = map['version'] is num
+          ? (map['version'] as num).toInt()
+          : 0;
       return HaosDashboardResponse(
         version: version,
         dashboard: HaosDashboard.fromJson(map['dashboard']),

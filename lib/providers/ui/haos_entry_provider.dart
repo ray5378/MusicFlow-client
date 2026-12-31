@@ -28,8 +28,9 @@ class HaosEntryNotifier extends AsyncNotifier<bool> {
   }
 }
 
-final haosEntryEnabledProvider =
-    AsyncNotifierProvider<HaosEntryNotifier, bool>(HaosEntryNotifier.new);
+final haosEntryEnabledProvider = AsyncNotifierProvider<HaosEntryNotifier, bool>(
+  HaosEntryNotifier.new,
+);
 
 /// 同步读取当前开关（未加载完成时按关闭处理，入口默认不出现）。
 ///

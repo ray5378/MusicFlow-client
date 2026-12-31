@@ -232,10 +232,7 @@ class _ViewSettingsDialogState extends ConsumerState<_ViewSettingsDialog> {
             onPressed: () => Navigator.of(context).pop(),
           ),
           const SizedBox(width: 8),
-          MusicFlowButton(
-            label: s.t('haos.editor.save'),
-            onPressed: _save,
-          ),
+          MusicFlowButton(label: s.t('haos.editor.save'), onPressed: _save),
         ],
       ),
       child: Padding(
@@ -261,8 +258,7 @@ class _ViewSettingsDialogState extends ConsumerState<_ViewSettingsDialog> {
                 value: _columns,
                 options: <HaosSelectOption<int>>[
                   HaosSelectOption<int>(0, s.t('haos.wall.auto')),
-                  for (var n = 1; n <= 12; n++)
-                    HaosSelectOption<int>(n, '$n'),
+                  for (var n = 1; n <= 12; n++) HaosSelectOption<int>(n, '$n'),
                 ],
                 onChanged: (v) => setState(() => _columns = v ?? 0),
               ),

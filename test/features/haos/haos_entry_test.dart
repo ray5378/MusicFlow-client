@@ -21,50 +21,55 @@ void main() {
     expect(await LocalStorage.getHaosEntryEnabled(), isFalse);
   });
 
-  test('HaosEntryNotifier reads persisted value and persists toggles', () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'haos_entry_enabled': true,
-    });
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    final loaded = await container.read(haosEntryEnabledProvider.future);
-    expect(loaded, isTrue);
-    await container.read(haosEntryEnabledProvider.notifier).setEnabled(false);
-    expect(container.read(haosEntryEnabledProvider).valueOrNull, isFalse);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('haos_entry_enabled'), isFalse);
-  });
+  test(
+    'HaosEntryNotifier reads persisted value and persists toggles',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'haos_entry_enabled': true,
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final loaded = await container.read(haosEntryEnabledProvider.future);
+      expect(loaded, isTrue);
+      await container.read(haosEntryEnabledProvider.notifier).setEnabled(false);
+      expect(container.read(haosEntryEnabledProvider).valueOrNull, isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('haos_entry_enabled'), isFalse);
+    },
+  );
 
-  test('reorderCategoryVisible keeps hidden HAOS slot and reorders visible',
-      () async {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    await container.read(navOrderProvider.future);
-    final notifier = container.read(navOrderProvider.notifier);
+  test(
+    'reorderCategoryVisible keeps hidden HAOS slot and reorders visible',
+    () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await container.read(navOrderProvider.future);
+      final notifier = container.read(navOrderProvider.notifier);
 
-    // HAOS 关闭：可见列表为 9 项，把 explore(0) 移到 Reorderable newIndex=3
-    // （语义为插到原索引 3 之前，即落位到可见索引 2）。
-    await notifier.reorderCategoryVisible(0, 3, showHaos: false);
-    final after = container.read(navOrderProvider).valueOrNull!.category;
-    expect(after, <String>[
-      CategoryNavIds.favorites,
-      CategoryNavIds.playlists,
-      CategoryNavIds.explore,
-      CategoryNavIds.study,
-      CategoryNavIds.songs,
-      CategoryNavIds.artists,
-      CategoryNavIds.albums,
-      CategoryNavIds.style,
-      CategoryNavIds.cached,
-      CategoryNavIds.haos,
-    ]);
+      // HAOS 关闭：可见列表为 9 项，把 explore(0) 移到 Reorderable newIndex=3
+      // （语义为插到原索引 3 之前，即落位到可见索引 2）。
+      await notifier.reorderCategoryVisible(0, 3, showHaos: false);
+      final after = container.read(navOrderProvider).valueOrNull!.category;
+      expect(after, <String>[
+        CategoryNavIds.favorites,
+        CategoryNavIds.playlists,
+        CategoryNavIds.explore,
+        CategoryNavIds.study,
+        CategoryNavIds.songs,
+        CategoryNavIds.artists,
+        CategoryNavIds.albums,
+        CategoryNavIds.style,
+        CategoryNavIds.cached,
+        CategoryNavIds.haos,
+      ]);
 
-    // HAOS 打开：按完整列表拖拽，haos 仍在末尾。
-    await notifier.reorderCategoryVisible(0, 2, showHaos: true);
-    final moved = container.read(navOrderProvider).valueOrNull!.category;
-    expect(moved.first, CategoryNavIds.playlists);
-    expect(moved.indexOf(CategoryNavIds.haos), 9);
-  });
+      // HAOS 打开：按完整列表拖拽，haos 仍在末尾。
+      await notifier.reorderCategoryVisible(0, 2, showHaos: true);
+      final moved = container.read(navOrderProvider).valueOrNull!.category;
+      expect(moved.first, CategoryNavIds.playlists);
+      expect(moved.indexOf(CategoryNavIds.haos), 9);
+    },
+  );
 
   test('reorderSidebarVisible keeps hidden HAOS slot', () async {
     final container = ProviderContainer();

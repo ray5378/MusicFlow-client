@@ -194,7 +194,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
     // - resumed：窗口恢复 → 刷新可见性检查并重连；
     // - inactive：仅失焦仍可见 → 继续拉流（否则一失焦摄像头就黑屏）。
     // 移动端保持原逻辑：离开前台（非 resumed）停流省电，resumed 时重连。
-    final desktop = !kIsWeb &&
+    final desktop =
+        !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.macOS ||
             defaultTargetPlatform == TargetPlatform.linux);
@@ -256,8 +257,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
 
   bool get _connected => ref.read(haosControllerProvider).status.connected;
 
-  bool get _showVideo =>
-      !widget.editing && _connected && !_error;
+  bool get _showVideo => !widget.editing && _connected && !_error;
 
   bool get _canPlay =>
       _entityId.isNotEmpty &&
@@ -449,7 +449,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
     Logger.warnWithTag(
       'haos.camera',
       'camera $_entityId playback failed${reason == null ? '' : ': $reason'}, '
-      'auto retry $_autoRetries/2',
+          'auto retry $_autoRetries/2',
     );
     _scheduleAutoRetry();
   }
@@ -613,10 +613,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
         child = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _openExpanded,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.zoomIn,
-            child: child,
-          ),
+          child: MouseRegion(cursor: SystemMouseCursors.zoomIn, child: child),
         );
       }
     } else {
@@ -680,7 +677,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
   Widget _buildDisplayName(HaosState state) {
     final card = widget.card;
     final title = (card.title ?? '').trim();
-    if (title.isNotEmpty) return Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
+    if (title.isNotEmpty)
+      return Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
     final id = _entityId;
     final entity = id.isEmpty ? null : state.entities[id];
     // 实体名缺失且快照未到 → 占位，不用实体 ID 冒充名称。
@@ -833,9 +831,7 @@ class _CameraBarButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.14),
             shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.24),
-            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
           ),
           child: HaosIcon(icon, size: 14, color: Colors.white),
         ),

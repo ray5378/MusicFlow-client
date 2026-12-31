@@ -207,9 +207,7 @@ class HaosChipButton extends StatelessWidget {
         : selected
         ? colors.accent
         : colors.ink;
-    final bg = selected
-        ? colors.accent.withValues(alpha: 0.14)
-        : colors.raised;
+    final bg = selected ? colors.accent.withValues(alpha: 0.14) : colors.raised;
     return MusicFlowPressable(
       onPressed: onPressed,
       borderRadius: context.musicFlowRadii.control,

@@ -118,7 +118,9 @@ String formatStateText(HaEntity entity, HaosStrings s) {
             ? s.t('haos.state.wet')
             : s.t('haos.state.dry');
       }
-      return entity.state == 'on' ? s.t('haos.state.on') : s.t('haos.state.off');
+      return entity.state == 'on'
+          ? s.t('haos.state.on')
+          : s.t('haos.state.off');
     case 'light':
     case 'switch':
     case 'input_boolean':
@@ -129,7 +131,9 @@ String formatStateText(HaEntity entity, HaosStrings s) {
     case 'group':
     case 'automation':
     case 'script':
-      return entity.state == 'on' ? s.t('haos.state.on') : s.t('haos.state.off');
+      return entity.state == 'on'
+          ? s.t('haos.state.on')
+          : s.t('haos.state.off');
     case 'cover':
       return _localizedMappedState(entity.state, _coverStateKeys, s);
     case 'lock':

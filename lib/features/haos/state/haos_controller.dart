@@ -59,13 +59,16 @@ class HaosState {
 
   final bool loading;
   final bool loaded;
+
   /// 服务端全局开关关闭（403 HAOS_DISABLED）：页面显示管理员停用提示。
   final bool disabled;
   final String loadError;
   final HaosStatus status;
+
   /// 连接状态是否已从网络/WS 拿到（缓存恢复首屏时为 false，避免误闪「未配置」）。
   final bool statusKnown;
   final Map<String, HaEntity> entities;
+
   /// 实体快照是否已由服务端 WS 推送（false 时 entities 若存在只是缓存占位，
   /// 状态为空串；UI 据此把缺失实体显示为占位而非实体 ID）。
   final bool entitiesLive;
@@ -141,6 +144,7 @@ class HaosState {
 class HaosController extends Notifier<HaosState> {
   late SaveQueue _saveQueue;
   bool _disposed = false;
+
   /// 在途加载所属代际（null 表示无在途加载）。按代际去重而不是简单布尔：
   /// 旧库请求未返回时切换媒体库，新代际必须能立即发起新的加载，且旧请求
   /// 返回后不得清掉新请求的在途标记。
@@ -263,10 +267,7 @@ class HaosController extends Notifier<HaosState> {
     if ((initialLibrary?.id ?? '').isNotEmpty) {
       Future<void>.microtask(() => unawaited(_bootstrap()));
     }
-    return HaosState(
-      status: HaosStatus(),
-      dashboard: HaosDashboard(),
-    );
+    return HaosState(status: HaosStatus(), dashboard: HaosDashboard());
   }
 
   HaosApi get _api => ref.read(haosApiProvider);
@@ -292,7 +293,10 @@ class HaosController extends Notifier<HaosState> {
         _api.fetchDashboard(),
       ]);
       if (_disposed || epoch != _cacheEpoch) {
-        Logger.infoWithTag(_logTag, 'load aborted (disposed or library changed)');
+        Logger.infoWithTag(
+          _logTag,
+          'load aborted (disposed or library changed)',
+        );
         return;
       }
       final st = results[0] as HaosStatus;
@@ -502,9 +506,9 @@ class HaosController extends Notifier<HaosState> {
   // ---------- 空仪表板自愈补拉 ----------
 
   static int _countCards(HaosDashboard d) => d.views.fold<int>(
-        0,
-        (n, v) => n + v.sections.fold<int>(0, (m, s) => m + s.cards.length),
-      );
+    0,
+    (n, v) => n + v.sections.fold<int>(0, (m, s) => m + s.cards.length),
+  );
 
   /// 打开时首次 GET 返回空仪表板但 HA 已连接：延迟补拉一次。
   ///
@@ -622,9 +626,7 @@ class HaosController extends Notifier<HaosState> {
     final views = state.dashboard.views;
     final hasActive = views.any((v) => v.id == state.activeViewId);
     if (!hasActive) {
-      state = state.copyWith(
-        activeViewId: views.isEmpty ? '' : views.first.id,
-      );
+      state = state.copyWith(activeViewId: views.isEmpty ? '' : views.first.id);
     }
   }
 
@@ -748,27 +750,29 @@ class HaosController extends Notifier<HaosState> {
         : base.startsWith('http://')
         ? 'ws://${base.substring(7)}'
         : base;
-    final uri = Uri.parse('$wsBase/ws/haos').replace(
-      queryParameters: <String, String>{'token': token},
-    );
+    final uri = Uri.parse(
+      '$wsBase/ws/haos',
+    ).replace(queryParameters: <String, String>{'token': token});
     try {
       final channel = WebSocketChannel.connect(uri);
       _ws = channel;
       // ready 必须显式捕获：连接被拒时错误发生在 ready 上而非 stream 上。
       unawaited(
-        channel.ready.then((_) {
-          if (_disposed || _ws != channel) return;
-          _wsAttempt = 0;
-          state = state.copyWith(wsConnected: true);
-          // 后台常驻自愈：连接建立时若仪表板尚未加载（如启动早期服务端
-          // 暂不可达，load 失败后由 WS 兜底），补拉一次确保布局/状态就绪。
-          if (!state.loaded && !state.loading && !state.disabled) {
-            unawaited(load());
-          }
-        }).catchError((Object e) {
-          Logger.warnWithTag(_logTag, 'ws/haos connect failed', e);
-          _handleWsClosed(channel);
-        }),
+        channel.ready
+            .then((_) {
+              if (_disposed || _ws != channel) return;
+              _wsAttempt = 0;
+              state = state.copyWith(wsConnected: true);
+              // 后台常驻自愈：连接建立时若仪表板尚未加载（如启动早期服务端
+              // 暂不可达，load 失败后由 WS 兜底），补拉一次确保布局/状态就绪。
+              if (!state.loaded && !state.loading && !state.disabled) {
+                unawaited(load());
+              }
+            })
+            .catchError((Object e) {
+              Logger.warnWithTag(_logTag, 'ws/haos connect failed', e);
+              _handleWsClosed(channel);
+            }),
       );
       _wsSub = channel.stream.listen(
         _onWsMessage,
@@ -827,13 +831,19 @@ class HaosController extends Notifier<HaosState> {
         }
       }
       var st = state.status;
-      if (msg['haVersion'] is String && (msg['haVersion'] as String).isNotEmpty) {
+      if (msg['haVersion'] is String &&
+          (msg['haVersion'] as String).isNotEmpty) {
         st = st.copyWith(haVersion: msg['haVersion'] as String);
       }
       if (msg['lastSyncAt'] is String) {
         st = st.copyWith(lastSyncAt: msg['lastSyncAt'] as String);
       }
-      state = state.copyWith(entities: map, areas: areaList, status: st, entitiesLive: true);
+      state = state.copyWith(
+        entities: map,
+        areas: areaList,
+        status: st,
+        entitiesLive: true,
+      );
       // 快照带来最新实体静态元数据与区域名 → 写回缓存（仍不含实时状态）。
       unawaited(_writeCache());
     } else if (type == 'haos_state_changed') {
@@ -867,8 +877,7 @@ class HaosController extends Notifier<HaosState> {
 
   void _scheduleWsReconnect() {
     if (_disposed || _wsClosedByUser) return;
-    final delay = _wsBackoffMs[
-        _wsAttempt.clamp(0, _wsBackoffMs.length - 1)];
+    final delay = _wsBackoffMs[_wsAttempt.clamp(0, _wsBackoffMs.length - 1)];
     _wsAttempt += 1;
     _clearWsTimer();
     _wsReconnectTimer = Timer(Duration(milliseconds: delay), () {
@@ -984,5 +993,6 @@ class HaosController extends Notifier<HaosState> {
 
 /// keep-alive（非 autoDispose）：登录后即由应用壳实例化并常驻后台，保持
 /// HA WS 连接与卡片状态实时；离开 HAOS 页面不断连，登出/换库时重置。
-final haosControllerProvider =
-    NotifierProvider<HaosController, HaosState>(HaosController.new);
+final haosControllerProvider = NotifierProvider<HaosController, HaosState>(
+  HaosController.new,
+);

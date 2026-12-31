@@ -193,9 +193,7 @@ class _SectionBlock extends ConsumerWidget {
       if (batch.isEmpty) return;
       blocks.add(
         _SpanGrid(
-          key: ValueKey<String>(
-            'haos-batch-${section.id}-$batchStartIndex',
-          ),
+          key: ValueKey<String>('haos-batch-${section.id}-$batchStartIndex'),
           view: view,
           section: section,
           cards: List<HaosCard>.of(batch),
@@ -448,7 +446,6 @@ class _SpanGrid extends StatelessWidget {
       ),
     );
   }
-
 }
 
 class _DragData {
@@ -618,7 +615,11 @@ class _CardItem extends StatelessWidget {
                         border: Border.all(color: colors.accent),
                       ),
                       child: Center(
-                        child: HaosIcon('mdi:drag', size: 22, color: colors.accent),
+                        child: HaosIcon(
+                          'mdi:drag',
+                          size: 22,
+                          color: colors.accent,
+                        ),
                       ),
                     ),
                   ),
@@ -734,13 +735,7 @@ class _EditorOverlay extends StatelessWidget {
       value: value,
       enabled: enabled,
       height: 36,
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 13,
-          color: color,
-        ),
-      ),
+      child: Text(label, style: TextStyle(fontSize: 13, color: color)),
     );
   }
 
@@ -963,10 +958,7 @@ class _SectionBar extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: colors.raised,
                   borderRadius: context.musicFlowRadii.surface,
-                  border: Border.all(
-                    color: colors.controlBoundary,
-                    width: 2,
-                  ),
+                  border: Border.all(color: colors.controlBoundary, width: 2),
                 ),
                 child: HaosIcon(
                   'mdi:dots-horizontal',

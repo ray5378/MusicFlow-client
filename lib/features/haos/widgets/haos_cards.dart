@@ -127,9 +127,7 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
         !widget.editing;
     final stateText = entity != null
         ? formatStateText(entity, s)
-        : (pending
-              ? s.t('haos.state.pending')
-              : s.t('haos.state.unavailable'));
+        : (pending ? s.t('haos.state.pending') : s.t('haos.state.unavailable'));
 
     String? hint;
     if (pending) {
@@ -150,9 +148,7 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
     final textColor = onAccent
         ? colors.onAccent
         : (neutral ? colors.muted : colors.ink);
-    final bg = active
-        ? (neutral ? colors.raised : accent)
-        : colors.raised;
+    final bg = active ? (neutral ? colors.raised : accent) : colors.raised;
     final pressedBg = onAccent
         ? Color.alphaBlend(Colors.black.withValues(alpha: 0.12), accent)
         : Color.alphaBlend(accent.withValues(alpha: 0.26), colors.raised);
@@ -175,7 +171,8 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
       width: double.infinity,
       height: widget.cellHeight,
       constraints: BoxConstraints(
-        minHeight: widget.cellHeight ?? (widget.cellWidth > 0 ? widget.cellWidth : 88),
+        minHeight:
+            widget.cellHeight ?? (widget.cellWidth > 0 ? widget.cellWidth : 88),
       ),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
@@ -199,9 +196,7 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
               ),
             if (showIcon && (showName || showState)) const SizedBox(height: 6),
             if (showName)
-              widget.cellHeight != null
-                  ? Flexible(child: nameText)
-                  : nameText,
+              widget.cellHeight != null ? Flexible(child: nameText) : nameText,
             if (showState) ...<Widget>[
               const SizedBox(height: 2),
               Text(

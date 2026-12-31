@@ -136,10 +136,11 @@ void main() {
     });
 
     test('lists available domains and used areas only', () {
-      expect(
-        listAvailableDomains(entities, false),
-        <String>['light', 'sensor', 'switch'],
-      );
+      expect(listAvailableDomains(entities, false), <String>[
+        'light',
+        'sensor',
+        'switch',
+      ]);
       expect(
         // 结果按区域名称排序（书 < 客）。
         listAvailableAreas(entities, areas).map((a) => a.areaId),
@@ -202,22 +203,13 @@ void main() {
         cards: <HaosCard>[HaosCard(id: 'c3', type: 'tile')],
       );
       final sections = <HaosSection>[a, b];
-      expect(
-        moveSection(sections, 's1', 1).map((s) => s.id),
-        <String>['s2', 's1'],
-      );
-      expect(moveSection(sections, 's1', -1).map((s) => s.id), [
-        's1',
+      expect(moveSection(sections, 's1', 1).map((s) => s.id), <String>[
         's2',
+        's1',
       ]);
-      expect(
-        clearSection(sections, 's1').first.cards,
-        isEmpty,
-      );
-      expect(
-        deleteSection(sections, 's1').map((s) => s.id),
-        <String>['s2'],
-      );
+      expect(moveSection(sections, 's1', -1).map((s) => s.id), ['s1', 's2']);
+      expect(clearSection(sections, 's1').first.cards, isEmpty);
+      expect(deleteSection(sections, 's1').map((s) => s.id), <String>['s2']);
       expect(
         reorderSectionCards(sections, 's1', 0, 1).first.cards.map((c) => c.id),
         <String>['c2', 'c1'],
@@ -228,7 +220,8 @@ void main() {
     });
 
     test('cloneCardWithNewIds regenerates grid children ids', () {
-      final child = HaosCard(id: 'c1', type: 'tile')..entities = <String>['light.a'];
+      final child = HaosCard(id: 'c1', type: 'tile')
+        ..entities = <String>['light.a'];
       final grid = HaosCard(id: 'g1', type: 'grid')
         ..columns = 3
         ..square = true

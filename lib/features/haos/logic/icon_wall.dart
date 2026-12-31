@@ -12,14 +12,18 @@ const double iconWallColumnMinWidth = 320;
 const double iconWallColumnGap = 32;
 const double iconWallColumnGapNarrow = 8;
 const double iconWallNarrowBreakpoint = 600;
+
 /// 图标墙整块最大宽度（对应 HA sections 单列 section 上限 500px）。
 const double iconWallMaxWidth = 500;
+
 /// 图标墙格间距（grid section 内部默认 8px）。
 const double iconWallGap = 8;
 const int iconWallMinColumns = 1;
 const int iconWallMaxColumns = 12;
+
 /// 每行最多并排的分区列数（HA sections 视图 DEFAULT_MAX_COLUMNS = 4）。
 const int iconWallMaxSectionColumns = 4;
+
 /// 分区换行时的行间距（HA sections 视图 --row-gap 默认 24px）。
 const double iconWallSectionRowGap = 24;
 
@@ -66,9 +70,11 @@ double estimateTileCellHeight(
   if (!showIcon && !showName && !showState) return 0;
   const padding = 16.0;
   final baseIconHeight =
-      (card.iconHeight != null && card.iconHeight! >= 28 && card.iconHeight! <= 64)
-          ? card.iconHeight!.toDouble()
-          : 40.0;
+      (card.iconHeight != null &&
+          card.iconHeight! >= 28 &&
+          card.iconHeight! <= 64)
+      ? card.iconHeight!.toDouble()
+      : 40.0;
   final fitted = cellWidth > 0
       ? math.max(20.0, (cellWidth * 0.44).roundToDouble())
       : baseIconHeight;
@@ -112,7 +118,8 @@ String nextViewId(List<HaosView> views) {
 }
 
 /// 新建一个匿名空分区。
-HaosSection createSection() => HaosSection(id: genHaosId('s'), cards: <HaosCard>[]);
+HaosSection createSection() =>
+    HaosSection(id: genHaosId('s'), cards: <HaosCard>[]);
 
 /// 分区整体左移/右移，不改变分区内部顺序。
 List<HaosSection> moveSection(
@@ -219,7 +226,8 @@ int resolveIconWallColumns(double containerWidth, [int? manualColumns]) {
   final gap = containerWidth <= iconWallNarrowBreakpoint
       ? iconWallColumnGapNarrow
       : iconWallColumnGap;
-  final cols = ((containerWidth - gap) / (iconWallColumnMinWidth + gap)).floor();
+  final cols = ((containerWidth - gap) / (iconWallColumnMinWidth + gap))
+      .floor();
   return _clampInt(cols, iconWallMinColumns, iconWallMaxColumns);
 }
 
@@ -274,20 +282,23 @@ IconWallSectionsLayout resolveIconWallSectionsLayout(
   final gap = containerWidth <= iconWallNarrowBreakpoint
       ? iconWallColumnGapNarrow
       : iconWallColumnGap;
-  final measured =
-      ((containerWidth - gap) / (iconWallColumnMinWidth + gap)).floor();
+  final measured = ((containerWidth - gap) / (iconWallColumnMinWidth + gap))
+      .floor();
   final perRow = math.min(
     count,
     math.min(iconWallMaxSectionColumns, math.max(1, measured)),
   );
-  final maxWidth =
-      perRow * iconWallMaxWidth + (perRow - 1) * gap;
+  final maxWidth = perRow * iconWallMaxWidth + (perRow - 1) * gap;
   final wrapperWidth = math.max(0.0, math.min(containerWidth, maxWidth));
-  final blockWidth =
-      math.max(0.0, (wrapperWidth - (perRow - 1) * gap) / perRow);
+  final blockWidth = math.max(
+    0.0,
+    (wrapperWidth - (perRow - 1) * gap) / perRow,
+  );
   final columns = resolveIconWallColumns(containerWidth, manualColumns);
-  final cellWidth =
-      math.max(0.0, (blockWidth - iconWallGap * (columns - 1)) / columns);
+  final cellWidth = math.max(
+    0.0,
+    (blockWidth - iconWallGap * (columns - 1)) / columns,
+  );
   return IconWallSectionsLayout(
     perRow: perRow,
     gap: gap,
@@ -363,8 +374,10 @@ HaosView buildSampleIconWallView(
   });
   final picked = usable.take(12).toList();
   final children = picked.map((e) {
-    return HaosCard(id: 'c_${e.entityId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}', type: 'tile')
-      ..entities = <String>[e.entityId];
+    return HaosCard(
+      id: 'c_${e.entityId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}',
+      type: 'tile',
+    )..entities = <String>[e.entityId];
   }).toList();
   final gridCard = HaosCard(id: genHaosId('c'), type: 'grid')
     ..columns = gridCardDefaultColumns

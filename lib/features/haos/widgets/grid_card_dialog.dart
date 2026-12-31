@@ -51,20 +51,13 @@ Future<HaosCard?> showGridCardDialog(
     context: context,
     useRootNavigator: true,
     barrierDismissible: false,
-    builder: (dialogContext) => _GridCardDialog(
-      strings: strings,
-      edit: edit,
-      card: card,
-    ),
+    builder: (dialogContext) =>
+        _GridCardDialog(strings: strings, edit: edit, card: card),
   );
 }
 
 class _GridCardDialog extends ConsumerStatefulWidget {
-  const _GridCardDialog({
-    required this.strings,
-    required this.edit,
-    this.card,
-  });
+  const _GridCardDialog({required this.strings, required this.edit, this.card});
 
   final HaosStrings strings;
   final bool edit;
@@ -96,7 +89,8 @@ class _GridCardDialogState extends ConsumerState<_GridCardDialog> {
       final src = widget.card!.copy();
       base = _GridDraft(
         id: src.id,
-        columns: (src.columns != null && src.columns! >= 1 && src.columns! <= 12)
+        columns:
+            (src.columns != null && src.columns! >= 1 && src.columns! <= 12)
             ? src.columns!
             : gridCardDefaultColumns,
         square: src.square != false,
@@ -199,7 +193,10 @@ class _GridCardDialogState extends ConsumerState<_GridCardDialog> {
     final cards = _draft?.cards;
     if (cards == null) return;
     final target = idx + dir;
-    if (idx < 0 || idx >= cards.length || target < 0 || target >= cards.length) {
+    if (idx < 0 ||
+        idx >= cards.length ||
+        target < 0 ||
+        target >= cards.length) {
       return;
     }
     setState(() {
@@ -426,7 +423,12 @@ class _GridCardDialogState extends ConsumerState<_GridCardDialog> {
               for (var i = 0; i < draft.cards.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: _childRow(context, draft.cards[i], i, draft.cards.length),
+                  child: _childRow(
+                    context,
+                    draft.cards[i],
+                    i,
+                    draft.cards.length,
+                  ),
                 ),
             ],
           ),
@@ -551,7 +553,8 @@ class _GridCardDialogState extends ConsumerState<_GridCardDialog> {
           const SizedBox(height: 10),
           LayoutBuilder(
             builder: (context, constraints) {
-              final w = constraints.maxWidth.isFinite && constraints.maxWidth > 0
+              final w =
+                  constraints.maxWidth.isFinite && constraints.maxWidth > 0
                   ? constraints.maxWidth
                   : 320.0;
               return GridCard(

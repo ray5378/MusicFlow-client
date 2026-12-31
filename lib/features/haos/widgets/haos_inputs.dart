@@ -129,10 +129,7 @@ class HaosSelect<T> extends StatelessWidget {
           value: hasValue ? value : null,
           isExpanded: true,
           isDense: true,
-          hint: Text(
-            '',
-            style: context.musicFlowTypography.metadata,
-          ),
+          hint: Text('', style: context.musicFlowTypography.metadata),
           icon: HaosIcon('mdi:chevron-down', size: 18, color: colors.muted),
           dropdownColor: colors.surface,
           borderRadius: context.musicFlowRadii.surface,

@@ -42,10 +42,7 @@ Future<TestGesture> _hover(WidgetTester tester, Finder target) async {
 
 // HoverFloat 内部承载上浮/底色的 AnimatedContainer。
 Finder _floatContainer(Finder within) {
-  return find.descendant(
-    of: within,
-    matching: find.byType(AnimatedContainer),
-  );
+  return find.descendant(of: within, matching: find.byType(AnimatedContainer));
 }
 
 void main() {
@@ -89,9 +86,7 @@ void main() {
     testWidgets('行形态不带扫光层（悬停后无扫光 CustomPaint）', (tester) async {
       await tester.pumpWidget(
         _wrap(
-          const HaosEntryHoverFloat(
-            child: SizedBox(width: 200, height: 48),
-          ),
+          const HaosEntryHoverFloat(child: SizedBox(width: 200, height: 48)),
         ),
       );
       final gesture = await _hover(tester, find.byType(HaosEntryHoverFloat));
@@ -160,9 +155,7 @@ void main() {
   });
 
   group('侧边栏条目接线', () {
-    testWidgets('HAOS 条目（Widget 图标）被 HaosEntryHoverFloat 包裹', (
-      tester,
-    ) async {
+    testWidgets('HAOS 条目（Widget 图标）被 HaosEntryHoverFloat 包裹', (tester) async {
       await tester.pumpWidget(
         _wrap(
           ShellSidebarActionEntry(

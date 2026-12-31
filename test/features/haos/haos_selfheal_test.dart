@@ -11,7 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 import 'package:musicflow_client/features/haos/api/haos_api.dart';
-import 'package:musicflow_client/features/haos/logic/save_queue.dart' show SaveState;
+import 'package:musicflow_client/features/haos/logic/save_queue.dart'
+    show SaveState;
 import 'package:musicflow_client/features/haos/models/haos_models.dart';
 import 'package:musicflow_client/features/haos/state/haos_controller.dart';
 
@@ -30,7 +31,9 @@ class _FakeHaosApi extends HaosApi {
   Future<HaosStatus> fetchStatus() async {
     final i = statusQueue.isEmpty
         ? 0
-        : (statusCalls < statusQueue.length ? statusCalls : statusQueue.length - 1);
+        : (statusCalls < statusQueue.length
+              ? statusCalls
+              : statusQueue.length - 1);
     statusCalls++;
     return statusQueue.isEmpty ? HaosStatus() : statusQueue[i];
   }
@@ -74,8 +77,10 @@ HaosDashboard _oneCardDashboard() {
   return HaosDashboard(views: <HaosView>[view]);
 }
 
-int _countCards(HaosDashboard d) =>
-    d.views.fold<int>(0, (n, v) => n + v.sections.fold<int>(0, (m, s) => m + s.cards.length));
+int _countCards(HaosDashboard d) => d.views.fold<int>(
+  0,
+  (n, v) => n + v.sections.fold<int>(0, (m, s) => m + s.cards.length),
+);
 
 HaosController _notifier(ProviderContainer container) {
   // autoDispose provider 无 listener 会被即时销毁（真实页面有 watch），
@@ -139,7 +144,9 @@ void main() {
   test('load: 连接未建立（connected=false）→ 不补拉', () {
     fakeAsync((async) {
       final api = _FakeHaosApi();
-      api.statusQueue = <HaosStatus>[HaosStatus(configured: true, connected: false)];
+      api.statusQueue = <HaosStatus>[
+        HaosStatus(configured: true, connected: false),
+      ];
       api.dashQueue = <HaosDashboardResponse>[
         HaosDashboardResponse(version: 1, dashboard: HaosDashboard()),
       ];
@@ -165,11 +172,11 @@ void main() {
     ];
     api.putBehaviors = <Object Function()>[
       () => throw HaosApiException(
-            statusCode: 409,
-            code: 'VERSION_CONFLICT',
-            message: 'dashboard version conflict',
-            currentVersion: 9,
-          ),
+        statusCode: 409,
+        code: 'VERSION_CONFLICT',
+        message: 'dashboard version conflict',
+        currentVersion: 9,
+      ),
       () => 10,
     ];
     final container = ProviderContainer(
@@ -204,17 +211,17 @@ void main() {
     ];
     api.putBehaviors = <Object Function()>[
       () => throw HaosApiException(
-            statusCode: 409,
-            code: 'VERSION_CONFLICT',
-            message: 'conflict',
-            currentVersion: 9,
-          ),
+        statusCode: 409,
+        code: 'VERSION_CONFLICT',
+        message: 'conflict',
+        currentVersion: 9,
+      ),
       () => throw HaosApiException(
-            statusCode: 409,
-            code: 'VERSION_CONFLICT',
-            message: 'conflict again',
-            currentVersion: 12,
-          ),
+        statusCode: 409,
+        code: 'VERSION_CONFLICT',
+        message: 'conflict again',
+        currentVersion: 12,
+      ),
     ];
     final container = ProviderContainer(
       overrides: <Override>[haosApiProvider.overrideWithValue(api)],
