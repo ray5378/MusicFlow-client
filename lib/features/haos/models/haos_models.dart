@@ -331,6 +331,11 @@ class HaArea {
   final String areaId;
   final String name;
 
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'area_id': areaId,
+    'name': name,
+  };
+
   static HaArea? fromJson(dynamic raw) {
     if (raw is! Map) return null;
     final id = raw['area_id'];

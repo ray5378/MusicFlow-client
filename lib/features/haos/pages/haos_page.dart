@@ -102,6 +102,10 @@ class _HaosPageState extends ConsumerState<HaosPage> {
         }
       } else {
         await _ctl.refreshStatus();
+        if (!mounted) return;
+        final after = ref.read(haosControllerProvider);
+        // 已有内容（含本地缓存首屏）：后台再刷新一次仪表板配置，不阻塞展示。
+        if (!after.disabled) unawaited(_ctl.load());
       }
       if (!mounted) return;
       final now = ref.read(haosControllerProvider);
@@ -377,8 +381,13 @@ class _HaosPageState extends ConsumerState<HaosPage> {
     final s = _strings;
     if (s == null) return;
     final state = ref.read(haosControllerProvider);
+    // 占位实体（缓存首屏、状态未刷新）不参与示例布局生成。
     final hasUsable = state.entityList.any(
-      (e) => !e.hidden && !e.disabled && e.state != 'unavailable',
+      (e) =>
+          e.state.isNotEmpty &&
+          !e.hidden &&
+          !e.disabled &&
+          e.state != 'unavailable',
     );
     if (!hasUsable) {
       haosToast(context, s.t('haos.wall.sampleEmpty'), error: true);
@@ -466,14 +475,17 @@ class _HaosPageState extends ConsumerState<HaosPage> {
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: _statusDotColor(colors, st),
+                  color: state.statusKnown
+                      ? _statusDotColor(colors, st)
+                      : colors.muted,
                   shape: BoxShape.circle,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _statusText(s, st),
+                  // 缓存首屏时连接状态尚未刷新：显示加载文案，不误报「未配置」。
+                  state.statusKnown ? _statusText(s, st) : s.t('haos.loading'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.musicFlowTypography.metadata.copyWith(
@@ -496,7 +508,8 @@ class _HaosPageState extends ConsumerState<HaosPage> {
         ),
         PopupMenuItem<String>(
           value: 'edit',
-          enabled: !_finishing,
+          // 后台刷新（load）进行中禁用编辑：避免基于过期版本编辑后保存冲突。
+          enabled: !_finishing && !state.loading,
           child: _menuRow(
             s,
             editing ? 'mdi:check' : 'mdi:pencil',
@@ -962,8 +975,10 @@ class _HaosPageState extends ConsumerState<HaosPage> {
             child: ListView(
               padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 120),
               children: <Widget>[
-              if (state.loaded && !state.status.configured)
-                  _buildBanner(
+              if (state.loaded &&
+                  state.statusKnown &&
+                  !state.status.configured)
+                _buildBanner(
                     icon: 'mdi:information-outline',
                     text: s.t('haos.connection.notConfiguredHint'),
                     border: colors.accent.withValues(alpha: 0.35),
@@ -986,6 +1001,21 @@ class _HaosPageState extends ConsumerState<HaosPage> {
                       label: s.t('haos.conflict.reload'),
                       dense: true,
                       onPressed: () => unawaited(_onReloadDashboard()),
+                    ),
+                  ),
+                // 已用本地缓存渲染首屏但本次后台刷新失败：保留缓存内容可看，
+                // 顶部提示并提供重试（不退回整页错误态）。
+                if (state.loaded && state.loadError.isNotEmpty)
+                  _buildBanner(
+                    icon: 'mdi:alert-outline',
+                    text: s.t('haos.refreshFailed'),
+                    border: colors.error.withValues(alpha: 0.45),
+                    background: colors.error.withValues(alpha: 0.10),
+                    foreground: colors.error,
+                    action: HaosChipButton(
+                      label: s.t('haos.retry'),
+                      dense: true,
+                      onPressed: () => unawaited(_reloadPage()),
                     ),
                   ),
                 const SizedBox(height: 14),

@@ -60,6 +60,11 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
         : '';
     final state = ref.watch(haosControllerProvider);
     final entity = entityId.isEmpty ? null : state.entities[entityId];
+    // 缓存占位实体（state 空串）或实时快照未到且无缓存元数据：状态未刷新，
+    // 显示占位文本并禁用点击控制（不用旧状态/实体 ID 误导用户）。
+    final pending =
+        (entity != null && entity.state.isEmpty) ||
+        (entity == null && !state.entitiesLive);
     final entityOv = state.dashboard.entityOverrides[entityId];
     final cardRow = card.rows?[entityId];
     final colors = context.musicFlowColors;
@@ -88,6 +93,9 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
         row: cardRow,
         entityOverride: entityOv,
       );
+    } else if (!state.entitiesLive) {
+      // 首屏实时快照未到且无缓存元数据：先占位，不把实体 ID 当名称显示。
+      displayName = '…';
     } else {
       displayName = entityId;
     }
@@ -102,6 +110,7 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
     final unavailable = entity == null || isEntityUnavailable(entity);
     final active =
         entity != null &&
+        !pending &&
         (entity.state == 'on' ||
             entity.state == 'open' ||
             entity.state == 'locked' ||
@@ -111,13 +120,21 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
         ? getIconWallAction(entity, state.status.toggleDomains)
         : null;
     final clickable =
-        entity != null && !unavailable && action != null && !widget.editing;
+        entity != null &&
+        !pending &&
+        !unavailable &&
+        action != null &&
+        !widget.editing;
     final stateText = entity != null
         ? formatStateText(entity, s)
-        : s.t('haos.state.unavailable');
+        : (pending
+              ? s.t('haos.state.pending')
+              : s.t('haos.state.unavailable'));
 
     String? hint;
-    if (!state.status.connected) {
+    if (pending) {
+      hint = s.t('haos.control.pending');
+    } else if (!state.status.connected) {
       hint = s.t('haos.control.notConnected');
     } else if (entity != null && isEntityUnavailable(entity)) {
       hint = s.t('haos.control.entityUnavailable');
@@ -305,6 +322,9 @@ class CardEntities extends ConsumerWidget {
       if (i > 0) {
         rows.add(Divider(height: 1, color: colors.divider));
       }
+      // 该实体既无实时快照也无缓存元数据：快照未到前显示占位（不用实体 ID
+      // 充当名称）；快照已到仍缺失则按原样显示实体 ID + 不可用。
+      final missingPending = !state.entitiesLive;
       if (entity == null) {
         rows.add(
           Padding(
@@ -318,13 +338,17 @@ class CardEntities extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        id,
+                        missingPending ? '…' : id,
                         style: context.musicFlowTypography.label.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       Text(
-                        strings.t('haos.state.unavailable'),
+                        strings.t(
+                          missingPending
+                              ? 'haos.state.pending'
+                              : 'haos.state.unavailable',
+                        ),
                         style: context.musicFlowTypography.metadata.copyWith(
                           color: colors.muted,
                         ),
@@ -338,6 +362,9 @@ class CardEntities extends ConsumerWidget {
         );
         continue;
       }
+      // 缓存占位实体（state 空串）：状态未刷新 → 显示名称/图标占位，不渲染
+      // 控制控件（防止用旧状态误判而误点开关）。
+      final pending = entity.state.isEmpty;
       final name = resolveEntityName(
         entity,
         row: cardRow,
@@ -410,8 +437,10 @@ class CardEntities extends ConsumerWidget {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    EntityControl(entity: entity, strings: strings),
+                    if (!pending) ...<Widget>[
+                      const SizedBox(height: 6),
+                      EntityControl(entity: entity, strings: strings),
+                    ],
                   ],
                 ),
               ),

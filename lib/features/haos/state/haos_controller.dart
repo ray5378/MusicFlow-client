@@ -14,6 +14,7 @@ import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/library/library_provider.dart';
 
 import '../api/haos_api.dart';
+import '../logic/haos_cache.dart';
 import '../logic/icon_map.dart';
 import '../logic/icon_wall.dart';
 import '../logic/save_queue.dart';
@@ -40,7 +41,9 @@ class HaosState {
     this.disabled = false,
     this.loadError = '',
     required this.status,
+    this.statusKnown = false,
     this.entities = const <String, HaEntity>{},
+    this.entitiesLive = false,
     this.areas = const <HaArea>[],
     required this.dashboard,
     this.version = 0,
@@ -60,7 +63,12 @@ class HaosState {
   final bool disabled;
   final String loadError;
   final HaosStatus status;
+  /// 连接状态是否已从网络/WS 拿到（缓存恢复首屏时为 false，避免误闪「未配置」）。
+  final bool statusKnown;
   final Map<String, HaEntity> entities;
+  /// 实体快照是否已由服务端 WS 推送（false 时 entities 若存在只是缓存占位，
+  /// 状态为空串；UI 据此把缺失实体显示为占位而非实体 ID）。
+  final bool entitiesLive;
   final List<HaArea> areas;
   final HaosDashboard dashboard;
   final int version;
@@ -88,7 +96,9 @@ class HaosState {
     bool? disabled,
     String? loadError,
     HaosStatus? status,
+    bool? statusKnown,
     Map<String, HaEntity>? entities,
+    bool? entitiesLive,
     List<HaArea>? areas,
     HaosDashboard? dashboard,
     int? version,
@@ -108,7 +118,9 @@ class HaosState {
       disabled: disabled ?? this.disabled,
       loadError: loadError ?? this.loadError,
       status: status ?? this.status,
+      statusKnown: statusKnown ?? this.statusKnown,
       entities: entities ?? this.entities,
+      entitiesLive: entitiesLive ?? this.entitiesLive,
       areas: areas ?? this.areas,
       dashboard: dashboard ?? this.dashboard,
       version: version ?? this.version,
@@ -129,9 +141,15 @@ class HaosState {
 class HaosController extends Notifier<HaosState> {
   late SaveQueue _saveQueue;
   bool _disposed = false;
-  bool _loadInFlight = false;
+  /// 在途加载所属代际（null 表示无在途加载）。按代际去重而不是简单布尔：
+  /// 旧库请求未返回时切换媒体库，新代际必须能立即发起新的加载，且旧请求
+  /// 返回后不得清掉新请求的在途标记。
+  int? _loadInFlightEpoch;
   Timer? _emptyRefetchTimer;
   bool _emptyRefetchScheduled = false;
+
+  /// 缓存代际：切换媒体库/登出/清缓存时自增，用来淘汰在途的缓存读写与旧库加载。
+  int _cacheEpoch = 0;
 
   /// 最新状态快照。dispose 回调里禁止读 `state` getter：元素已被
   /// invalidate 标记为过期，riverpod 的 Notifier.state getter 会先 flush，
@@ -181,6 +199,8 @@ class HaosController extends Notifier<HaosState> {
             state = state.copyWith(saveState: SaveState.saving);
           case SaveState.saved:
             state = state.copyWith(saveState: SaveState.saved, saveError: '');
+            // 保存成功（state.version 已由 onVersion 更新）→ 立即写回本地缓存。
+            unawaited(_writeCache());
           case SaveState.error:
             if (event.conflict) {
               state = state.copyWith(
@@ -226,10 +246,9 @@ class HaosController extends Notifier<HaosState> {
       Logger.infoWithTag(_logTag, 'active library changed $prevId -> $nextId');
       disconnectSocket();
       _jwt = null;
+      _cacheEpoch++;
       state = HaosState(status: HaosStatus(), dashboard: HaosDashboard());
-      if (nextId.isNotEmpty) {
-        unawaited(_backgroundConnect());
-      }
+      unawaited(_handleLibrarySwitch(nextId));
     });
     // keep-alive 控制器可能在页面外（登录监听器）首次实例化，此时活跃库
     // 已就绪：立即后台连接，保证登录后无需进入 HAOS 页即有实时卡片状态。
@@ -242,7 +261,7 @@ class HaosController extends Notifier<HaosState> {
       Logger.warnWithTag(_logTag, 'read active library failed: $e');
     }
     if ((initialLibrary?.id ?? '').isNotEmpty) {
-      Future<void>.microtask(() => unawaited(_backgroundConnect()));
+      Future<void>.microtask(() => unawaited(_bootstrap()));
     }
     return HaosState(
       status: HaosStatus(),
@@ -254,29 +273,45 @@ class HaosController extends Notifier<HaosState> {
 
   // ---------- 加载 ----------
   Future<void> load() async {
-    if (_disposed || _loadInFlight) return;
-    _loadInFlight = true;
+    if (_disposed || _loadInFlightEpoch == _cacheEpoch) return;
+    _loadInFlightEpoch = _cacheEpoch;
     try {
       await _loadInner();
     } finally {
-      _loadInFlight = false;
+      if (_loadInFlightEpoch == _cacheEpoch) _loadInFlightEpoch = null;
     }
   }
 
   Future<void> _loadInner() async {
     if (_disposed) return;
+    final epoch = _cacheEpoch;
     state = state.copyWith(loading: true, loadError: '', disabled: false);
     try {
       final results = await Future.wait<dynamic>(<Future<dynamic>>[
         _api.fetchStatus(),
         _api.fetchDashboard(),
       ]);
-      if (_disposed) {
-        Logger.infoWithTag(_logTag, 'load aborted (disposed mid-flight)');
+      if (_disposed || epoch != _cacheEpoch) {
+        Logger.infoWithTag(_logTag, 'load aborted (disposed or library changed)');
         return;
       }
       final st = results[0] as HaosStatus;
       final db = results[1] as HaosDashboardResponse;
+      // 编辑中/自动保存在途：不得用服务端数据覆盖本地草稿（只刷新连接状态）。
+      if (state.editing || _saveQueue.hasPending) {
+        state = state.copyWith(
+          loading: false,
+          status: st,
+          statusKnown: true,
+          disabled: false,
+          loadError: '',
+        );
+        Logger.infoWithTag(
+          _logTag,
+          'dashboard load skipped (editing or save pending)',
+        );
+        return;
+      }
       _saveQueue.reset();
       state = state.copyWith(
         loading: false,
@@ -284,6 +319,7 @@ class HaosController extends Notifier<HaosState> {
         disabled: false,
         loadError: '',
         status: st,
+        statusKnown: true,
         version: db.version,
         dashboard: db.dashboard,
         conflict: false,
@@ -292,6 +328,7 @@ class HaosController extends Notifier<HaosState> {
         saveError: '',
       );
       _ensureViews();
+      unawaited(_writeCache());
       final cards = _countCards(state.dashboard);
       Logger.infoWithTag(
         _logTag,
@@ -302,13 +339,14 @@ class HaosController extends Notifier<HaosState> {
         _scheduleEmptyRefetch();
       }
     } on HaosApiException catch (e) {
-      if (_disposed) return;
+      if (_disposed || epoch != _cacheEpoch) return;
       Logger.warnWithTag(
         _logTag,
         'dashboard load failed status=${e.statusCode} code=${e.code}',
         e,
       );
       if (e.isDisabled) {
+        unawaited(_clearCache());
         state = state.copyWith(
           loading: false,
           loaded: false,
@@ -319,19 +357,20 @@ class HaosController extends Notifier<HaosState> {
       }
       state = state.copyWith(loading: false, loadError: e.message);
     } catch (e) {
-      if (_disposed) return;
+      if (_disposed || epoch != _cacheEpoch) return;
       state = state.copyWith(loading: false, loadError: '$e');
     }
   }
 
-  /// 登录后后台常驻连接（不依赖 HAOS 页面是否打开）：仪表板未加载则先拉取，
-  /// 随后建立 WS 保持实体状态实时。
+  /// 登录后后台常驻连接（不依赖 HAOS 页面是否打开）：先拉最新仪表板/状态，
+  /// 随后建立 WS 保持实体状态实时。已有本地缓存首屏时同样执行（后台静默
+  /// 刷新并替换，不阻塞已显示的缓存内容）。
   ///
   /// 摄像头不受影响：拉流由 haosCameraVisible 三重门控控制，仅当摄像头卡片
   /// 实际显示到画面时才开始加载；后台连接只同步实体状态数据。
   Future<void> _backgroundConnect() async {
     if (_disposed) return;
-    if (!state.loaded && !state.loading && !state.disabled) {
+    if (!state.loading && !state.disabled) {
       await load();
       if (_disposed) return;
     }
@@ -339,14 +378,120 @@ class HaosController extends Notifier<HaosState> {
     await connectSocket();
   }
 
+  // ---------- 本地缓存（配置 + 实体静态元数据，不含实体实时状态） ----------
+
+  /// 启动入口：先恢复本地缓存渲染首屏，再后台刷新（网络失败时保留缓存可看）。
+  Future<void> _bootstrap() async {
+    if (_disposed) return;
+    await _restoreCache();
+    if (_disposed) return;
+    await _backgroundConnect();
+  }
+
+  /// 切换媒体库/登出：清空当前缓存后再按新库重新初始化。
+  Future<void> _handleLibrarySwitch(String nextLibraryId) async {
+    await _clearCache();
+    if (_disposed || nextLibraryId.isEmpty) return;
+    await _bootstrap();
+  }
+
+  Future<void> _clearCache() async {
+    _cacheEpoch++;
+    if (_disposed) return;
+    try {
+      await HaosCacheStore.clear();
+    } catch (e) {
+      Logger.warnWithTag(_logTag, 'cache clear failed', e);
+    }
+  }
+
+  String _libraryId() {
+    try {
+      return ref.read(activeLibraryProvider)?.id ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// 用本地缓存先渲染首屏（不联网）。仅当缓存属于当前「服务端 + 媒体库」时采用。
+  Future<void> _restoreCache() async {
+    if (_disposed || state.loaded) return;
+    final libId = _libraryId();
+    if (libId.isEmpty) return;
+    final epoch = _cacheEpoch;
+    try {
+      final server = await _serverBase();
+      if (server.isEmpty) return;
+      final data = await HaosCacheStore.read();
+      if (data == null) return;
+      if (data.server != server || data.libraryId != libId) return;
+      if (_disposed || epoch != _cacheEpoch || state.loaded) return;
+      final placeholder = <String, HaEntity>{
+        for (final m in data.entities) m.entityId: m.toPlaceholderEntity(),
+      };
+      state = state.copyWith(
+        loading: false,
+        loaded: true,
+        disabled: false,
+        loadError: '',
+        dashboard: data.dashboard,
+        version: data.version,
+        entities: placeholder,
+        areas: data.areas,
+        conflict: false,
+        clearConflictVersion: true,
+        saveState: SaveState.idle,
+        saveError: '',
+      );
+      _ensureViews();
+      Logger.infoWithTag(
+        _logTag,
+        'cache restored version=${data.version} '
+        'views=${data.dashboard.views.length} entities=${data.entities.length}',
+      );
+    } catch (e) {
+      Logger.warnWithTag(_logTag, 'cache restore failed', e);
+    }
+  }
+
+  /// 把当前仪表板配置 + 实体静态元数据写入本地缓存（不写实体实时状态）。
+  Future<void> _writeCache() async {
+    if (_disposed) return;
+    final snap = state;
+    if (!snap.loaded || snap.disabled) return;
+    final libId = _libraryId();
+    if (libId.isEmpty) return;
+    final epoch = _cacheEpoch;
+    try {
+      final server = await _serverBase();
+      if (server.isEmpty || _disposed || epoch != _cacheEpoch) return;
+      final data = HaosCacheData(
+        server: server,
+        libraryId: libId,
+        version: snap.version,
+        dashboard: snap.dashboard,
+        areas: snap.areas,
+        entities: <HaosEntityMeta>[
+          for (final e in snap.entities.values) HaosEntityMeta.fromEntity(e),
+        ],
+        savedAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      if (_disposed || epoch != _cacheEpoch) return;
+      await HaosCacheStore.write(data);
+    } catch (e) {
+      Logger.warnWithTag(_logTag, 'cache write failed', e);
+    }
+  }
+
   Future<void> refreshStatus() async {
     try {
       final st = await _api.fetchStatus();
       if (_disposed) return;
-      state = state.copyWith(status: st, disabled: false);
+      state = state.copyWith(status: st, statusKnown: true, disabled: false);
     } on HaosApiException catch (e) {
       if (_disposed) return;
       if (e.isDisabled) {
+        unawaited(_clearCache());
         state = state.copyWith(disabled: true, loaded: false);
       }
     } catch (_) {
@@ -402,6 +547,7 @@ class HaosController extends Notifier<HaosState> {
         saveError: '',
       );
       _ensureViews();
+      unawaited(_writeCache());
     } catch (e) {
       Logger.warnWithTag(_logTag, 'empty dashboard refetch failed', e);
     }
@@ -441,6 +587,7 @@ class HaosController extends Notifier<HaosState> {
         saveError: '',
       );
       _ensureViews();
+      unawaited(_writeCache());
       return null;
     } on HaosApiException catch (e) {
       return e.message;
@@ -483,7 +630,7 @@ class HaosController extends Notifier<HaosState> {
 
   void applyStatusRaw(dynamic raw) {
     if (_disposed) return;
-    state = state.copyWith(status: state.status.merge(raw));
+    state = state.copyWith(status: state.status.merge(raw), statusKnown: true);
     if (raw is Map && raw['configured'] == false) clearRuntimeState();
   }
 
@@ -496,6 +643,7 @@ class HaosController extends Notifier<HaosState> {
     if (_disposed) return;
     state = state.copyWith(
       entities: const <String, HaEntity>{},
+      entitiesLive: false,
       areas: const <HaArea>[],
     );
   }
@@ -685,7 +833,9 @@ class HaosController extends Notifier<HaosState> {
       if (msg['lastSyncAt'] is String) {
         st = st.copyWith(lastSyncAt: msg['lastSyncAt'] as String);
       }
-      state = state.copyWith(entities: map, areas: areaList, status: st);
+      state = state.copyWith(entities: map, areas: areaList, status: st, entitiesLive: true);
+      // 快照带来最新实体静态元数据与区域名 → 写回缓存（仍不含实时状态）。
+      unawaited(_writeCache());
     } else if (type == 'haos_state_changed') {
       final id = msg['entity_id'];
       if (id is! String) return;

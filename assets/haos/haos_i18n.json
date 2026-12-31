@@ -251,7 +251,10 @@
     "domain.image": "图像",
     "disabled": "管理员已停用 HAOS 功能",
     "disabledHint": "服务端的 HAOS 功能已关闭，暂时无法查看或控制设备。",
-    "header.more": "更多"
+    "header.more": "更多",
+    "refreshFailed": "刷新失败，当前显示的是本地缓存",
+    "state.pending": "刷新中",
+    "control.pending": "状态刷新中，暂不可控制"
   },
   "en": {
     "title": "HAOS",
@@ -505,6 +508,9 @@
     "domain.image": "Image",
     "disabled": "HAOS has been disabled by the administrator",
     "disabledHint": "The HAOS feature is turned off on the server. You can't view or control devices right now.",
-    "header.more": "More"
+    "header.more": "More",
+    "refreshFailed": "Refresh failed — showing cached data",
+    "state.pending": "Refreshing",
+    "control.pending": "State refreshing — controls disabled"
   }
 }

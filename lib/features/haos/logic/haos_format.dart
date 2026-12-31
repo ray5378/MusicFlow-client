@@ -81,7 +81,9 @@ String _localizedMappedState(
 }
 
 /// 实体主状态文本（不可用/未知 → 本地化提示；数值型带单位）。
+/// state 为空串表示「缓存占位实体：实时状态尚未刷新」（不缓存旧状态，防误判）。
 String formatStateText(HaEntity entity, HaosStrings s) {
+  if (entity.state.isEmpty) return s.t('haos.state.pending');
   if (entity.state == 'unavailable') return s.t('haos.state.unavailable');
   if (entity.state == 'unknown') return s.t('haos.state.unknown');
   final attrs = entity.attributes;

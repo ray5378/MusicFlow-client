@@ -683,7 +683,10 @@ class _CardCameraState extends ConsumerState<CardCamera>
     if (title.isNotEmpty) return Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
     final id = _entityId;
     final entity = id.isEmpty ? null : state.entities[id];
-    if (entity == null) return _ellipsisText(id);
+    // 实体名缺失且快照未到 → 占位，不用实体 ID 冒充名称。
+    if (entity == null) {
+      return _ellipsisText(state.entitiesLive ? id : '…');
+    }
     final rowOverride = card.rows?[id];
     final override = state.dashboard.entityOverrides[id];
     final name = resolveEntityName(
