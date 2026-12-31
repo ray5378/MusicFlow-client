@@ -18,6 +18,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musicflow_client/core/design/music_flow_design.dart';
@@ -47,7 +48,7 @@ Future<AppLocalizations> _pump(
   WidgetTester tester, {
   Size size = const Size(900, 1400),
 }) async {
-  sharedDb ??= AppDatabase();
+  sharedDb ??= AppDatabase(executor: NativeDatabase.memory());
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);

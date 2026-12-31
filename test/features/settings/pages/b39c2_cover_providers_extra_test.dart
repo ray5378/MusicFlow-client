@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:drift/native.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/data/models/provider_config.dart';
@@ -39,7 +40,7 @@ void main() {
 
   testWidgets('fanart 保存 API Key → 落库 + invalidate 刷新为已配置（202）',
       (tester) async {
-    final db = AppDatabase();
+    final db = AppDatabase(executor: NativeDatabase.memory());
     tester.view.physicalSize = const Size(900, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
