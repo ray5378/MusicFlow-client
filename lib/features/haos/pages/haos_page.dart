@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
+import 'package:musicflow_client/core/utils/logger.dart';
 
 import '../logic/haos_strings.dart';
 import '../logic/icon_wall.dart';
@@ -82,9 +83,25 @@ class _HaosPageState extends ConsumerState<HaosPage> {
       if (!state.loaded) {
         await _ctl.load();
         if (!mounted) return;
-        final after = ref.read(haosControllerProvider);
+        var after = ref.read(haosControllerProvider);
+        // 兜底：load 在飞行中因 controller 被 autoDispose 销毁而静默夭折时，
+        // 状态会被重建为全新空态（loaded=false、无错误、不在加载）。检测到该
+        // 形态即补拉一次，避免页面停留在空仪表板且无任何提示。
+        if (!after.loaded && after.loadError.isEmpty && !after.loading) {
+          Logger.infoWithTag('haos.page', 'load silently aborted, refetching');
+          await _ctl.load();
+          if (!mounted) return;
+          after = ref.read(haosControllerProvider);
+        }
         if (after.loadError.isNotEmpty) {
           haosToast(context, after.loadError, error: true);
+          // 自愈重试：启动早期服务端地址未就绪/瞬时网络问题时，延迟重拉一次
+          // （覆盖「No host specified」等在途失败）；仍失败则保留错误态。
+          await Future<void>.delayed(const Duration(milliseconds: 2500));
+          if (!mounted) return;
+          await _ctl.load();
+          if (!mounted) return;
+          after = ref.read(haosControllerProvider);
         }
       } else {
         await _ctl.refreshStatus();
@@ -383,12 +400,13 @@ class _HaosPageState extends ConsumerState<HaosPage> {
       state.status.toggleDomains,
       title: s.t('haos.wall.sampleTitle'),
     );
-    final viewId = ref.read(haosControllerProvider).activeViewId;
-    _ctl.updateDashboard((draft) {
-      final view = _findView(draft, viewId);
-      if (view == null) return;
-      view.columns = null;
-      view.sections = sample.sections;
+    // 冲突自愈：保存命中 409 时由 controller 自动重拉服务端最新并重放样例。
+    await _ctl.applySampleLayout((draft) {
+      final view = _findView(draft, ref.read(haosControllerProvider).activeViewId);
+      if (view != null) {
+        view.columns = null;
+        view.sections = sample.sections;
+      }
     });
   }
 
@@ -410,46 +428,60 @@ class _HaosPageState extends ConsumerState<HaosPage> {
     return s.t('haos.connection.disconnected');
   }
 
-  Widget _buildHeader(HaosStrings s, HaosState state, HaosController ctl) {
+  Color _statusDotColor(MusicFlowColors colors, HaosStatus st) {
+    if (!st.configured) return colors.muted;
+    if (st.connected) return _haosGreen;
+    if (st.state == 'connecting') return _haosAmber;
+    return colors.error;
+  }
+
+  /// 视图行右侧的「更多」按钮：连接状态信息（含断线重试）、HA 连接设置、
+  /// 编辑开关统一收进此菜单（原页头三件套收编，页头不再常驻占用一行）。
+  Widget _buildMoreMenu(HaosStrings s, HaosState state, HaosController ctl) {
     final colors = context.musicFlowColors;
     final st = state.status;
-    final dotColor = !st.configured
-        ? colors.muted
-        : st.connected
-        ? _haosGreen
-        : st.state == 'connecting'
-        ? _haosAmber
-        : colors.error;
-    return Wrap(
-      spacing: 10,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: <Widget>[
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: colors.raised,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: colors.divider),
-          ),
+    final editing = state.editing;
+    return PopupMenuButton<String>(
+      tooltip: s.t('haos.header.more'),
+      position: PopupMenuPosition.under,
+      elevation: 8,
+      color: colors.raised,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: colors.divider),
+      ),
+      onSelected: (value) {
+        switch (value) {
+          case 'reconnect':
+            unawaited(ctl.reconnect());
+          case 'settings':
+            unawaited(_openConnDialog());
+          case 'edit':
+            unawaited(_toggleEditing());
+        }
+      },
+      itemBuilder: (context) => <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          enabled: false,
           child: Row(
-            mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Container(
                 width: 8,
                 height: 8,
-                decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: _statusDotColor(colors, st),
+                  shape: BoxShape.circle,
+                ),
               ),
-              const SizedBox(width: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 260),
+              const SizedBox(width: 8),
+              Expanded(
                 child: Text(
                   _statusText(s, st),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.musicFlowTypography.metadata.copyWith(
                     color: st.connected ? colors.ink : colors.muted,
-                    fontSize: 12,
+                    fontSize: 13,
                   ),
                 ),
               ),
@@ -457,32 +489,53 @@ class _HaosPageState extends ConsumerState<HaosPage> {
           ),
         ),
         if (st.configured && !st.connected)
-          HaosChipButton(
-            label: state.reconnecting
-                ? s.t('haos.connection.connecting')
-                : s.t('haos.connection.retry'),
-            icon: 'mdi:refresh',
-            dense: true,
-            onPressed: state.reconnecting
-                ? null
-                : () => unawaited(ctl.reconnect()),
+          PopupMenuItem<String>(
+            value: 'reconnect',
+            child: _menuRow(s, 'mdi:lan-disconnect', s.t('haos.connection.retry')),
           ),
-        HaosChipButton(
-          label: s.t('haos.connection.settings'),
-          icon: 'mdi:cog-outline',
-          dense: true,
-          onPressed: _openConnDialog,
+        PopupMenuItem<String>(
+          value: 'settings',
+          child: _menuRow(s, 'mdi:cog-outline', s.t('haos.connection.settings')),
         ),
-        if (state.loaded && !state.disabled)
-          HaosChipButton(
-            label: state.editing
-                ? s.t('haos.header.done')
-                : s.t('haos.header.edit'),
-            icon: state.editing ? 'mdi:check' : 'mdi:pencil',
-            dense: true,
-            selected: state.editing,
-            onPressed: _finishing ? null : () => unawaited(_toggleEditing()),
+        PopupMenuItem<String>(
+          value: 'edit',
+          enabled: !_finishing,
+          child: _menuRow(
+            s,
+            editing ? 'mdi:check' : 'mdi:pencil',
+            s.t(editing ? 'haos.header.done' : 'haos.header.edit'),
           ),
+        ),
+      ],
+      child: Container(
+        width: 34,
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: colors.raised,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: colors.divider),
+        ),
+        child: HaosIcon('mdi:dots-horizontal', size: 18, color: colors.muted),
+      ),
+    );
+  }
+
+  Widget _menuRow(HaosStrings s, String icon, String label) {
+    final colors = context.musicFlowColors;
+    return Row(
+      children: <Widget>[
+        HaosIcon(icon, size: 16, color: colors.ink),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            style: context.musicFlowTypography.body.copyWith(
+              color: colors.ink,
+              fontSize: 13,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -779,6 +832,7 @@ class _HaosPageState extends ConsumerState<HaosPage> {
             height: 34,
             onPressed: () => unawaited(_openAddCardDialog()),
           ),
+        _buildMoreMenu(s, state, ctl),
       ],
     );
 
@@ -848,14 +902,18 @@ class _HaosPageState extends ConsumerState<HaosPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 注意：ref.watch 必须先于任何 early-return。此前 watch 位于 i18n 加载态
+    // 之后，首帧（_strings 未就绪）没有任何 listener，postFrame 里的
+    // ref.read 创建 autoDispose controller 后立即被销毁，load 结果全部
+    // 静默丢弃——表现为「从主页首次进 HAOS 100% 空白，再点两次才恢复」。
+    final state = ref.watch(haosControllerProvider);
+    final ctl = ref.read(haosControllerProvider.notifier);
     final s = _strings;
     if (s == null) {
       return const MusicFlowScaffold(
         body: Center(child: CircularProgressIndicator()),
       );
     }
-    final state = ref.watch(haosControllerProvider);
-    final ctl = ref.read(haosControllerProvider.notifier);
     final colors = context.musicFlowColors;
     final hPad = context.musicFlowPageHorizontalPadding;
     final activeView = state.activeView;
@@ -882,8 +940,7 @@ class _HaosPageState extends ConsumerState<HaosPage> {
             child: ListView(
               padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 120),
               children: <Widget>[
-                _buildHeader(s, state, ctl),
-                if (state.loaded && !state.status.configured)
+              if (state.loaded && !state.status.configured)
                   _buildBanner(
                     icon: 'mdi:information-outline',
                     text: s.t('haos.connection.notConfiguredHint'),

@@ -128,6 +128,8 @@ class HaosState {
 class HaosController extends AutoDisposeNotifier<HaosState> {
   late SaveQueue _saveQueue;
   bool _disposed = false;
+  Timer? _emptyRefetchTimer;
+  bool _emptyRefetchScheduled = false;
 
   WebSocketChannel? _ws;
   StreamSubscription<dynamic>? _wsSub;
@@ -149,7 +151,14 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
               .putDashboard(payload.version, payload.dashboard);
           return SaveOutcome.ok(v);
         } on HaosApiException catch (e) {
-          if (e.isConflict) return SaveOutcome.conflict(e.currentVersion);
+          if (e.isConflict) {
+            Logger.warnWithTag(
+              _logTag,
+              'dashboard save conflict baseVersion=${payload.version} '
+              'serverVersion=${e.currentVersion}',
+            );
+            return SaveOutcome.conflict(e.currentVersion);
+          }
           return SaveOutcome.error(e.message);
         } catch (e) {
           return SaveOutcome.error('$e');
@@ -186,9 +195,15 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
       },
     );
     ref.onDispose(() {
+      Logger.infoWithTag(
+        _logTag,
+        'controller disposed loaded=${state.loaded} version=${state.version} '
+        'cards=${_countCards(state.dashboard)}',
+      );
       _disposed = true;
       _teardown();
     });
+    Logger.infoWithTag(_logTag, 'controller created');
     return HaosState(
       status: HaosStatus(),
       dashboard: HaosDashboard(),
@@ -206,7 +221,10 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
         _api.fetchStatus(),
         _api.fetchDashboard(),
       ]);
-      if (_disposed) return;
+      if (_disposed) {
+        Logger.infoWithTag(_logTag, 'load aborted (disposed mid-flight)');
+        return;
+      }
       final st = results[0] as HaosStatus;
       final db = results[1] as HaosDashboardResponse;
       _saveQueue.reset();
@@ -224,8 +242,22 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
         saveError: '',
       );
       _ensureViews();
+      final cards = _countCards(state.dashboard);
+      Logger.infoWithTag(
+        _logTag,
+        'dashboard loaded version=${db.version} views=${db.dashboard.views.length} '
+        'cards=$cards connected=${st.connected}',
+      );
+      if (cards == 0 && st.connected) {
+        _scheduleEmptyRefetch();
+      }
     } on HaosApiException catch (e) {
       if (_disposed) return;
+      Logger.warnWithTag(
+        _logTag,
+        'dashboard load failed status=${e.statusCode} code=${e.code}',
+        e,
+      );
       if (e.isDisabled) {
         state = state.copyWith(
           loading: false,
@@ -255,6 +287,79 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
     } catch (_) {
       // 状态刷新失败不打断页面，WS 会继续推送
     }
+  }
+
+  // ---------- 空仪表板自愈补拉 ----------
+
+  static int _countCards(HaosDashboard d) => d.views.fold<int>(
+        0,
+        (n, v) => n + v.sections.fold<int>(0, (m, s) => m + s.cards.length),
+      );
+
+  /// 打开时首次 GET 返回空仪表板但 HA 已连接：延迟补拉一次。
+  ///
+  /// 背景：实测出现过「打开为空、稍后重新加载就能拿到完整布局」的竞态
+  /// （首响应与多端保存并发窗口相关）。空 + 已连接时自动补拉一次，命中
+  /// 非空结果则整体替换，命中仍为空则静默放弃（真正的空仪表板不受影响）。
+  void _scheduleEmptyRefetch() {
+    if (_disposed || _emptyRefetchScheduled) return;
+    _emptyRefetchScheduled = true;
+    _emptyRefetchTimer?.cancel();
+    _emptyRefetchTimer = Timer(const Duration(milliseconds: 2000), () {
+      _emptyRefetchTimer = null;
+      unawaited(_refetchIfEmpty());
+    });
+  }
+
+  Future<void> _refetchIfEmpty() async {
+    if (_disposed || !state.loaded) return;
+    // 用户已开始编辑或自动保存在途：不得覆盖本地状态。
+    if (state.editing || _saveQueue.hasPending) return;
+    if (_countCards(state.dashboard) > 0) return;
+    try {
+      final db = await _api.fetchDashboard();
+      if (_disposed || !state.loaded) return;
+      if (state.editing || _saveQueue.hasPending) return;
+      if (_countCards(state.dashboard) > 0) return;
+      if (_countCards(db.dashboard) == 0) return;
+      Logger.infoWithTag(
+        _logTag,
+        'empty dashboard refetched version=${db.version} '
+        'cards=${_countCards(db.dashboard)}',
+      );
+      _saveQueue.reset();
+      state = state.copyWith(
+        version: db.version,
+        dashboard: db.dashboard,
+        conflict: false,
+        clearConflictVersion: true,
+        saveState: SaveState.idle,
+        saveError: '',
+      );
+      _ensureViews();
+    } catch (e) {
+      Logger.warnWithTag(_logTag, 'empty dashboard refetch failed', e);
+    }
+  }
+
+  /// 样例布局写入（带 409 冲突自愈）：应用样例 → 防抖保存；命中冲突时自动
+  /// 重拉服务端最新仪表板并重放样例再存一次；二次冲突保留冲突横幅（交由
+  /// 用户手动「重新加载」），不再把常见竞态暴露给用户。
+  Future<void> applySampleLayout(
+    void Function(HaosDashboard draft) mutate,
+  ) async {
+    updateDashboard(mutate);
+    await _saveQueue.flush();
+    if (_disposed || !state.conflict) return;
+    Logger.infoWithTag(
+      _logTag,
+      'sample save conflict, auto reload & retry '
+      'serverVersion=${state.conflictVersion}',
+    );
+    final err = await reloadDashboard();
+    if (err != null || _disposed || state.conflict) return;
+    updateDashboard(mutate);
+    await _saveQueue.flush();
   }
 
   Future<String?> reloadDashboard() async {
@@ -650,6 +755,8 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
   }
 
   void _teardown() {
+    _emptyRefetchTimer?.cancel();
+    _emptyRefetchTimer = null;
     disconnectSocket();
     _saveQueue.dispose();
   }
