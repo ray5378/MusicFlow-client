@@ -17,6 +17,11 @@ void haosToast(BuildContext context, String message, {bool error = false}) {
 }
 
 /// 确认对话框：返回 true 表示确认。
+///
+/// 注意：必须用 [HaosDialogFrame]（Dialog 普通约束布局）而不是 Material
+/// [AlertDialog]——AlertDialog 内部走 IntrinsicWidth 测量，测量链撞上
+/// 子树中的 LayoutBuilder（如 IconWall）会布局炸裂，表现为弹窗内容渲染
+/// 失败、只剩全屏 ModalBarrier 阴影（曾导致删除卡片流程卡死）。
 Future<bool> haosConfirm(
   BuildContext context, {
   required String title,
@@ -29,36 +34,37 @@ Future<bool> haosConfirm(
     context: context,
     barrierDismissible: true,
     builder: (dialogContext) {
-      final colors = dialogContext.musicFlowColors;
-      return AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: dialogContext.musicFlowRadii.scene,
+      return HaosDialogFrame(
+        title: title,
+        maxWidth: 420,
+        closeLabel: cancelLabel,
+        onClose: () => Navigator.of(dialogContext).pop(false),
+        footer: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: <Widget>[
+            MusicFlowButton.ghost(
+              label: cancelLabel,
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+            ),
+            const SizedBox(width: 8),
+            MusicFlowButton(
+              label: confirmLabel,
+              variant: destructive
+                  ? MusicFlowButtonVariant.destructive
+                  : MusicFlowButtonVariant.primary,
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
         ),
-        title: Text(title, style: dialogContext.musicFlowTypography.title),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: EdgeInsets.all(dialogContext.musicFlowSpacing.sm),
           child: Text(
             message,
             style: dialogContext.musicFlowTypography.body.copyWith(
-              color: colors.ink,
+              color: dialogContext.musicFlowColors.ink,
             ),
           ),
         ),
-        actions: <Widget>[
-          MusicFlowButton.ghost(
-            label: cancelLabel,
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-          ),
-          MusicFlowButton(
-            label: confirmLabel,
-            variant: destructive
-                ? MusicFlowButtonVariant.destructive
-                : MusicFlowButtonVariant.primary,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-          ),
-        ],
       );
     },
   );

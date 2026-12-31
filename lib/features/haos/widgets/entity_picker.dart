@@ -50,7 +50,8 @@ class _EntityPickerDialog extends ConsumerStatefulWidget {
   final List<String> lockedIds;
 
   @override
-  ConsumerState<_EntityPickerDialog> createState() => _EntityPickerDialogState();
+  ConsumerState<_EntityPickerDialog> createState() =>
+      _EntityPickerDialogState();
 }
 
 class _EntityPickerDialogState extends ConsumerState<_EntityPickerDialog> {
@@ -156,109 +157,122 @@ class _EntityPickerDialogState extends ConsumerState<_EntityPickerDialog> {
                 ),
               ),
               Divider(height: 1, color: colors.divider),
-              Padding(
-                padding: EdgeInsets.all(context.musicFlowSpacing.sm),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        SizedBox(
-                          width: 240,
-                          child: HaosTextInput(
-                            controller: _queryCtrl,
-                            hintText: s.t('haos.picker.searchPlaceholder'),
-                            prefixIcon: 'mdi:magnify',
-                            onChanged: (v) => setState(() => _query = v),
-                          ),
-                        ),
-                        HaosSelect<String>(
-                          width: 160,
-                          value: _domain,
-                          options: <HaosSelectOption<String>>[
-                            HaosSelectOption('', s.t('haos.picker.allDomains')),
-                            for (final d in domains)
-                              HaosSelectOption(d, haosDomainLabel(s, d)),
-                          ],
-                          onChanged: (v) => setState(() => _domain = v ?? ''),
-                        ),
-                        HaosSelect<String>(
-                          width: 160,
-                          value: _area,
-                          options: <HaosSelectOption<String>>[
-                            HaosSelectOption('', s.t('haos.picker.allAreas')),
-                            for (final a in areaOptions)
-                              HaosSelectOption(a.areaId, a.name),
-                            HaosSelectOption(
-                              unassignedArea,
-                              s.t('haos.picker.unassigned'),
+              // 必须用 Flexible 包裹中间区：外层 Column(mainAxisSize.min)
+              // 给非 flex 子项传无限高度约束，中间区的内层 Column 里的
+              // Flexible（实体列表）会与无限约束冲突直接布局炸裂，表现为
+              // 弹窗内容渲染失败、只剩全屏 ModalBarrier 阴影（编辑流程卡死）。
+              Flexible(
+                child: Padding(
+                  padding: EdgeInsets.all(context.musicFlowSpacing.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          SizedBox(
+                            width: 240,
+                            child: HaosTextInput(
+                              controller: _queryCtrl,
+                              hintText: s.t('haos.picker.searchPlaceholder'),
+                              prefixIcon: 'mdi:magnify',
+                              onChanged: (v) => setState(() => _query = v),
                             ),
-                          ],
-                          onChanged: (v) => setState(() => _area = v ?? ''),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: <Widget>[
-                        HaosSwitchRow(
-                          label: s.t('haos.picker.showHidden'),
-                          value: _showHiddenDisabled,
-                          onChanged: (v) =>
-                              setState(() => _showHiddenDisabled = v),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            widget.multiple
-                                ? s.t('haos.picker.entityMultiHint', <String, String>{
-                                    'count': '${_picked.length}',
-                                  })
-                                : s.t('haos.picker.entitySingleHint'),
-                            textAlign: TextAlign.end,
-                            style: context.musicFlowTypography.metadata
-                                .copyWith(color: colors.muted, fontSize: 12),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Flexible(
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 120),
-                        decoration: BoxDecoration(
-                          borderRadius: context.musicFlowRadii.surface,
-                          border: Border.all(color: colors.divider),
-                        ),
-                        padding: const EdgeInsets.all(4),
-                        child: filtered.isEmpty
-                            ? Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 24,
-                                ),
-                                child: Text(
-                                  s.t('haos.picker.empty'),
-                                  textAlign: TextAlign.center,
-                                  style: context.musicFlowTypography.metadata
-                                      .copyWith(color: colors.muted),
-                                ),
-                              )
-                            : SingleChildScrollView(
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: <Widget>[
-                                    for (final e in filtered)
-                                      _row(context, e, lockedSet),
-                                  ],
-                                ),
+                          HaosSelect<String>(
+                            width: 160,
+                            value: _domain,
+                            options: <HaosSelectOption<String>>[
+                              HaosSelectOption(
+                                '',
+                                s.t('haos.picker.allDomains'),
                               ),
+                              for (final d in domains)
+                                HaosSelectOption(d, haosDomainLabel(s, d)),
+                            ],
+                            onChanged: (v) => setState(() => _domain = v ?? ''),
+                          ),
+                          HaosSelect<String>(
+                            width: 160,
+                            value: _area,
+                            options: <HaosSelectOption<String>>[
+                              HaosSelectOption('', s.t('haos.picker.allAreas')),
+                              for (final a in areaOptions)
+                                HaosSelectOption(a.areaId, a.name),
+                              HaosSelectOption(
+                                unassignedArea,
+                                s.t('haos.picker.unassigned'),
+                              ),
+                            ],
+                            onChanged: (v) => setState(() => _area = v ?? ''),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      Row(
+                        children: <Widget>[
+                          HaosSwitchRow(
+                            label: s.t('haos.picker.showHidden'),
+                            value: _showHiddenDisabled,
+                            onChanged: (v) =>
+                                setState(() => _showHiddenDisabled = v),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              widget.multiple
+                                  ? s.t(
+                                      'haos.picker.entityMultiHint',
+                                      <String, String>{
+                                        'count': '${_picked.length}',
+                                      },
+                                    )
+                                  : s.t('haos.picker.entitySingleHint'),
+                              textAlign: TextAlign.end,
+                              style: context.musicFlowTypography.metadata
+                                  .copyWith(color: colors.muted, fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Flexible(
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 120),
+                          decoration: BoxDecoration(
+                            borderRadius: context.musicFlowRadii.surface,
+                            border: Border.all(color: colors.divider),
+                          ),
+                          padding: const EdgeInsets.all(4),
+                          child: filtered.isEmpty
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 24,
+                                  ),
+                                  child: Text(
+                                    s.t('haos.picker.empty'),
+                                    textAlign: TextAlign.center,
+                                    style: context.musicFlowTypography.metadata
+                                        .copyWith(color: colors.muted),
+                                  ),
+                                )
+                              : SingleChildScrollView(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: <Widget>[
+                                      for (final e in filtered)
+                                        _row(context, e, lockedSet),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Divider(height: 1, color: colors.divider),
@@ -276,9 +290,9 @@ class _EntityPickerDialogState extends ConsumerState<_EntityPickerDialog> {
                       label: s.t('haos.picker.confirm'),
                       onPressed: _picked.isEmpty
                           ? null
-                          : () => Navigator.of(context).pop(
-                              _picked.toList(growable: false),
-                            ),
+                          : () => Navigator.of(
+                              context,
+                            ).pop(_picked.toList(growable: false)),
                     ),
                   ],
                 ),
@@ -325,11 +339,7 @@ class _EntityPickerDialogState extends ConsumerState<_EntityPickerDialog> {
             ),
             child: Row(
               children: <Widget>[
-                HaosIcon(
-                  resolveEntityIcon(e),
-                  size: 20,
-                  color: colors.muted,
-                ),
+                HaosIcon(resolveEntityIcon(e), size: 20, color: colors.muted),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -386,8 +396,7 @@ class _EntityPickerDialogState extends ConsumerState<_EntityPickerDialog> {
                             fontSize: 11,
                           ),
                         ),
-                      if (e.hidden)
-                        _tag(context, s.t('haos.picker.hidden')),
+                      if (e.hidden) _tag(context, s.t('haos.picker.hidden')),
                       if (e.disabled)
                         _tag(context, s.t('haos.picker.disabled')),
                     ],

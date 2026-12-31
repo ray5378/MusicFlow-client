@@ -1,0 +1,48 @@
+name: HAOS Dialog Guard
+
+# HAOS 弹层阴影遮罩守卫（纯质量观察流水线，与发版完全解耦）：
+#   · 独立 workflow，不在 build-client.yml 的 needs 链上；
+#   · continue-on-error，失败只显示黄色警告，绝不阻塞 Build Client。
+#
+# 背景：HAOS 弹窗曾出现两类「弹层内容渲染失败 → 只剩全屏 ModalBarrier
+# 阴影、整个编辑流程卡死」的回归：
+#   1. Column(mainAxisSize.min) + 无限高度约束下的 Flexible（实体选择器）；
+#   2. Material AlertDialog 的 IntrinsicWidth 测量链撞上子树 LayoutBuilder
+#      （删除卡片确认框）。
+# 本守卫逐个真实打开 HAOS 全部弹层，断言内容真实渲染，任何同类回归
+# 都会在这里以测试失败暴露。
+on:
+  push:
+    branches: ['main']
+    tags: ['v*']
+  pull_request:
+    branches: ['main']
+  workflow_dispatch:
+
+jobs:
+  haos-dialogs-smoke:
+    name: HAOS dialogs render smoke (non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: 'stable'
+          cache: false
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      # 全弹窗冒烟：确认框/添加卡片/实体选择器/卡片编辑/网格卡片/
+      # 图标选择器/连接设置/移动到视图/视图设置 + 删除卡片全流程。
+      - name: All HAOS dialogs render (no shadow-only barrier)
+        run: >-
+          flutter test
+          test/features/haos/haos_dialogs_ci_test.dart
+          test/features/haos/haos_entity_picker_layout_test.dart
+        continue-on-error: true
