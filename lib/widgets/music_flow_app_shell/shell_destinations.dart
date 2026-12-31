@@ -24,6 +24,7 @@ class MusicFlowSidebarLibraryEntry {
     required this.onTap,
     this.id = '',
     this.selected = false,
+    this.iconWidget,
   });
 
   /// 稳定 id（拖拽排序持久化用）；为空时退化为按 [label] 识别。
@@ -31,6 +32,10 @@ class MusicFlowSidebarLibraryEntry {
   final String label;
   final IconData icon;
   final VoidCallback onTap;
+
+  /// 可选的 Widget 图标：为非空时渲染它而不是 [icon]（供 HAOS 官方品牌
+  /// logo 等无法用 IconData 承载的矢量图标使用）。
+  final Widget? iconWidget;
 
   /// 内容区当前正显示该入口对应的页面（侧栏高亮竖线用）。
   final bool selected;
@@ -362,11 +367,13 @@ class ShellSidebarActionEntry extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.selected = false,
+    this.iconWidget,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onPressed;
+  final Widget? iconWidget;
 
   /// 内容区当前正显示该入口对应的页面（高亮竖线 + 主题色）。
   final bool selected;
@@ -404,11 +411,13 @@ class ShellSidebarActionEntry extends StatelessWidget {
             SizedBox.square(
               dimension: context.musicFlowInteraction.minimumTouchTarget,
               child: Center(
-                child: Icon(
-                  icon,
-                  size: context.musicFlowInteraction.iconSize,
-                  color: foreground,
-                ),
+                child:
+                    iconWidget ??
+                    Icon(
+                      icon,
+                      size: context.musicFlowInteraction.iconSize,
+                      color: foreground,
+                    ),
               ),
             ),
             SizedBox(width: spacing.xxs),
@@ -507,11 +516,13 @@ class ShellSidebarIconEntry extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.selected = false,
+    this.iconWidget,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onPressed;
+  final Widget? iconWidget;
 
   /// 内容区当前正显示该入口对应的页面（高亮竖线 + 主题色）。
   final bool selected;
@@ -550,11 +561,13 @@ class ShellSidebarIconEntry extends StatelessWidget {
               SizedBox(width: spacing.xxs),
               Expanded(
                 child: Center(
-                  child: Icon(
-                    icon,
-                    size: context.musicFlowInteraction.iconSize,
-                    color: foreground,
-                  ),
+                  child:
+                      iconWidget ??
+                      Icon(
+                        icon,
+                        size: context.musicFlowInteraction.iconSize,
+                        color: foreground,
+                      ),
                 ),
               ),
             ],

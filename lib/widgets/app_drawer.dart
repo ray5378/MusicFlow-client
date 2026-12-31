@@ -4,6 +4,7 @@ import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/data/models/music_library.dart';
 import 'package:musicflow_client/data/models/server_address.dart';
 import 'package:musicflow_client/features/haos/pages/haos_page.dart';
+import 'package:musicflow_client/features/haos/widgets/haos_brand_icon.dart';
 import 'package:musicflow_client/features/library/pages/album_list_page.dart';
 import 'package:musicflow_client/features/library/pages/artist_list_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_search_page.dart';
@@ -264,6 +265,8 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
         _DrawerNavigationEntry(
           title: loc.widgets_haos,
           icon: AppIcons.router,
+          // HAOS 入口使用 Home Assistant 官方品牌 logo（矢量绘制）。
+          iconWidget: const HaosBrandIcon(size: 22),
           onPressed: () =>
               _closeDrawerAndPushPage((context) => const HaosPage()),
         ),
@@ -290,6 +293,7 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
           ),
           child: MusicFlowActionRow(
             icon: entry.icon,
+            iconWidget: entry.iconWidget,
             title: entry.title,
             // 安卓端侧边栏不显示向右箭头,其余平台保留。
             trailing: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
@@ -374,11 +378,15 @@ class _DrawerNavigationEntry {
     required this.icon,
     required this.title,
     required this.onPressed,
+    this.iconWidget,
   });
 
   final IconData icon;
   final String title;
   final VoidCallback onPressed;
+
+  /// 可选的 Widget 图标：非空时替代 [icon]（HAOS 官方品牌 logo）。
+  final Widget? iconWidget;
 }
 
 class _DrawerSkeletonList extends StatelessWidget {

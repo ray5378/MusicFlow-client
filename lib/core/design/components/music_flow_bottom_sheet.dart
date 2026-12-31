@@ -449,6 +449,7 @@ class MusicFlowActionRow extends StatelessWidget {
     this.selected = false,
     this.destructive = false,
     this.semanticLabel,
+    this.iconWidget,
   });
 
   final IconData icon;
@@ -459,6 +460,10 @@ class MusicFlowActionRow extends StatelessWidget {
   final bool destructive;
   final String? semanticLabel;
   final VoidCallback? onPressed;
+
+  /// 可选的 Widget 图标：非空时用它替代 [icon]（供 HAOS 官方品牌 logo 等
+  /// 无法用 IconData 承载的矢量图标使用）。
+  final Widget? iconWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -508,10 +513,12 @@ class MusicFlowActionRow extends StatelessWidget {
               SizedBox.square(
                 dimension: context.musicFlowInteraction.minimumTouchTarget,
                 child: Center(
-                  child: Icon(
-                    icon,
-                    size: 22,
-                    color: enabled ? accent : colors.onDisabled,
+                  child:
+                      iconWidget ??
+                      Icon(
+                        icon,
+                        size: 22,
+                        color: enabled ? accent : colors.onDisabled,
                   ),
                 ),
               ),

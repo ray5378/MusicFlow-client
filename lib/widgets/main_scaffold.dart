@@ -13,6 +13,7 @@ import 'package:musicflow_client/core/network/connectivity_monitor.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/data/models/server_address.dart';
 import 'package:musicflow_client/features/haos/pages/haos_page.dart';
+import 'package:musicflow_client/features/haos/widgets/haos_brand_icon.dart';
 import 'package:musicflow_client/features/library/pages/album_list_page.dart';
 import 'package:musicflow_client/features/library/pages/artist_list_page.dart';
 import 'package:musicflow_client/features/library/pages/playlist_search_page.dart';
@@ -650,12 +651,14 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
       String id,
       String label,
       IconData icon,
-      Widget page,
-    ) {
+      Widget page, {
+      Widget? iconWidget,
+    }) {
       return MusicFlowSidebarLibraryEntry(
         id: id,
         label: label,
         icon: icon,
+        iconWidget: iconWidget,
         selected: selectedNavId == id,
         onTap: () => unawaited(open(page, id)),
       );
@@ -715,6 +718,8 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         loc.widgets_haos,
         AppIcons.router,
         const HaosPage(),
+        // HAOS 入口使用 Home Assistant 官方品牌 logo（矢量绘制）。
+        iconWidget: const HaosBrandIcon(),
       ),
     };
 

@@ -12,6 +12,7 @@ import 'package:musicflow_client/features/library/pages/song_list_page.dart';
 import 'package:musicflow_client/features/library/pages/starred_page.dart';
 import 'package:musicflow_client/features/library/pages/style_page.dart';
 import 'package:musicflow_client/features/haos/pages/haos_page.dart';
+import 'package:musicflow_client/features/haos/widgets/haos_brand_icon.dart';
 import 'package:musicflow_client/features/settings/pages/offline_cached_songs_page.dart';
 import 'package:musicflow_client/features/study/pages/study_home_page.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
@@ -83,6 +84,7 @@ class CategoryNavBar extends ConsumerWidget {
                 child: _CategoryNavItem(
                   label: item.label,
                   icon: item.icon,
+                  iconWidget: item.iconWidget,
                   onPressed: () {
                     Navigator.of(context).push<void>(
                       MusicFlowPageRoute<void>(
@@ -101,59 +103,70 @@ class CategoryNavBar extends ConsumerWidget {
   }
 
   /// id → (文案, 图标, 页面)。顺序由 [navOrderProvider] 决定。
-  static Map<String, ({String label, IconData icon, Widget page})> _items(
+  static Map<String, ({String label, IconData icon, Widget page, Widget? iconWidget})> _items(
     AppLocalizations loc,
   ) {
-    return <String, ({String label, IconData icon, Widget page})>{
+    return <String, ({String label, IconData icon, Widget page, Widget? iconWidget})>{
       CategoryNavIds.explore: (
         label: loc.discover_explore,
         icon: AppIcons.search,
         page: const SearchPage(),
+        iconWidget: null,
       ),
       CategoryNavIds.favorites: (
         label: loc.discover_category_favorites,
         icon: AppIcons.heart,
         page: const StarredPage(),
+        iconWidget: null,
       ),
       CategoryNavIds.playlists: (
         label: loc.discover_category_playlists,
         icon: AppIcons.playlist,
         page: const PlaylistSearchPage(),
+        iconWidget: null,
       ),
       CategoryNavIds.study: (
         label: loc.study_title,
         icon: AppIcons.study,
         page: const StudyHomePage(),
+        iconWidget: null,
       ),
       CategoryNavIds.songs: (
         label: loc.discover_category_songs,
         icon: AppIcons.music,
         page: const SongListPage(),
+        iconWidget: null,
       ),
       CategoryNavIds.artists: (
         label: loc.discover_category_artists,
         icon: AppIcons.profile,
         page: const ArtistListPage(),
+        iconWidget: null,
       ),
       CategoryNavIds.albums: (
         label: loc.discover_category_albums,
         icon: AppIcons.album,
         page: const AlbumListPage(),
+        iconWidget: null,
       ),
       CategoryNavIds.style: (
         label: loc.style_title,
         icon: AppIcons.equalizer,
         page: const StylePage(),
+        iconWidget: null,
       ),
       CategoryNavIds.cached: (
         label: loc.offline_cache_cached_songs_title,
         icon: AppIcons.offline,
         page: const OfflineCachedSongsPage(),
+        iconWidget: null,
       ),
       CategoryNavIds.haos: (
         label: loc.widgets_haos,
         icon: AppIcons.router,
         page: const HaosPage(),
+        // HAOS 入口使用 Home Assistant 官方品牌 logo（矢量绘制）。
+        iconWidget: const HaosBrandIcon(size: 26),
       ),
     };
   }
@@ -164,11 +177,15 @@ class _CategoryNavItem extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onPressed,
+    this.iconWidget,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onPressed;
+
+  /// 可选的 Widget 图标：非空时替代 [icon]（HAOS 官方品牌 logo）。
+  final Widget? iconWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -184,7 +201,14 @@ class _CategoryNavItem extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(icon, size: 26, color: context.musicFlowColors.accent),
+              SizedBox.square(
+                dimension: 26,
+                child: Center(
+                  child:
+                      iconWidget ??
+                      Icon(icon, size: 26, color: context.musicFlowColors.accent),
+                ),
+              ),
               SizedBox(height: context.musicFlowSpacing.xxs),
               Text(
                 label,

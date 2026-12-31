@@ -160,6 +160,7 @@ class _MusicFlowExpandedNavigationSidebarState
             child: ShellSidebarIconEntry(
               label: entry.label,
               icon: entry.icon,
+              iconWidget: entry.iconWidget,
               onPressed: entry.onTap,
               selected: entry.selected || _entryMatchesId(entry),
             ),
@@ -214,6 +215,7 @@ class _MusicFlowExpandedNavigationSidebarState
             child: ShellSidebarActionEntry(
               label: entry.label,
               icon: entry.icon,
+              iconWidget: entry.iconWidget,
               onPressed: entry.onTap,
               selected: entry.selected || _entryMatchesId(entry),
             ),
@@ -240,6 +242,7 @@ class _MusicFlowExpandedNavigationSidebarState
                 child: ShellSidebarActionEntry(
                   label: entry.label,
                   icon: entry.icon,
+                  iconWidget: entry.iconWidget,
                   onPressed: entry.onTap,
                   selected: entry.selected || _entryMatchesId(entry),
                 ),

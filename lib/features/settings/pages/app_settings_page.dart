@@ -31,6 +31,7 @@ import 'package:musicflow_client/providers/ui/locale_provider.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/windows_title_bar.dart';
 import 'package:musicflow_client/features/settings/widgets/music_flow_settings_components.dart';
+import 'package:musicflow_client/features/haos/widgets/haos_brand_icon.dart';
 import 'package:musicflow_client/features/settings/pages/audio_quality_page.dart';
 import 'package:musicflow_client/features/settings/pages/offline_cache_page.dart';
 import 'package:musicflow_client/features/settings/pages/cover_providers_page.dart';
@@ -594,6 +595,7 @@ class _AppSettingsPageState extends ConsumerState<AppSettingsPage> {
                       final rowLoc = AppLocalizations.of(rowContext);
                       return MusicFlowToggleSettingRow(
                         icon: AppIcons.router,
+                        iconWidget: const HaosBrandIcon(size: 22),
                         title: rowLoc.settings_haos_entry,
                         description: rowLoc.settings_haos_entry_desc,
                         value: enabled,
