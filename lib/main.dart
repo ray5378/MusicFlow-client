@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:musicflow_client/app.dart';
 import 'package:musicflow_client/core/network/cover_pressure_observer.dart';
 import 'package:musicflow_client/data/sources/local_storage.dart';
@@ -66,7 +67,12 @@ Future<void> main() async {
       if (isDesktopMediaKitPlatform) {
         JustAudioMediaKit.ensureInitialized();
       }
-
+      // HAOS 摄像头卡（media_kit/libmpv）现已覆盖 Android（HEVC+LL-HLS 直播流
+      // video_player/ExoPlayer 兼容性差，统一走 libmpv）：Android 需要先注册
+      // native binding 才能创建 Player。桌面端由 just_audio_media_kit 侧完成。
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        MediaKit.ensureInitialized();
+      }
       FlutterError.onError = (details) {
         Logger.errorWithTag(
           'APP',

@@ -6,9 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:video_player/video_player.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
+import 'package:musicflow_client/core/utils/logger.dart';
 
 import '../logic/haos_strings.dart';
 import '../logic/icon_map.dart';
@@ -17,14 +17,45 @@ import '../state/haos_controller.dart';
 import 'haos_icon.dart';
 import 'haos_ui.dart';
 
+/// 摄像头卡片可见性判定（纯函数，供渲染冻结 CI 直接断言）。
+///
+/// 三重门控必须**同时**成立才继续拉流渲染；任一不成立即停流：
+/// * [routeCurrent]：所在路由未被其他路由覆盖（页面切换）；
+/// * [pageVisible]：最近层 TickerMode 未被静音（含 AppVisibilityScope 的
+///   托盘隐藏全局门控 windowOccludedProvider / 生命周期门控）；
+/// * [rect]/[screen]：视口几何可见（滚出屏幕/窗口过小）。
+/// [rect] 为 null 表示几何尚未就绪（首帧前），此时退回页面级门控，避免误停。
+bool haosCameraVisible({
+  required bool routeCurrent,
+  required bool pageVisible,
+  required Rect? rect,
+  required Size screen,
+}) {
+  if (!routeCurrent || !pageVisible) return false;
+  if (rect == null) return true;
+  if (screen.isEmpty) return true;
+  return rect.bottom > 0 &&
+      rect.top < screen.height &&
+      rect.right > 0 &&
+      rect.left < screen.width;
+}
+
 /// 摄像头卡片（实时流观看）：镜像 Web 端 CardCamera.vue。
 ///
 /// 取流：HLS 代理 `/rest/api/v1/haos/camera/<id>/hls/master.m3u8`，请求需带
 /// `Authorization: Bearer <jwt>`（见 [HaosController.buildCameraStream]）。
 ///
 /// 播放后端按平台分流：
-/// * Android：`video_player`（ExoPlayer，原生 HLS + 自定义请求头，不额外引入 libmpv）；
-/// * Windows / Linux 桌面：`media_kit` + `media_kit_video`（libmpv，支持 `httpHeaders`）。
+/// * 全平台统一 `media_kit` + `media_kit_video`（libmpv）。
+///
+/// 背景：摄像头流是 HA `camera.stream` 原样转发的 **H.265/HEVC + LL-HLS
+/// （fMP4 分片 + `#EXT-X-PART`）**。Android 的 `video_player`(ExoPlayer) 对
+/// 该组合兼容性差（实测持续黑屏无画面），故 Android 也统一走 libmpv
+/// （`media_kit_libs_android_video`）；桌面端原本就是 libmpv。
+///
+/// Windows 特例：libmpv 默认 `hwdec=auto`（D3D11VA），部分驱动/显卡组合在
+/// HEVC 直播流上会出现随机黑帧，摄像头卡固定关闭硬件解码走软解
+/// （码率 ~1Mbps，软解开销可忽略），消除随机黑屏。
 ///
 /// 行为对齐 Web：
 /// * 编辑态 / 未连接 / 取流失败 / 重试：显示占位与操作；
@@ -65,19 +96,19 @@ class _CardCameraState extends ConsumerState<CardCamera>
   bool _expanded = false;
   bool _dialogOpen = false;
   bool _syncScheduled = false;
-  final bool _isAndroid =
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  // 桌面：media_kit
+  // 取流失败自愈：HA 会话重连/摄像头短暂掉线时的瞬态失败有限次自动重试，
+  // 成功出画（_markReady）后计数归零。
+  int _autoRetries = 0;
+  Timer? _retryTimer;
+
+  // 全平台：media_kit（libmpv）
   Player? _mpv;
   VideoController? _videoController;
   StreamSubscription<String>? _mpvErrorSub;
   StreamSubscription<VideoParams>? _mpvParamsSub;
   StreamSubscription<int?>? _mpvWidthSub;
   Timer? _loadTimer;
-
-  // Android：video_player
-  VideoPlayerController? _vp;
 
   double _aspect = 16 / 9;
   ScrollPosition? _scrollPosition;
@@ -106,7 +137,35 @@ class _CardCameraState extends ConsumerState<CardCamera>
       _scrollPosition = scrollable?.position;
       _scrollPosition?.addListener(_scheduleVisibilityCheck);
     }
+    // 同步结算可见性与播放状态。关键：托盘隐藏后引擎冻结帧调度（全局
+    // TickerMode 静音、无 setState → 无帧），一切 addPostFrameCallback 都不会
+    // 执行——若只靠 postFrame 回调停流，托盘后台摄像头会持续拉流渲染
+    // （GPU/CPU 高占用）。TickerMode 翻转（托盘隐藏/恢复）与路由覆盖都会
+    // 走到这里，同步结算可脱离帧调度独立生效。
+    final visible = _computeVisibility();
+    if (visible != _inView) {
+      _inView = visible;
+    }
+    _syncPlayback();
     _scheduleVisibilityCheck();
+  }
+
+  /// 同步计算本卡片当前是否可见（帧调度无关）。
+  bool _computeVisibility() {
+    if (!mounted) return false;
+    final route = ModalRoute.of(context);
+    final routeCurrent = route == null || route.isCurrent;
+    if (!routeCurrent || !_pageVisible) return false;
+    final box = context.findRenderObject() as RenderBox?;
+    final screen = MediaQuery.sizeOf(context);
+    return haosCameraVisible(
+      routeCurrent: routeCurrent,
+      pageVisible: _pageVisible,
+      rect: (box == null || !box.hasSize || !box.attached)
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size,
+      screen: screen,
+    );
   }
 
   @override
@@ -129,6 +188,31 @@ class _CardCameraState extends ConsumerState<CardCamera>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 桌面端按「窗口是否可见」分三态处理（托盘关闭走原生 SW_HIDE，
+    // Flutter 会发出 hidden；鼠标点其他窗口只触发 inactive，窗口仍可见）：
+    // - hidden/paused/detached：窗口不可见 → 停流，避免托盘后台 GPU 空转；
+    // - resumed：窗口恢复 → 刷新可见性检查并重连；
+    // - inactive：仅失焦仍可见 → 继续拉流（否则一失焦摄像头就黑屏）。
+    // 移动端保持原逻辑：离开前台（非 resumed）停流省电，resumed 时重连。
+    final desktop = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.linux);
+    if (desktop) {
+      switch (state) {
+        case AppLifecycleState.resumed:
+          _appResumed = true;
+          _scheduleVisibilityCheck();
+        case AppLifecycleState.inactive:
+          break;
+        case AppLifecycleState.hidden:
+        case AppLifecycleState.paused:
+        case AppLifecycleState.detached:
+          _appResumed = false;
+          _disposeBackend();
+      }
+      return;
+    }
     final resumed = state == AppLifecycleState.resumed;
     if (resumed == _appResumed) return;
     _appResumed = resumed;
@@ -143,6 +227,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _scrollPosition?.removeListener(_scheduleVisibilityCheck);
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _disposeBackend();
     super.dispose();
   }
@@ -151,17 +237,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final box = context.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize || !box.attached) return;
-      final offset = box.localToGlobal(Offset.zero);
-      final screen = MediaQuery.sizeOf(context);
-      if (screen.isEmpty) return;
-      final rect = offset & box.size;
-      final visible =
-          rect.bottom > 0 &&
-          rect.top < screen.height &&
-          rect.right > 0 &&
-          rect.left < screen.width;
+      final visible = _computeVisibility();
       if (visible != _inView) {
         _inView = visible;
         _scheduleSync();
@@ -195,7 +271,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
 
   bool get _canZoom => widget.zoomable && !widget.editing && _showVideo;
 
-  bool get _hasBackend => _mpv != null || _vp != null;
+  bool get _hasBackend => _mpv != null;
 
   void _syncPlayback() {
     if (!mounted) return;
@@ -228,15 +304,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
     _mpv = null;
     _videoController = null;
     if (mpv != null) {
+      Logger.infoWithTag('haos.camera', 'backend disposed: $_entityId');
       unawaited(mpv.dispose());
-    }
-    final vp = _vp;
-    _vp = null;
-    if (vp != null) {
-      try {
-        vp.removeListener(_onVpChanged);
-      } catch (_) {}
-      unawaited(vp.dispose());
     }
     _advancedOnce = false;
   }
@@ -273,6 +342,11 @@ class _CardCameraState extends ConsumerState<CardCamera>
         _loading = false;
         _error = true;
       });
+      Logger.warnWithTag(
+        'haos.camera',
+        'camera stream unavailable for $_entityId (token/base), auto retry $_autoRetries/2',
+      );
+      _scheduleAutoRetry();
       return;
     }
     // 超时兜底：超过 15s 仍无首帧/宽高事件则判失败，允许用户重试。
@@ -280,55 +354,12 @@ class _CardCameraState extends ConsumerState<CardCamera>
     _loadTimer = Timer(const Duration(seconds: 15), () {
       if (!mounted || gen != _generation) return;
       if (_loading) {
-        _fail();
+        _fail('timeout: no first frame in 15s');
       }
     });
-    if (_isAndroid) {
-      await _startVideoPlayer(stream, gen);
-    } else {
-      await _startMediaKit(stream, gen);
-    }
+    await _startMediaKit(stream, gen);
     if (mounted && gen == _generation) {
       _starting = false;
-    }
-  }
-
-  Future<void> _startVideoPlayer(HaosCameraStream stream, int gen) async {
-    final ctrl = VideoPlayerController.networkUrl(
-      Uri.parse(stream.url),
-      httpHeaders: stream.headers,
-    );
-    _vp = ctrl;
-    ctrl.addListener(_onVpChanged);
-    try {
-      await ctrl.initialize();
-    } catch (_) {
-      if (mounted && gen == _generation && _vp == ctrl) _fail();
-      return;
-    }
-    if (!mounted || gen != _generation || _vp != ctrl) return;
-    try {
-      await ctrl.setLooping(true);
-      await ctrl.setVolume(_muted ? 0 : 1);
-      await ctrl.play();
-    } catch (_) {
-      if (mounted && gen == _generation && _vp == ctrl) _fail();
-      return;
-    }
-    if (!mounted || gen != _generation || _vp != ctrl) return;
-    _markReady(ctrl.value.aspectRatio);
-  }
-
-  void _onVpChanged() {
-    final vp = _vp;
-    if (!mounted || vp == null) return;
-    final value = vp.value;
-    if (value.hasError) {
-      _fail();
-      return;
-    }
-    if (value.isInitialized && !_advancedOnce) {
-      _markReady(value.aspectRatio);
     }
   }
 
@@ -337,9 +368,18 @@ class _CardCameraState extends ConsumerState<CardCamera>
     final VideoController controller;
     try {
       player = Player();
-      controller = VideoController(player);
-    } catch (_) {
-      if (mounted && gen == _generation) _fail();
+      // Windows：HEVC 直播流上部分驱动/显卡组合的硬解（D3D11VA）会出现随机
+      // 黑帧，摄像头卡固定走软解（码率 ~1Mbps，软解开销可忽略）；Android 的
+      // MediaCodec HEVC 硬解支持面广，保持默认硬解以省电。
+      controller = VideoController(
+        player,
+        configuration: VideoControllerConfiguration(
+          enableHardwareAcceleration:
+              defaultTargetPlatform != TargetPlatform.windows,
+        ),
+      );
+    } catch (e) {
+      if (mounted && gen == _generation) _fail('player init: $e');
       return;
     }
     _mpv = player;
@@ -347,7 +387,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
     _mpvErrorSub = player.stream.error.listen((msg) {
       if (!mounted || gen != _generation || _mpv != player) return;
       if (msg.trim().isEmpty) return;
-      _fail();
+      _fail(msg);
     });
     _mpvParamsSub = player.stream.videoParams.listen((params) {
       if (!mounted || gen != _generation) return;
@@ -362,8 +402,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
     });
     try {
       await player.open(Media(stream.url, httpHeaders: stream.headers));
-    } catch (_) {
-      if (mounted && gen == _generation && _mpv == player) _fail();
+    } catch (e) {
+      if (mounted && gen == _generation && _mpv == player) _fail('open: $e');
       return;
     }
     if (!mounted || gen != _generation || _mpv != player) return;
@@ -386,6 +426,10 @@ class _CardCameraState extends ConsumerState<CardCamera>
     _advancedOnce = true;
     _loadTimer?.cancel();
     _loadTimer = null;
+    // 成功出画：自动重试计数归零，取消挂起的重试。
+    _autoRetries = 0;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     if (!mounted) return;
     setState(() {
       _loading = false;
@@ -395,24 +439,41 @@ class _CardCameraState extends ConsumerState<CardCamera>
     });
   }
 
-  void _fail() {
+  void _fail([String? reason]) {
     if (!mounted) return;
     _disposeBackend();
     setState(() {
       _loading = false;
       _error = true;
     });
+    Logger.warnWithTag(
+      'haos.camera',
+      'camera $_entityId playback failed${reason == null ? '' : ': $reason'}, '
+      'auto retry $_autoRetries/2',
+    );
+    _scheduleAutoRetry();
+  }
+
+  /// 瞬态失败自愈：HA 会话重连、摄像头短暂掉线、取流代理抖动等场景，
+  /// 失败后 4s 自动重试最多 2 次；成功出画（_markReady）即归零。
+  /// 手动重试不受计数限制。
+  void _scheduleAutoRetry() {
+    if (!mounted || _autoRetries >= 2) return;
+    if (widget.editing || _entityId.isEmpty) return;
+    if (!_connected) return;
+    _autoRetries += 1;
+    _retryTimer?.cancel();
+    _retryTimer = Timer(const Duration(seconds: 4), () {
+      _retryTimer = null;
+      if (!mounted || widget.editing || _error != true) return;
+      if (!_connected || _entityId.isEmpty) return;
+      unawaited(_start(refreshToken: true));
+    });
   }
 
   Future<void> _toggleMute() async {
     final next = !_muted;
     setState(() => _muted = next);
-    final vp = _vp;
-    if (vp != null) {
-      try {
-        await vp.setVolume(next ? 0 : 1);
-      } catch (_) {}
-    }
     final mpv = _mpv;
     if (mpv != null) {
       try {
@@ -492,7 +553,19 @@ class _CardCameraState extends ConsumerState<CardCamera>
     ref.listen<HaosState>(haosControllerProvider, (prev, next) {
       if (prev?.status.connected != next.status.connected ||
           prev?.disabled != next.disabled) {
-        if (!next.status.connected) _disposeBackend();
+        if (!next.status.connected) {
+          _disposeBackend();
+          // 断连期间不做自动重试，挂起的重试直接取消。
+          _retryTimer?.cancel();
+          _retryTimer = null;
+        } else if (prev != null && _error) {
+          // HA 重连成功后自动清错重试（瞬态取流失败随重连自愈）。
+          _error = false;
+          Logger.infoWithTag(
+            'haos.camera',
+            'ha reconnected, auto retry camera $_entityId',
+          );
+        }
         _scheduleSync();
       }
     });
@@ -637,38 +710,18 @@ class _CardCameraState extends ConsumerState<CardCamera>
 
   Widget _buildStage(HaosStrings s, {bool expanded = false}) {
     final state = ref.read(haosControllerProvider);
-    Widget video;
-    if (_isAndroid) {
-      final vp = _vp;
-      if (vp == null || !vp.value.isInitialized) {
-        video = const ColoredBox(color: _scrimStrong);
-      } else {
-        video = FittedBox(
-          fit: BoxFit.contain,
-          clipBehavior: Clip.hardEdge,
-          child: SizedBox(
-            width: vp.value.size.width > 0 ? vp.value.size.width : 16,
-            height: vp.value.size.height > 0 ? vp.value.size.height : 9,
-            child: VideoPlayer(vp),
-          ),
-        );
-      }
-    } else {
-      final controller = _videoController;
-      if (controller == null) {
-        video = const ColoredBox(color: _scrimStrong);
-      } else {
-        video = Video(
-          controller: controller,
-          controls: NoVideoControls,
-          fit: BoxFit.contain,
-          fill: _scrimStrong,
-          wakelock: false,
-          pauseUponEnteringBackgroundMode: false,
-          resumeUponEnteringForegroundMode: false,
-        );
-      }
-    }
+    final controller = _videoController;
+    final Widget video = controller == null
+        ? const ColoredBox(color: _scrimStrong)
+        : Video(
+            controller: controller,
+            controls: NoVideoControls,
+            fit: BoxFit.contain,
+            fill: _scrimStrong,
+            wakelock: false,
+            pauseUponEnteringBackgroundMode: false,
+            resumeUponEnteringForegroundMode: false,
+          );
 
     return ColoredBox(
       color: _scrimStrong,
