@@ -20,6 +20,7 @@ import 'package:musicflow_client/features/haos/widgets/haos_brand_icon.dart';
 import 'package:musicflow_client/features/haos/widgets/haos_cards.dart';
 import 'package:musicflow_client/features/haos/widgets/icon_wall.dart';
 import 'package:musicflow_client/features/haos/widgets/haos_icon.dart';
+import 'package:musicflow_client/features/haos/widgets/haos_ui.dart';
 import 'package:musicflow_client/providers/library/library_provider.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 
@@ -51,7 +52,7 @@ class _FakeHaosApi extends HaosApi {
   }
 }
 
-Widget _wrap(Widget child, {Size? size}) {
+Widget _wrap(Widget child, {Size? size, List<Override> overrides = const <Override>[]}) {
   if (size != null) {
     // 由调用方通过 tester.view 设置视口，这里只负责主题与本地化。
   }
@@ -59,6 +60,7 @@ Widget _wrap(Widget child, {Size? size}) {
     overrides: <Override>[
       haosApiProvider.overrideWithValue(_FakeHaosApi()),
       activeLibraryProvider.overrideWithValue(null),
+      ...overrides,
     ],
     child: MaterialApp(
       theme: ThemeData(
@@ -198,6 +200,88 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('IconWall 开启态：accent 实底 + onAccent 白字，关闭态白底黑字（对齐效果图）', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 1200);
+    addTearDown(tester.view.reset);
+
+    HaEntity entity(String id, String state) => HaEntity(
+          entityId: id,
+          domain: 'light',
+          state: state,
+          attributes: const <String, dynamic>{},
+          lastChanged: '',
+          lastUpdated: '',
+          name: id,
+        );
+    final view = HaosView(
+      id: 'v1',
+      title: '我的家',
+      columns: 2,
+      sections: <HaosSection>[
+        HaosSection(
+          id: 's1',
+          cards: <HaosCard>[
+            HaosCard(id: 'c1', type: 'tile')
+              ..title = '主卧灯'
+              ..entities = <String>['light.on'],
+            HaosCard(id: 'c2', type: 'tile')
+              ..title = '客厅灯'
+              ..entities = <String>['light.off'],
+          ],
+        ),
+      ],
+    );
+    final seed = HaosState(
+      status: HaosStatus(configured: true, connected: true, state: 'connected'),
+      entities: <String, HaEntity>{
+        'light.on': entity('light.on', 'on'),
+        'light.off': entity('light.off', 'off'),
+      },
+      dashboard: HaosDashboard(views: <HaosView>[view]),
+    );
+    await tester.pumpWidget(_wrap(
+      IconWall(view: view, strings: s),
+      overrides: <Override>[
+        haosControllerProvider.overrideWith(() => _SeededHaosController(seed)),
+      ],
+    ));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final colors = MusicFlowColors.light();
+    final amber = haosCardColorTokens['amber']!;
+
+    BoxDecoration bgOf(String title) {
+      final cell = find.ancestor(
+        of: find.text(title),
+        matching: find.byType(IconWallCell),
+      );
+      final container = tester.widgetList<Container>(
+        find.descendant(of: cell, matching: find.byType(Container)),
+      ).firstWhere((c) => c.decoration is BoxDecoration);
+      return container.decoration! as BoxDecoration;
+    }
+
+    // 开启态：accent 实底 + 白色文字。
+    final onBg = bgOf('主卧灯');
+    expect(onBg.color, amber, reason: '开启态应为 accent 实底填充');
+    expect(
+      tester.widget<Text>(find.text('主卧灯')).style!.color,
+      colors.onAccent,
+      reason: '开启态名称应使用 onAccent（白）',
+    );
+
+    // 关闭态：白底（raised）+ 黑字（ink）。
+    final offBg = bgOf('客厅灯');
+    expect(offBg.color, colors.raised, reason: '关闭态应保持 raised 白底');
+    expect(
+      tester.widget<Text>(find.text('客厅灯')).style!.color,
+      colors.ink,
+      reason: '关闭态名称应使用 ink（黑）',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('窄屏工具栏：更多按钮与视图页签同行（不换行到第二行）', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(400, 900);
@@ -281,6 +365,16 @@ void main() {
     notifier.load();
     expect(dashCalls, 1, reason: '并发 load 应被重入保护合并');
   });
+}
+
+/// 预置实体状态的控制器：跳过基类 build 的连接/拉取逻辑，纯渲染测试用。
+class _SeededHaosController extends HaosController {
+  _SeededHaosController(this._seed);
+
+  final HaosState _seed;
+
+  @override
+  HaosState build() => _seed;
 }
 
 /// 计数包装 API：统计 fetchDashboard 实际调用次数。

@@ -127,20 +127,19 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
 
     final accent = haosCardAccent(card.color) ?? haosCardColorTokens['amber']!;
     final neutral = card.color == 'none';
-    final textColor = active && !neutral
-        ? accent
+    // 开启态样式对齐效果图：accent 实底整卡填充，图标与文字用 onAccent（白），
+    // 与实体开关语义一致——「亮了就是亮了」；关闭态保持白底黑字。
+    final onAccent = active && !neutral;
+    final textColor = onAccent
+        ? colors.onAccent
         : (neutral ? colors.muted : colors.ink);
     final bg = active
-        ? (neutral
-              ? colors.raised
-              : Color.alphaBlend(
-                  accent.withValues(alpha: 0.18),
-                  colors.raised,
-                ))
+        ? (neutral ? colors.raised : accent)
         : colors.raised;
-    final borderColor = active && !neutral
-        ? accent.withValues(alpha: 0.55)
-        : colors.divider;
+    final pressedBg = onAccent
+        ? Color.alphaBlend(Colors.black.withValues(alpha: 0.12), accent)
+        : Color.alphaBlend(accent.withValues(alpha: 0.26), colors.raised);
+    final borderColor = onAccent ? accent : colors.divider;
 
     final nameText = Text(
       displayName,
@@ -163,9 +162,7 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
       ),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: _pressed
-            ? Color.alphaBlend(accent.withValues(alpha: 0.26), colors.raised)
-            : bg,
+        color: _pressed ? pressedBg : bg,
         borderRadius: context.musicFlowRadii.surface,
         border: Border.all(color: borderColor),
       ),
@@ -179,8 +176,8 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
               HaosIcon(
                 icon,
                 size: iconHeight,
-                color: active && !neutral
-                    ? accent
+                color: onAccent
+                    ? colors.onAccent
                     : (active ? colors.ink : textColor),
               ),
             if (showIcon && (showName || showState)) const SizedBox(height: 6),
