@@ -463,7 +463,7 @@ class CardEntities extends ConsumerWidget {
 }
 
 /// 网格卡片（grid）：内部只放 1×1 小按钮（tile/button）。
-class GridCard extends StatelessWidget {
+class GridCard extends ConsumerWidget {
   const GridCard({
     super.key,
     required this.card,
@@ -480,13 +480,15 @@ class GridCard extends StatelessWidget {
   final bool preview;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.musicFlowColors;
+    final haosState = ref.watch(haosControllerProvider);
     final children = (card.cards ?? const <HaosCard>[])
         .where((c) => c.type == 'tile' || c.type == 'button')
         .toList();
     final columns = resolveGridCardColumns(card.columns);
     final square = card.square != false;
+    final textScaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = blockWidth > 0
@@ -495,7 +497,30 @@ class GridCard extends StatelessWidget {
                   ? constraints.maxWidth
                   : iconWallMaxWidth);
         final cellW = gridCardCellWidth(width, columns);
-        final cellH = square ? math.max(cellW, 96.0) : 96.0;
+        // 格高自适应：在基准（square 取格宽/96、非 square 96）之上，叠加子
+        // 卡片文字内容需求高度（两行名称 + 状态行 + 字体缩放），避免窄格裁字。
+        var contentHeight = 0.0;
+        for (final child in children) {
+          final entityId = (child.entities ?? const <String>[]).isNotEmpty
+              ? child.entities!.first
+              : '';
+          final entity = entityId.isEmpty ? null : haosState.entities[entityId];
+          final override = entityId.isEmpty
+              ? null
+              : haosState.dashboard.entityOverrides[entityId];
+          contentHeight = math.max(
+            contentHeight,
+            estimateTileCellHeight(
+              child,
+              cellWidth: cellW,
+              entity: entity,
+              entityOverride: override,
+              textScaler: textScaler,
+            ),
+          );
+        }
+        final baseHeight = square ? math.max(cellW, 96.0) : 96.0;
+        final cellH = math.max(baseHeight, contentHeight);
         if (children.isEmpty) {
           return Container(
             width: double.infinity,

@@ -1,8 +1,11 @@
 // 图标墙布局引擎（纯函数，镜像 Web 端 iconWall.ts）：对齐 HA sections 视图网格规则。
 import 'dart:math' as math;
 
+import 'package:flutter/painting.dart' show TextScaler;
+
 import '../models/haos_models.dart';
 import 'entity_control.dart';
+import 'icon_map.dart';
 
 /// HA sections 视图原值：单列最小宽度 320px；列间距桌面 32px、≤600px 视口 8px。
 const double iconWallColumnMinWidth = 320;
@@ -32,6 +35,70 @@ String genHaosId(String prefix) {
   final ts = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
   final rand = _rand.nextInt(0x7fffffff).toRadixString(36).padLeft(4, '0');
   return '${prefix}_$ts${rand.substring(0, math.min(5, rand.length))}';
+}
+
+/// 估算文本在给定宽度内需要的行数（CJK 字符按 1em、拉丁/数字按 0.62em 估宽，
+/// 名称在卡片内最多 2 行、状态行最多 1 行，超出由 ellipsis 截断）。
+int _estimateTextLines(String text, double maxWidth, double fontSize) {
+  if (text.isEmpty || maxWidth <= 0 || fontSize <= 0) return 1;
+  var em = 0.0;
+  for (final rune in text.runes) {
+    em += rune >= 0x2E80 ? 1.0 : 0.62;
+  }
+  return ((em * fontSize) / maxWidth).ceil().clamp(1, 2);
+}
+
+/// 估算 1×1 tile/button 卡片内容所需的最小格高（含上下 padding），供行高
+/// 自适应取 max（详见 IconWallCell 的实际排版：padding 8×2、图标区、图标-文字
+/// 间距 6、名称最多 2 行 fontSize 13/1.3、状态 1 行 fontSize 11）。
+/// [textScaler] 反映系统字体缩放；安卓与 Windows 共用同一逻辑，行为一致。
+double estimateTileCellHeight(
+  HaosCard card, {
+  required double cellWidth,
+  required HaEntity? entity,
+  HaosOverride? entityOverride,
+  TextScaler textScaler = TextScaler.noScaling,
+}) {
+  if (card.type != 'tile' && card.type != 'button') return 0;
+  final showIcon = card.showIcon != false;
+  final showName = card.showName != false;
+  final showState = card.showState == true;
+  if (!showIcon && !showName && !showState) return 0;
+  const padding = 16.0;
+  final baseIconHeight =
+      (card.iconHeight != null && card.iconHeight! >= 28 && card.iconHeight! <= 64)
+          ? card.iconHeight!.toDouble()
+          : 40.0;
+  final fitted = cellWidth > 0
+      ? math.max(20.0, (cellWidth * 0.44).roundToDouble())
+      : baseIconHeight;
+  final iconHeight = math.min(baseIconHeight, fitted);
+
+  var h = padding;
+  if (showIcon) h += iconHeight;
+  if (showIcon && (showName || showState)) h += 6;
+  if (showName) {
+    final entityId = (card.entities ?? const <String>[]).isNotEmpty
+        ? card.entities!.first
+        : '';
+    var name = (card.title ?? '').trim();
+    if (name.isEmpty) {
+      name = entity != null
+          ? resolveEntityName(
+              entity,
+              row: card.rows?[entity.entityId],
+              entityOverride: entityOverride,
+            )
+          : entityId;
+    }
+    final fontSize = textScaler.scale(13);
+    final lines = _estimateTextLines(name, cellWidth - padding, fontSize);
+    h += lines * fontSize * 1.3;
+  }
+  if (showState) {
+    h += 2 + textScaler.scale(11) * 1.45;
+  }
+  return h;
 }
 
 /// 找到新视图 id（避免与现有重复）。

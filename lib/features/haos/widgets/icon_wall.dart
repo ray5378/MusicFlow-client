@@ -1,12 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 
 import '../logic/haos_strings.dart';
 import '../logic/icon_wall.dart';
 import '../models/haos_models.dart';
+import '../state/haos_controller.dart';
 import 'haos_cards.dart';
 import 'haos_icon.dart';
 
@@ -111,7 +113,7 @@ class IconWall extends StatelessWidget {
   }
 }
 
-class _SectionBlock extends StatelessWidget {
+class _SectionBlock extends ConsumerWidget {
   const _SectionBlock({
     super.key,
     required this.view,
@@ -150,10 +152,36 @@ class _SectionBlock extends StatelessWidget {
   final ValueChanged<List<HaosSection>>? onReorder;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final columns = layout.columns;
     final cellWidth = layout.cellWidth;
-    final rowHeight = math.max(cellWidth, 96.0);
+    // 行高自适应：除基准（格宽/96 下限）外，再对分区内 1×1 卡片的实际文字
+    // 内容估算需求高度（两行名称 + 状态行 + 字体缩放），窄屏小格下不再把
+    // 「长实体名 + 状态文本」裁剪掉。安卓与 Windows 共用本 widget，天然一致。
+    final haosState = ref.watch(haosControllerProvider);
+    var contentHeight = 0.0;
+    final textScaler = MediaQuery.textScalerOf(context);
+    for (final card in section.cards) {
+      if (card.type != 'tile' && card.type != 'button') continue;
+      final entityId = (card.entities ?? const <String>[]).isNotEmpty
+          ? card.entities!.first
+          : '';
+      final entity = entityId.isEmpty ? null : haosState.entities[entityId];
+      final override = entityId.isEmpty
+          ? null
+          : haosState.dashboard.entityOverrides[entityId];
+      contentHeight = math.max(
+        contentHeight,
+        estimateTileCellHeight(
+          card,
+          cellWidth: cellWidth,
+          entity: entity,
+          entityOverride: override,
+          textScaler: textScaler,
+        ),
+      );
+    }
+    final rowHeight = math.max(math.max(cellWidth, 96.0), contentHeight);
 
     // 把分区卡片按「整行卡片」切段：整行卡片（heading/entities/grid）自然流布局，
     // 其余（1×1 tile/button 与 2×2 camera）走固定格宽/格高的占格网格。
