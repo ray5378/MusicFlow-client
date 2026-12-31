@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart'
 import 'package:musicflow_client/features/auth/pages/login_page.dart';
 import 'package:musicflow_client/core/services/app_update_installer.dart';
 import 'package:musicflow_client/features/settings/services/startup_update_checker.dart';
+import 'package:musicflow_client/features/haos/state/haos_controller.dart';
 import 'package:musicflow_client/providers/auth/auth_provider.dart';
 import 'package:musicflow_client/providers/cast/cast_peer_provider.dart';
 import 'package:musicflow_client/providers/ui/theme_provider.dart';
@@ -195,11 +196,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       unawaited(
         ref.read(castPeerControllerProvider.notifier).registerAndHeartbeat(),
       );
+      // 实例化 keep-alive HAOS 控制器：登录后即在后台拉取仪表板并建立
+      // WS 常驻连接（卡片状态实时；摄像头仍只在显示到画面时才拉流）。
+      ref.read(haosControllerProvider);
     }
-    // 登出 → 停止心跳与投屏轮询,回本机。
+    // 登出 → 停止心跳与投屏轮询,回本机；同时销毁 HAOS 常驻连接。
     if (!next.isAuthenticated && (previous?.isAuthenticated ?? false)) {
       ref.read(castPeerControllerProvider.notifier).stopHeartbeat();
       unawaited(ref.read(castPeerControllerProvider.notifier).backToLocal());
+      ref.invalidate(haosControllerProvider);
     }
 
     // 当认证状态变化时，刷新路由

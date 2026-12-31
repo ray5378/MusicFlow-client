@@ -9,6 +9,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/core/utils/server_url_security.dart';
+import 'package:musicflow_client/data/models/music_library.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/library/library_provider.dart';
 
@@ -125,9 +126,10 @@ class HaosState {
   }
 }
 
-class HaosController extends AutoDisposeNotifier<HaosState> {
+class HaosController extends Notifier<HaosState> {
   late SaveQueue _saveQueue;
   bool _disposed = false;
+  bool _loadInFlight = false;
   Timer? _emptyRefetchTimer;
   bool _emptyRefetchScheduled = false;
 
@@ -204,6 +206,33 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
       _teardown();
     });
     Logger.infoWithTag(_logTag, 'controller created');
+    // 后台常驻连接：由活跃库变化驱动（登录/启动恢复会话 → 连接；
+    // 切换媒体库 → 断开旧连接并重连新库；登出/无活跃库 → 断开并清空）。
+    ref.listen<MusicLibrary?>(activeLibraryProvider, (prev, next) {
+      final prevId = prev?.id ?? '';
+      final nextId = next?.id ?? '';
+      if (prevId == nextId) return;
+      Logger.infoWithTag(_logTag, 'active library changed $prevId -> $nextId');
+      disconnectSocket();
+      _jwt = null;
+      state = HaosState(status: HaosStatus(), dashboard: HaosDashboard());
+      if (nextId.isNotEmpty) {
+        unawaited(_backgroundConnect());
+      }
+    });
+    // keep-alive 控制器可能在页面外（登录监听器）首次实例化，此时活跃库
+    // 已就绪：立即后台连接，保证登录后无需进入 HAOS 页即有实时卡片状态。
+    // 活跃库链路（数据库）在极端环境不可用时降级为不后台连接，页面进入时
+    // 仍可正常 load/connect。
+    MusicLibrary? initialLibrary;
+    try {
+      initialLibrary = ref.read(activeLibraryProvider);
+    } catch (e) {
+      Logger.warnWithTag(_logTag, 'read active library failed: $e');
+    }
+    if ((initialLibrary?.id ?? '').isNotEmpty) {
+      Future<void>.microtask(() => unawaited(_backgroundConnect()));
+    }
     return HaosState(
       status: HaosStatus(),
       dashboard: HaosDashboard(),
@@ -214,6 +243,16 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
 
   // ---------- 加载 ----------
   Future<void> load() async {
+    if (_disposed || _loadInFlight) return;
+    _loadInFlight = true;
+    try {
+      await _loadInner();
+    } finally {
+      _loadInFlight = false;
+    }
+  }
+
+  Future<void> _loadInner() async {
     if (_disposed) return;
     state = state.copyWith(loading: true, loadError: '', disabled: false);
     try {
@@ -272,6 +311,21 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
       if (_disposed) return;
       state = state.copyWith(loading: false, loadError: '$e');
     }
+  }
+
+  /// 登录后后台常驻连接（不依赖 HAOS 页面是否打开）：仪表板未加载则先拉取，
+  /// 随后建立 WS 保持实体状态实时。
+  ///
+  /// 摄像头不受影响：拉流由 haosCameraVisible 三重门控控制，仅当摄像头卡片
+  /// 实际显示到画面时才开始加载；后台连接只同步实体状态数据。
+  Future<void> _backgroundConnect() async {
+    if (_disposed) return;
+    if (!state.loaded && !state.loading && !state.disabled) {
+      await load();
+      if (_disposed) return;
+    }
+    if (_disposed || state.disabled) return;
+    await connectSocket();
   }
 
   Future<void> refreshStatus() async {
@@ -547,6 +601,11 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
           if (_disposed || _ws != channel) return;
           _wsAttempt = 0;
           state = state.copyWith(wsConnected: true);
+          // 后台常驻自愈：连接建立时若仪表板尚未加载（如启动早期服务端
+          // 暂不可达，load 失败后由 WS 兜底），补拉一次确保布局/状态就绪。
+          if (!state.loaded && !state.loading && !state.disabled) {
+            unawaited(load());
+          }
         }).catchError((Object e) {
           Logger.warnWithTag(_logTag, 'ws/haos connect failed', e);
           _handleWsClosed(channel);
@@ -762,7 +821,7 @@ class HaosController extends AutoDisposeNotifier<HaosState> {
   }
 }
 
+/// keep-alive（非 autoDispose）：登录后即由应用壳实例化并常驻后台，保持
+/// HA WS 连接与卡片状态实时；离开 HAOS 页面不断连，登出/换库时重置。
 final haosControllerProvider =
-    NotifierProvider.autoDispose<HaosController, HaosState>(
-      HaosController.new,
-    );
+    NotifierProvider<HaosController, HaosState>(HaosController.new);
