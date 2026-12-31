@@ -411,13 +411,20 @@ class ShellSidebarActionEntry extends StatelessWidget {
             SizedBox.square(
               dimension: context.musicFlowInteraction.minimumTouchTarget,
               child: Center(
-                child:
-                    iconWidget ??
-                    Icon(
-                      icon,
-                      size: context.musicFlowInteraction.iconSize,
-                      color: foreground,
-                    ),
+                // Widget 图标（HAOS 品牌logo）与 Icon 同色：经 IconTheme 下发。
+                child: IconTheme(
+                  data: IconThemeData(
+                    color: foreground,
+                    size: context.musicFlowInteraction.iconSize,
+                  ),
+                  child:
+                      iconWidget ??
+                      Icon(
+                        icon,
+                        size: context.musicFlowInteraction.iconSize,
+                        color: foreground,
+                      ),
+                ),
               ),
             ),
             SizedBox(width: spacing.xxs),
@@ -561,13 +568,20 @@ class ShellSidebarIconEntry extends StatelessWidget {
               SizedBox(width: spacing.xxs),
               Expanded(
                 child: Center(
-                  child:
-                      iconWidget ??
-                      Icon(
-                        icon,
-                        size: context.musicFlowInteraction.iconSize,
-                        color: foreground,
-                      ),
+                  // Widget 图标（HAOS 品牌logo）与 Icon 同色：经 IconTheme 下发。
+                  child: IconTheme(
+                    data: IconThemeData(
+                      color: foreground,
+                      size: context.musicFlowInteraction.iconSize,
+                    ),
+                    child:
+                        iconWidget ??
+                        Icon(
+                          icon,
+                          size: context.musicFlowInteraction.iconSize,
+                          color: foreground,
+                        ),
+                  ),
                 ),
               ),
             ],

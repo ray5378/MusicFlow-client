@@ -222,13 +222,20 @@ void main() {
     );
   });
 
-  testWidgets('HAOS 品牌图标渲染 HA 官方 logo 字形', (tester) async {
+  testWidgets('HAOS 品牌图标渲染 HA 官方 logo 字形并跟随 IconTheme 主题色',
+      (tester) async {
+    const themeColor = Color(0xFF123456);
     await tester.pumpWidget(
-      _wrap(const SizedBox(
-        width: 40,
-        height: 40,
-        child: Center(child: HaosBrandIcon(size: 24)),
-      )),
+      _wrap(
+        IconTheme(
+          data: const IconThemeData(color: themeColor, size: 24),
+          child: const SizedBox(
+            width: 40,
+            height: 40,
+            child: Center(child: HaosBrandIcon(size: 24)),
+          ),
+        ),
+      ),
     );
     await tester.pump(const Duration(milliseconds: 30));
     final icon = tester.widget<HaosIcon>(
@@ -237,7 +244,8 @@ void main() {
       ),
     );
     expect(icon.size, 24);
-    expect(icon.color, HaosBrandIcon.brandBlue);
+    // 颜色跟随环境 IconTheme（与其他按钮同一套主题颜色），而非品牌蓝。
+    expect(icon.color, themeColor);
     expect(tester.takeException(), isNull);
   });
 

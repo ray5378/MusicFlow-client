@@ -99,10 +99,14 @@ class MusicFlowSettingRow extends StatelessWidget {
             children: <Widget>[
               SizedBox.square(
                 dimension: context.musicFlowInteraction.minimumTouchTarget,
-                child: Center(
-                  child:
-                      iconWidget ??
-                      Icon(icon, size: 22, color: accent),
+                // Widget 图标（HAOS 品牌logo）与 Icon 同色：经 IconTheme 下发。
+                child: IconTheme(
+                  data: IconThemeData(color: accent, size: 22),
+                  child: Center(
+                    child:
+                        iconWidget ??
+                        Icon(icon, size: 22, color: accent),
+                  ),
                 ),
               ),
               SizedBox(width: context.musicFlowSpacing.sm),

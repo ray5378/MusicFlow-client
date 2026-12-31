@@ -203,10 +203,21 @@ class _CategoryNavItem extends StatelessWidget {
             children: <Widget>[
               SizedBox.square(
                 dimension: 26,
-                child: Center(
-                  child:
-                      iconWidget ??
-                      Icon(icon, size: 26, color: context.musicFlowColors.accent),
+                // Widget 图标（HAOS 品牌logo）与 Icon 同色：经 IconTheme 下发。
+                child: IconTheme(
+                  data: IconThemeData(
+                    color: context.musicFlowColors.accent,
+                    size: 26,
+                  ),
+                  child: Center(
+                    child:
+                        iconWidget ??
+                        Icon(
+                          icon,
+                          size: 26,
+                          color: context.musicFlowColors.accent,
+                        ),
+                  ),
                 ),
               ),
               SizedBox(height: context.musicFlowSpacing.xxs),
