@@ -49,7 +49,12 @@ class ApiConstants {
   // 流预探测
   static const String streamProbe = '/rest/api/v1/stream/probe';
 
-  // DLNA 无鉴权流 URL 的 token 换取端点（主项目自定义 API，带 u/t/s 鉴权）。
+  // 会话登录（用户名+密码换 JWT,24h,2027-01-01 安全加固:不再用 u/t/s 查询参数鉴权）
+  static const String authLogin = '/rest/api/v1/auth/login';
+  // 短时媒体票据（typ=media,1h,仅限封面/流媒体等只读端点;封面/播放器 URL 用 ?token= 携带）
+  static const String mediaTicket = '/rest/api/v1/auth/media-ticket';
+
+  // DLNA 无鉴权流 URL 的 token 换取端点（主项目自定义 API，经 Bearer JWT 鉴权）。
   // 返回 { token, streamUrl: '/rest/dlna/stream/:token', expiresAt }。
   static const String dlnaStreamUrl = '/rest/api/v1/dlna/stream-url';
 }

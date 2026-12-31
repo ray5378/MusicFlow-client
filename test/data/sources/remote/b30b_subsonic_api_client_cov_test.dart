@@ -491,7 +491,12 @@ void main() {
         maxBitRate: 128,
       );
       expect(url, expected);
-      expect(captured.single.data, <String, dynamic>{'songId': 'song-empty'});
+      // 2027-01-01 起客户端会先尝试 POST /rest/api/v1/auth/login 换 JWT(此桩不返回 token
+      // 会回退 u/t/s),故按路径筛选出 dlna 流换取请求再断言。
+      final dlnaReqs = captured
+          .where((r) => r.path == ApiConstants.dlnaStreamUrl)
+          .toList();
+      expect(dlnaReqs.single.data, <String, dynamic>{'songId': 'song-empty'});
     });
 
     test('409 → 抛 DlnaSongUnplayableException', () async {

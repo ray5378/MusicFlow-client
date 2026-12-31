@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
@@ -19,8 +20,21 @@ class SubsonicApiClient {
   // 稳定凭证:若每次 _addAuthParamsMap 都重新生成随机 salt,getCoverArtUrl 每次
   // 返回的 URL 都会不同,Image.network 会因 URL 变化反复重新加载 → 播放时封面闪烁。
   // 因此在同一次登录会话内复用同一组 salt/token,切换账号时再重新生成。
+  // 2027-01-01 安全加固后:u/t/s 仅作为「旧服务端/媒体票据未就绪」时的兜底,
+  // 正常路径是 Authorization: Bearer <JWT>(API) + 短时媒体票据(封面/流 URL)。
   String? _tokenSalt;
   String? _tokenDigest;
+
+  // 会话 JWT(用户名+密码登录换取,24h;到期/401 时用库里的凭据重新登录并重放一次)。
+  String? _jwt;
+  DateTime? _jwtExpiresAt;
+  Future<bool>? _loginInFlight;
+  // 媒体票据(1h,仅限 /rest/stream、/rest/getCoverArt 等只读媒体端点)。
+  String? _mediaTicket;
+  DateTime? _mediaTicketExpiresAt;
+  Future<bool>? _ticketInFlight;
+  // 服务端明确以 400/401/403 拒绝登录凭据(区别于旧服务端 404):此时不再回退 u/t/s。
+  bool _loginRejected = false;
 
   SubsonicApiClient({required Dio dio}) : _dio = dio {
     // Remove any existing auth interceptor (may reference a stale client instance)
@@ -34,11 +48,177 @@ class SubsonicApiClient {
     _library = library;
     _tokenSalt = null;
     _tokenDigest = null;
+    _invalidateSession();
     // Note: Base URL is handled by AddressPool/Dio options updates in Provider.
     // Here we just store library for Auth params.
   }
 
   MusicLibrary? get library => _library;
+
+  bool get _hasCredentials {
+    final lib = _library;
+    return lib != null &&
+        (lib.username ?? '').isNotEmpty &&
+        (lib.password ?? '').isNotEmpty;
+  }
+
+  /// 清空会话 JWT / 媒体票据缓存(换库、401、改密后调用)。
+  void _invalidateSession() {
+    _jwt = null;
+    _jwtExpiresAt = null;
+    _loginInFlight = null;
+    _mediaTicket = null;
+    _mediaTicketExpiresAt = null;
+    _ticketInFlight = null;
+    _loginRejected = false;
+  }
+
+  String? _validBearerToken() {
+    final token = _jwt;
+    final exp = _jwtExpiresAt;
+    if (token == null || exp == null) return null;
+    return DateTime.now().isBefore(exp) ? token : null;
+  }
+
+  String? _validMediaTicket() {
+    final ticket = _mediaTicket;
+    final exp = _mediaTicketExpiresAt;
+    if (ticket == null || exp == null) return null;
+    return DateTime.now().isBefore(exp) ? ticket : null;
+  }
+
+  /// 取会话 JWT:缓存有效直接返回;否则用库里的用户名+密码调用 /rest/api/v1/auth/login。
+  /// 登录失败(网络/旧服务端无该端点)→ 返回 null,调用方回退旧的 u/t/s 参数。
+  Future<String?> _bearerTokenForRequest() async {
+    if (!_hasCredentials) return null;
+    final cached = _validBearerToken();
+    if (cached != null) return cached;
+    if (_loginRejected) return null;
+    final existing = _loginInFlight;
+    if (existing != null) {
+      await existing;
+      return _validBearerToken();
+    }
+    final future = _doLogin();
+    _loginInFlight = future;
+    try {
+      final ok = await future;
+      return ok ? _validBearerToken() : null;
+    } finally {
+      _loginInFlight = null;
+    }
+  }
+
+  Future<bool> _doLogin() async {
+    try {
+      final res = await _dio.post(
+        ApiConstants.authLogin,
+        data: <String, dynamic>{
+          'username': _library!.username,
+          'password': _library!.password,
+        },
+        options: Options(
+          contentType: 'application/json',
+          extra: <String, dynamic>{
+            _SubsonicAuthInterceptor.skipAuthKey: true,
+            _SubsonicAuthInterceptor.skipAuthRetryKey: true,
+          },
+        ),
+      );
+      final data = res.data;
+      final token = data is Map ? data['token'] : null;
+      if (token is String && token.isNotEmpty) {
+        _jwt = token;
+        // JWT 有效期 24h;留 1h 余量提前重登。
+        _jwtExpiresAt = DateTime.now().add(const Duration(hours: 23));
+        _loginRejected = false;
+        return true;
+      }
+      // 200 但没有 token:服务端不是本版本(或响应异常)→ 视为不支持,回退 u/t/s。
+      return false;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 400 || code == 401 || code == 403) {
+        // 服务端明确拒绝凭据(口令错误/被锁):不再回退 u/t/s,失败快速暴露。
+        _loginRejected = true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 换取短时媒体票据(typ=media,1h):封面/播放器 URL 用 `?token=<ticket>` 携带。
+  /// 旧服务端无该端点(404)或未登录时返回 false,媒体 URL 回退旧的 u/t/s。
+  Future<bool> _ensureMediaTicket() async {
+    if (!_hasCredentials) return false;
+    if (_validMediaTicket() != null) return true;
+    final existing = _ticketInFlight;
+    if (existing != null) return existing;
+    final future = _doFetchMediaTicket();
+    _ticketInFlight = future;
+    try {
+      return await future;
+    } finally {
+      _ticketInFlight = null;
+    }
+  }
+
+  Future<bool> _doFetchMediaTicket() async {
+    try {
+      final token = await _bearerTokenForRequest();
+      if (token == null) return false;
+      final res = await _dio.post(
+        ApiConstants.mediaTicket,
+        data: const <String, dynamic>{},
+        options: Options(
+          contentType: 'application/json',
+          headers: <String, dynamic>{'Authorization': 'Bearer $token'},
+          extra: <String, dynamic>{
+            _SubsonicAuthInterceptor.skipAuthKey: true,
+            _SubsonicAuthInterceptor.skipAuthRetryKey: true,
+          },
+        ),
+      );
+      final data = res.data;
+      final ticket = data is Map ? data['ticket'] : null;
+      if (ticket is String && ticket.isNotEmpty) {
+        final rawExpires = data is Map ? data['expiresIn'] : null;
+        final seconds = rawExpires is int
+            ? rawExpires
+            : (int.tryParse('${rawExpires ?? ''}') ?? 3600);
+        // 留 10% 余量提前续签。
+        final ttl = (seconds * 0.9).clamp(60, 86400).toInt();
+        _mediaTicket = ticket;
+        _mediaTicketExpiresAt = DateTime.now().add(Duration(seconds: ttl));
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Map<String, String> _commonQueryParams() => <String, String>{
+        'v': ApiConstants.apiVersion,
+        'c': ApiConstants.clientName,
+        'f': ApiConstants.format,
+      };
+
+  /// 旧式 u/t/s 查询参数(兜底路径:旧服务端 / 票据未就绪 / 单测桩不返回 token)。
+  Map<String, String> _legacyQueryParams() {
+    final params = _commonQueryParams();
+    final password = _library?.password;
+    if (password != null && password.isNotEmpty) {
+      _ensureTokenAuth(password);
+      params.addAll(<String, String>{
+        'u': _library!.username ?? '',
+        't': _tokenDigest!,
+        's': _tokenSalt!,
+      });
+    }
+    return params;
+  }
 
   /// [b41 收口] 响应负载安全取 Map：服务端脏数据（非 Map 负载）属数据错误，
   /// 抛 Exception 走普通失败分支；不能用裸 as（抛 TypeError 属 Error，
@@ -300,7 +480,7 @@ class SubsonicApiClient {
     if (baseUrl.isEmpty) return '';
 
     final params = <String, String>{};
-    _addAuthParamsMap(params);
+    _addMediaAuthParams(params);
 
     params['id'] = coverArtId;
     if (size != null) {
@@ -331,7 +511,7 @@ class SubsonicApiClient {
     if (baseUrl.isEmpty) return '';
 
     final params = <String, String>{};
-    _addAuthParamsMap(params);
+    _addMediaAuthParams(params);
 
     params['id'] = songId;
     if (maxBitRate != null) {
@@ -454,7 +634,7 @@ class SubsonicApiClient {
     if (baseUrl.isEmpty) return '';
 
     final params = <String, String>{};
-    _addAuthParamsMap(params);
+    _addMediaAuthParams(params);
 
     params['provider'] = provider;
     params['source'] = source;
@@ -497,30 +677,20 @@ class SubsonicApiClient {
     }
   }
 
-  void _addAuthParamsMap(Map<String, String> params) {
-    if (_library == null) {
-      // Just common params if no library
-      params['v'] = ApiConstants.apiVersion;
-      params['c'] = ApiConstants.clientName;
-      params['f'] = ApiConstants.format;
+  /// 媒体 URL(封面/音频流/远程流)鉴权参数:优先短时媒体票据 `?token=<ticket>`;
+  /// 票据未就绪或旧服务端不支持时回退旧的 u/t/s,并后台换取票据(下次构建即用票据)。
+  void _addMediaAuthParams(Map<String, String> params) {
+    params.addAll(_commonQueryParams());
+    if (_library == null) return;
+    final ticket = _validMediaTicket();
+    if (ticket != null) {
+      params['token'] = ticket;
       return;
     }
-
-    if (_library!.password != null) {
-      _ensureTokenAuth(_library!.password!);
-      params.addAll({
-        'u': _library!.username ?? '',
-        't': _tokenDigest!,
-        's': _tokenSalt!,
-        'v': ApiConstants.apiVersion,
-        'c': ApiConstants.clientName,
-        'f': ApiConstants.format,
-      });
-    } else {
-      // Only common params if auth data incomplete
-      params['v'] = ApiConstants.apiVersion;
-      params['c'] = ApiConstants.clientName;
-      params['f'] = ApiConstants.format;
+    if (_hasCredentials) {
+      final legacy = _legacyQueryParams();
+      params.addAll(legacy);
+      unawaited(_ensureMediaTicket());
     }
   }
 
@@ -539,10 +709,31 @@ class _SubsonicAuthInterceptor extends Interceptor {
   final SubsonicApiClient _client;
   _SubsonicAuthInterceptor(this._client);
 
+  /// 不注入鉴权(登录/换票请求自身用,避免递归登录)。
+  static const String skipAuthKey = '_mfSkipAuth';
+  /// 401 重放只做一次。
+  static const String retryKey = '_mfAuthRetried';
+  static const String skipAuthRetryKey = '_mfSkipAuthRetry';
+
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
     final params = <String, String>{};
-    _client._addAuthParamsMap(params);
+    final skip = options.extra[skipAuthKey] == true;
+    if (skip) {
+      params.addAll(_client._commonQueryParams());
+    } else {
+      // 2027-01-01 安全加固:API 请求改用 Authorization: Bearer <JWT>(不再把
+      // u/t/s 放 query);旧服务端/未拿到 JWT 时回退 u/t/s 以保持兼容。
+      final token = await _client._bearerTokenForRequest();
+      if (token != null) {
+        options.headers['Authorization'] = 'Bearer $token';
+        params.addAll(_client._commonQueryParams());
+      } else if (_client._loginRejected) {
+        params.addAll(_client._commonQueryParams());
+      } else {
+        params.addAll(_client._legacyQueryParams());
+      }
+    }
     options.queryParameters.addAll(params);
     // 临时端 ID(本安装唯一,持久化):服务端据此把同账号多个播放端(网页标签页 /
     // 多个客户端)的播放队列隔离开。它只在服务端内部使用,响应里不会回显。
@@ -551,6 +742,28 @@ class _SubsonicAuthInterceptor extends Interceptor {
       options.headers['x-mf-client-id'] = clientId;
     }
     handler.next(options);
+  }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) async {
+    final req = err.requestOptions;
+    final skip = req.extra[skipAuthKey] == true || req.extra[skipAuthRetryKey] == true;
+    final retried = req.extra[retryKey] == true;
+    // JWT 过期/被吊销(改密)导致的 401:清会话缓存,用库里凭据重新登录后重放一次。
+    if (!skip &&
+        !retried &&
+        err.response?.statusCode == 401 &&
+        _client._hasCredentials) {
+      _client._invalidateSession();
+      req.extra[retryKey] = true;
+      try {
+        final res = await _client._dio.fetch(req);
+        return handler.resolve(res);
+      } catch (_) {
+        // 重放仍失败:返回原始错误,保持既有错误契约。
+      }
+    }
+    handler.next(err);
   }
 }
 
