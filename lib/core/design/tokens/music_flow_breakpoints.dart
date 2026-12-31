@@ -74,4 +74,17 @@ class MusicFlowBreakpoints extends ThemeExtension<MusicFlowBreakpoints> {
       forceDrawer: forceDrawer || other.forceDrawer,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is MusicFlowBreakpoints &&
+        other.medium == medium &&
+        other.expanded == expanded &&
+        other.maxContentWidth == maxContentWidth &&
+        other.forceDrawer == forceDrawer;
+  }
+
+  @override
+  int get hashCode => Object.hash(medium, expanded, maxContentWidth, forceDrawer);
 }

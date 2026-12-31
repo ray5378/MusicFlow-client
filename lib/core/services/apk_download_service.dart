@@ -415,29 +415,31 @@ class ApkDownloadService {
       }
     }
     RandomAccessFile? raf;
+    bool isZip = false;
+    List<int> head = const <int>[];
     try {
       raf = await file.open();
-      final head = await raf.read(4);
-      final isZip =
+      head = await raf.read(4);
+      isZip =
           (head.length == 4 && _matches(head, kZipMagicLocalHeader)) ||
           (head.length == 4 && _matches(head, kZipMagicEmptyArchive));
-      if (!isZip) {
-        await deleteApkWithMeta(file.path);
-        throw ApkDownloadException(
-          'not a zip/apk: magic=${head.map((b) => b.toRadixString(16)).join(' ')}',
-        );
-      }
-    } on ApkDownloadException {
-      rethrow;
     } catch (e) {
       await deleteApkWithMeta(file.path);
       throw ApkDownloadException('validate failed: $e');
     } finally {
+      // 先关句柄再删文件：Windows 上文件句柄未释放时 delete 抛共享冲突，
+      // 会被 deleteApkWithMeta 静默吞掉 → 非法包永远留在磁盘上。
       try {
         await raf?.close();
       } catch (_) {
         // 关不掉也无所谓，上面已经把结论定完了。
       }
+    }
+    if (!isZip) {
+      await deleteApkWithMeta(file.path);
+      throw ApkDownloadException(
+        'not a zip/apk: magic=${head.map((b) => b.toRadixString(16)).join(' ')}',
+      );
     }
   }
 

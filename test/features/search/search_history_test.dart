@@ -11,7 +11,7 @@ void main() {
       entry('晨光', base),
       entry('Night', base.subtract(const Duration(hours: 2))),
       entry('night', base.subtract(const Duration(hours: 1))),
-    ]);
+    ], now: base);
     expect(pruned.map((e) => e.query), <String>['晨光', 'night']);
   });
 

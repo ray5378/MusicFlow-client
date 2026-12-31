@@ -19,7 +19,15 @@ part 'app_database.g.dart';
   ],
 )
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(openConnection());
+  /// [executor] 仅测试注入用：传入时直接以它打开连接（内存库/临时文件库），
+  /// 绕过默认的 `openConnection()`。
+  ///
+  /// 为什么必须注入而不能依赖测试里 mock path_provider：Windows 上
+  /// path_provider 走 FFI 实现（不走 MethodChannel），纯 Dart 测试的
+  /// `setMockMethodCallHandler` 拦不到 —— mock 失效会让测试静默读写
+  /// **用户真实的 Documents/db.sqlite**（用例间数据互串 + 跨进程残留）。
+  /// 所有测试一律显式传 [NativeDatabase.memory] / 临时文件 executor。
+  AppDatabase({QueryExecutor? executor}) : super(executor ?? openConnection());
 
   @override
   int get schemaVersion => 7;

@@ -63,6 +63,7 @@ import 'package:musicflow_client/features/settings/pages/offline_cached_songs_pa
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/cast/cast_peer_provider.dart';
 import 'package:musicflow_client/providers/cast/dlna_provider.dart';
+import 'package:musicflow_client/providers/media/notification_lyrics_provider.dart';
 import 'package:musicflow_client/providers/media/status_lyrics_provider.dart';
 import 'package:musicflow_client/providers/player/player_provider.dart';
 import 'package:musicflow_client/providers/ui/navigation_provider.dart';
@@ -207,6 +208,11 @@ class MainScaffoldBench {
 
     SharedPreferences.setMockInitialValues(<String, Object>{});
     Logger.setLoggingEnabled(false);
+    // 通知栏歌词控制器在 android（测试默认平台）构造会 arm 300ms 周期 Timer，
+    // 而容器的 dispose（tearDown）晚于框架的 Timer pending 不变量检查 ——
+    // 与外壳行为无关，测试内关闭（见 NotificationLyricsController 注释）。
+    NotificationLyricsController.timerEnabledForTest = false;
+    addTearDown(() => NotificationLyricsController.timerEnabledForTest = true);
     addTearDown(homeFocus.dispose);
     addTearDown(status.dispose);
 

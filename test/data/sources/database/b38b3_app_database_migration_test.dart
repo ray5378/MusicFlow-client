@@ -9,7 +9,7 @@
 
 import 'dart:io';
 
-import 'package:flutter/services.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -18,25 +18,20 @@ import 'package:musicflow_client/data/sources/database/app_database.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const dirPath = '/tmp/mf_b38b3_app_database';
-
-  // AppDatabase 的 LazyDatabase 走 getApplicationDocumentsDirectory，
-  // 必须 mock path_provider 通道（名字为 'plugins.flutter.io/path_provider'）。
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMethodCallHandler(
-    const MethodChannel('plugins.flutter.io/path_provider'),
-    (MethodCall call) async => dirPath,
-  );
+  // 旧库文件放在系统临时目录，AppDatabase 显式注入 NativeDatabase 打开
+  // 同一文件 —— Windows 上 path_provider 走 FFI 实现、MethodChannel mock
+  // 拦不到，mock 目录不生效会静默读写用户真实 Documents/db.sqlite
+  // （见 AppDatabase.executor 注释）。
+  late Directory tempDir;
 
   setUpAll(() {
-    final dir = Directory(dirPath);
-    if (dir.existsSync()) {
-      dir.deleteSync(recursive: true);
-    }
-    dir.createSync(recursive: true);
+    tempDir = Directory.systemTemp.createTempSync('mf_b38b3_app_database');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
 
     // 预置旧库：仅声明 user_version=1，模拟「升级前」的库。
-    final raw = sqlite3.open('$dirPath/db.sqlite');
+    final raw = sqlite3.open('${tempDir.path}/db.sqlite');
     try {
       raw.execute('PRAGMA user_version = 1');
     } finally {
@@ -45,7 +40,9 @@ void main() {
   });
 
   test('旧库(v1)打开 → onUpgrade 建提供商表、灌默认并清 download_tasks', () async {
-    final db = AppDatabase();
+    final db = AppDatabase(
+      executor: NativeDatabase(File('${tempDir.path}/db.sqlite')),
+    );
     try {
       final lyrics = await db.select(db.lyricsProviderConfigs).get();
       final covers = await db.select(db.coverProviderConfigs).get();

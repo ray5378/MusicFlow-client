@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -42,7 +44,13 @@ class ApkDownloadStatus {
     if (uri == null || uri.isEmpty) return null;
     try {
       final parsed = Uri.parse(uri);
-      if (parsed.scheme == 'file') return parsed.path;
+      if (parsed.scheme == 'file') {
+        // `parsed.path` 会丢掉 Windows 盘符（file:///C:/x → /C:/x）；
+        // toFilePath 按平台正确还原（Android 无盘符路径两种模式等价）。
+        return Platform.isWindows
+            ? parsed.toFilePath(windows: true)
+            : parsed.toFilePath();
+      }
       // 兜底：部分 ROM 直接回裸路径字符串。
       if (parsed.scheme.isEmpty) return uri;
       return null;

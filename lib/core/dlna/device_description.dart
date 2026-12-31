@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:io';
 import 'package:musicflow_client/core/utils/logger.dart';
 import 'package:musicflow_client/core/l10n/localizations.dart';
@@ -18,9 +19,20 @@ class DeviceDescriptionParser {
       final response = await request.close();
       // 读 body 单独加超时：connectionTimeout 只覆盖 TCP 握手，
       // "接受连接但不回 body"的老设备（如 2017 MUZO 固件）会让 join() 永久挂起。
-      final xml = await response.transform(
-        const SystemEncoding().decoder,
-      ).join().timeout(const Duration(seconds: 5));
+      // 解码按响应声明的 charset：UPnP 1.0 规范 description.xml 默认 UTF-8；
+      // 不能直接用 SystemEncoding —— Windows 上它是系统代码页（GBK），
+      // 会把 UTF-8 的设备名解成乱码（Linux/macOS 是 UTF-8 掩盖了问题）。
+      // 老设备声明非 UTF 字符集（如 GB2312）时仍回退 SystemEncoding 兜底。
+      final charset =
+          response.headers.contentType?.charset?.toLowerCase().replaceAll('-', '');
+      final bodyBytes = await response
+          .expand((chunk) => chunk)
+          .toList()
+          .timeout(const Duration(seconds: 5));
+      final xml = (charset == null || charset == 'utf8'
+              ? utf8
+              : const SystemEncoding())
+          .decode(bodyBytes);
 
       final device = _parseXml(xml, location);
       Logger.debugWithTag('SSDP-DESC', 'fetch $location -> ${device != null ? 'ok(${device.name})' : 'parse failed (no AVTransport / no UDN)'}');

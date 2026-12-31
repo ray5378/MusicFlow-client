@@ -71,7 +71,7 @@ Duration resolveLyricPosition({
 
 class NotificationLyricsController {
   NotificationLyricsController(this._ref) {
-    if (_isDesktopLike) return;
+    if (_isDesktopLike || !timerEnabledForTest) return;
     // 歌词表一到就立刻推一次（不等下一拍）；同时保持 currentLyricsProvider
     // 常驻 —— 它是 FutureProvider，没有监听者会被回收，后台自动切歌时就
     // 再也拉不到新歌的歌词。
@@ -84,6 +84,16 @@ class NotificationLyricsController {
       (_) => _tick(),
     );
   }
+
+  /// 测试开关：为假时构造不 arm 300ms 周期 Timer。
+  ///
+  /// 外壳类 Widget 测试（MainScaffold 等）挂载本 provider 时，flutter_test
+  /// 的 Timer pending 不变量检查跑在 `tearDown(container.dispose)` **之前**
+  /// —— `ref.onDispose` 的取消永远来不及生效，而测试默认平台是 android
+  /// （桌面早退不触发），周期 Timer 必挂断言。通知栏歌词推送与外壳行为
+  /// 无关，这类测试统一置 false 跳过 Timer。
+  @visibleForTesting
+  static bool timerEnabledForTest = true;
 
   final Ref _ref;
   ProviderSubscription<AsyncValue<Lyrics?>>? _lyricsSub;

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
@@ -49,7 +50,11 @@ void _installSecureMock() {
 String _pwdKey(String id) => 'cred_library_${id}_password';
 
 AppDatabase? _sharedDb;
-AppDatabase get _db => _sharedDb ??= AppDatabase();
+
+/// 内存库：不落盘，杜绝 Windows 上 path_provider mock 失效导致测试静默
+/// 读写用户真实 Documents/db.sqlite 的问题（见 AppDatabase.executor 注释）。
+AppDatabase get _db =>
+    _sharedDb ??= AppDatabase(executor: NativeDatabase.memory());
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

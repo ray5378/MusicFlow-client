@@ -6,11 +6,16 @@
 //   1) 旧表数据完整保留；
 //   2) recommend_caches 表已创建且可正常读写。
 //
+// 旧库文件放在系统临时目录（Directory.systemTemp），AppDatabase 显式注入
+// NativeDatabase.file 打开同一文件 —— Windows 上 path_provider 走 FFI 实现、
+// MethodChannel mock 拦不到，mock 目录不生效会静默读写用户真实
+// Documents/db.sqlite（见 AppDatabase.executor 注释）。
+//
 // 参考范式：b38b3_app_database_migration_test.dart。
 
 import 'dart:io';
 
-import 'package:flutter/services.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -19,26 +24,17 @@ import 'package:musicflow_client/data/sources/database/app_database.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const dirPath = '/tmp/mf_b42c_app_database_v6';
-
-  // AppDatabase 的 LazyDatabase 走 getApplicationDocumentsDirectory，
-  // 必须 mock path_provider 通道（名字为 'plugins.flutter.io/path_provider'）。
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMethodCallHandler(
-    const MethodChannel('plugins.flutter.io/path_provider'),
-    (MethodCall call) async => dirPath,
-  );
+  late Directory tempDir;
 
   setUpAll(() {
-    final dir = Directory(dirPath);
-    if (dir.existsSync()) {
-      dir.deleteSync(recursive: true);
-    }
-    dir.createSync(recursive: true);
+    tempDir = Directory.systemTemp.createTempSync('mf_b42c_app_database_v6');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
 
     // 预置 v5 旧库：music_libraries 表（v5 schema）+ 一行既有数据，
     // 并把 user_version 标为 5，模拟「升级前」的真实库。
-    final raw = sqlite3.open('$dirPath/db.sqlite');
+    final raw = sqlite3.open('${tempDir.path}/db.sqlite');
     try {
       raw.execute('''
         CREATE TABLE music_libraries (
@@ -70,7 +66,9 @@ void main() {
 
   test('v5 旧库打开 → 升级到 v6：旧表数据保留、recommend_caches 建成可用',
       () async {
-    final db = AppDatabase();
+    final db = AppDatabase(
+      executor: NativeDatabase(File('${tempDir.path}/db.sqlite')),
+    );
     try {
       // 1) 旧表数据不丢。
       final libs = await db.select(db.musicLibraries).get();

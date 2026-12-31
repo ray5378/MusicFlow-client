@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
@@ -19,7 +20,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// Companion 字段映射错误。
 AppDatabase? _sharedDb;
 
-AppDatabase get _db => _sharedDb ??= AppDatabase();
+/// 内存库：整文件共用一个实例（用例间数据累积是设计意图——「无库空列表」
+/// 断言固定在第一个用例）。不落盘，杜绝 Windows 上 path_provider mock 失效
+/// 导致测试静默读写用户真实 Documents/db.sqlite 的问题。
+AppDatabase get _db =>
+    _sharedDb ??= AppDatabase(executor: NativeDatabase.memory());
 
 /// 媒体库凭据已迁移到系统钥匙串（ADR-3）：用内存 Map 假扮
 /// flutter_secure_storage 的平台通道，让同文件里的读写分支都能跑通。

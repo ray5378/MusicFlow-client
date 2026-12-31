@@ -245,7 +245,9 @@ void main() {
             'status': 'successful',
             'downloaded': bytes.length,
             'total': bytes.length,
-            'localUri': 'file://$target',
+            // Uri.file 按平台构造标准 file URI（Windows 上 C:\x → file:///C:/x），
+            // 字符串拼接的 'file://$target' 会把盘符解析进 authority 丢路径。
+            'localUri': Uri.file(target).toString(),
             'reason': 0,
           },
         ],

@@ -24,6 +24,7 @@ import 'package:musicflow_client/data/repositories/auth_repository.dart';
 import 'package:musicflow_client/data/repositories/library_repository.dart';
 import 'package:musicflow_client/features/settings/pages/app_settings_page.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
+import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/auth/auth_provider.dart';
 import 'package:musicflow_client/providers/library/library_provider.dart';
 import 'package:musicflow_client/providers/settings/update_download_provider.dart';
@@ -84,6 +85,11 @@ Future<ProviderContainer> _pumpSettings(
       updateDownloadControllerProvider.overrideWith(
         () => _StubDownloadController(state),
       ),
+      // 设置页 build 会实例化 networkManagerProvider → HealthChecker.start()
+      // 起一个 30s 周期 Timer；本测试 container 走 addTearDown 释放，晚于
+      // flutter_test 的 pending-timer 不变量检查，Timer 必然残留导致全红。
+      // 本文件只测更新行的状态渲染，网络健康检查无关，override 掉即可。
+      networkManagerProvider.overrideWithValue(null),
     ],
   );
   addTearDown(container.dispose);

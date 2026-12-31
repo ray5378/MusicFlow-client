@@ -19,6 +19,7 @@ import 'package:musicflow_client/data/sources/local_storage.dart';
 import 'package:musicflow_client/features/settings/pages/app_settings_page.dart';
 import 'package:musicflow_client/features/settings/widgets/music_flow_settings_components.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
+import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/auth/auth_provider.dart';
 import 'package:musicflow_client/providers/library/library_provider.dart';
 
@@ -73,6 +74,12 @@ Future<ProviderContainer> pumpSettings(WidgetTester tester) async {
       authStateProvider.overrideWith(
         (ref) => AuthNotifier(_FakeAuthRepository(), repo),
       ),
+      // 设置页 build 会实例化 networkManagerProvider → HealthChecker.start()
+      // 起一个 30s 周期 Timer。本测试的 container 用 addTearDown(c.dispose)
+      // 释放，晚于 flutter_test 的 pending-timer 不变量检查（tearDown 在
+      // _verifyInvariants 之后执行），Timer 必然残留导致整文件全红。
+      // 本文件只测新增 UI 行为，网络健康检查无关，override 掉即可。
+      networkManagerProvider.overrideWithValue(null),
     ],
   );
   addTearDown(c.dispose);

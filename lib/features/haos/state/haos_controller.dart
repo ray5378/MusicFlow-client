@@ -133,6 +133,14 @@ class HaosController extends Notifier<HaosState> {
   Timer? _emptyRefetchTimer;
   bool _emptyRefetchScheduled = false;
 
+  /// 最新状态快照。dispose 回调里禁止读 `state` getter：元素已被
+  /// invalidate 标记为过期，riverpod 的 Notifier.state getter 会先 flush，
+  /// 同步重跑 build()——正好发生在 riverpod runOnDispose 遍历回调列表
+  /// 期间，重跑的 build() 往同一列表 add 回调，抛
+  /// "Concurrent modification during iteration"。故用 listenSelf 维护
+  /// 快照供 dispose 日志读取。
+  HaosState? _lastState;
+
   WebSocketChannel? _ws;
   StreamSubscription<dynamic>? _wsSub;
   bool _wsClosedByUser = false;
@@ -196,11 +204,14 @@ class HaosController extends Notifier<HaosState> {
         state = state.copyWith(version: v);
       },
     );
+    listenSelf((_, next) => _lastState = next);
     ref.onDispose(() {
+      final snapshot = _lastState;
       Logger.infoWithTag(
         _logTag,
-        'controller disposed loaded=${state.loaded} version=${state.version} '
-        'cards=${_countCards(state.dashboard)}',
+        'controller disposed '
+        'loaded=${snapshot?.loaded} version=${snapshot?.version} '
+        'cards=${snapshot == null ? 0 : _countCards(snapshot.dashboard)}',
       );
       _disposed = true;
       _teardown();

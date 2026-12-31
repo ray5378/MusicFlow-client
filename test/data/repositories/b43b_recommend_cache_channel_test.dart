@@ -2,6 +2,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:musicflow_client/data/models/keyword.dart';
@@ -23,7 +24,7 @@ void main() {
       const MethodChannel('plugins.flutter.io/path_provider'),
       (MethodCall call) async => tempDir.path,
     );
-    db = AppDatabase();
+    db = AppDatabase(executor: NativeDatabase.memory());
     repo = RecommendCacheRepository(db);
   });
 
