@@ -157,6 +157,10 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
   static const BasicMessageChannel<String> _trayChannel =
       BasicMessageChannel<String>('com.musicflow.app/tray', StringCodec());
   int? _lastSyncedBranchIndex;
+
+  /// 内容区通过侧栏入口 push 的页面 navId 栈（LIFO，pop 时逐层回退）。
+  /// 侧栏高亮跟随栈顶：HAOS/曲库页打开时高亮对应入口，pop 后恢复分支高亮。
+  final List<String> _contentNavStack = <String>[];
   StreamSubscription<NetworkType>? _networkTypeSubscription;
   Timer? _initialNetworkStateTimer;
   NetworkType? _observedNetworkType;
@@ -375,6 +379,10 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
       final branchNavigator = widget.branchNavigatorKeys[branchIndex].currentState;
       branchNavigator?.popUntil((route) => route.isFirst);
     }
+    // 分支内容已回到根页面，清空侧栏高亮跟踪栈。
+    if (_contentNavStack.isNotEmpty) {
+      setState(_contentNavStack.clear);
+    }
     widget.navigationShell.goBranch(
       branchIndex,
       initialLocation: initialLocation,
@@ -538,6 +546,11 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
                   networkStatus: networkStatus,
                   showNavigationBar: false,
                   onOpenDrawer: openMusicFlowAppDrawer,
+                  // 侧栏高亮跟随内容区实际页面：HAOS/曲库页打开时高亮对应
+                  // 入口并抑制分支根的选中竖线，pop 后自动恢复。
+                  selectedLibraryId: _contentNavStack.isNotEmpty
+                      ? _contentNavStack.last
+                      : '',
                   // Windows 宽屏侧栏曲库快捷入口(对齐箭头音乐 windowsui)。
                   // 顺序由本地持久化的拖拽排序决定（长按条目可拖动）。
                   libraryEntries: _libraryEntries(loc, navOrder),
@@ -584,8 +597,25 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
   }
 
   /// 把页面推入内容区（分支导航器），对齐首页横排「库」条目的行为。
-  Future<void> _openPageInContentArea(Widget page) async {
+  Future<void> _openPageInContentArea(Widget page, {String? navId}) async {
     final navigator = _currentBranchNavigator();
+    if (navId != null && navigator != null && navigator.mounted) {
+      // 记录内容区当前打开的页面，侧栏高亮跟随（pop 后恢复分支高亮）。
+      setState(() => _contentNavStack.add(navId));
+      try {
+        await navigator.push<void>(
+          MusicFlowPageRoute<void>(
+            context: navigator.context,
+            builder: (_) => page,
+          ),
+        );
+      } finally {
+        if (_contentNavStack.isNotEmpty && _contentNavStack.last == navId) {
+          setState(() => _contentNavStack.removeLast());
+        }
+      }
+      return;
+    }
     if (navigator != null && navigator.mounted) {
       await navigator.push<void>(
         MusicFlowPageRoute<void>(
@@ -610,62 +640,81 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
     AppLocalizations loc,
     List<String> order,
   ) {
-    Future<void> open(Widget page) => _openPageInContentArea(page);
+    Future<void> open(Widget page, String navId) =>
+        _openPageInContentArea(page, navId: navId);
+    final selectedNavId = _contentNavStack.isNotEmpty
+        ? _contentNavStack.last
+        : '';
+
+    MusicFlowSidebarLibraryEntry entry(
+      String id,
+      String label,
+      IconData icon,
+      Widget page,
+    ) {
+      return MusicFlowSidebarLibraryEntry(
+        id: id,
+        label: label,
+        icon: icon,
+        selected: selectedNavId == id,
+        onTap: () => unawaited(open(page, id)),
+      );
+    }
 
     final byId = <String, MusicFlowSidebarLibraryEntry>{
-      SidebarNavIds.playlists: MusicFlowSidebarLibraryEntry(
-        id: SidebarNavIds.playlists,
-        label: loc.widgets_playlists,
-        icon: AppIcons.playlist,
-        onTap: () => unawaited(open(const PlaylistSearchPage())),
+      SidebarNavIds.playlists: entry(
+        SidebarNavIds.playlists,
+        loc.widgets_playlists,
+        AppIcons.playlist,
+        const PlaylistSearchPage(),
       ),
-      SidebarNavIds.music: MusicFlowSidebarLibraryEntry(
-        id: SidebarNavIds.music,
-        label: loc.widgets_music,
-        icon: AppIcons.headphones,
-        onTap: () => unawaited(open(const SongListPage())),
+      SidebarNavIds.music: entry(
+        SidebarNavIds.music,
+        loc.widgets_music,
+        AppIcons.headphones,
+        const SongListPage(),
       ),
-      SidebarNavIds.artists: MusicFlowSidebarLibraryEntry(
-        id: SidebarNavIds.artists,
-        label: loc.widgets_artists,
-        icon: AppIcons.profile,
-        onTap: () => unawaited(open(const ArtistListPage())),
+      SidebarNavIds.artists: entry(
+        SidebarNavIds.artists,
+        loc.widgets_artists,
+        AppIcons.profile,
+        const ArtistListPage(),
       ),
-      SidebarNavIds.albums: MusicFlowSidebarLibraryEntry(
-        id: SidebarNavIds.albums,
-        label: loc.widgets_albums,
-        icon: AppIcons.album,
-        onTap: () => unawaited(open(const AlbumListPage())),
+      SidebarNavIds.albums: entry(
+        SidebarNavIds.albums,
+        loc.widgets_albums,
+        AppIcons.album,
+        const AlbumListPage(),
       ),
-      SidebarNavIds.style: MusicFlowSidebarLibraryEntry(
-        id: SidebarNavIds.style,
-        label: loc.style_title,
-        icon: AppIcons.equalizer,
-        onTap: () => unawaited(open(const StylePage())),
+      SidebarNavIds.style: entry(
+        SidebarNavIds.style,
+        loc.style_title,
+        AppIcons.equalizer,
+        const StylePage(),
       ),
-      SidebarNavIds.liked: MusicFlowSidebarLibraryEntry(
-        id: SidebarNavIds.liked,
-        label: loc.widgets_i_like,
-        icon: AppIcons.heart,
-        onTap: () => unawaited(open(const StarredPage())),
+      SidebarNavIds.liked: entry(
+        SidebarNavIds.liked,
+        loc.widgets_i_like,
+        AppIcons.heart,
+        const StarredPage(),
       ),
-      SidebarNavIds.study: MusicFlowSidebarLibraryEntry(
-        id: SidebarNavIds.study,
-        label: loc.study_title,
-        icon: AppIcons.study,
-        onTap: () => unawaited(open(const StudyHomePage())),
+      SidebarNavIds.study: entry(
+        SidebarNavIds.study,
+        loc.study_title,
+        AppIcons.study,
+        const StudyHomePage(),
       ),
-      SidebarNavIds.cached: MusicFlowSidebarLibraryEntry(
-        id: SidebarNavIds.cached,
-        label: loc.offline_cache_cached_songs_title,
-        icon: AppIcons.offline,
-        onTap: () => unawaited(open(const OfflineCachedSongsPage())),
+      SidebarNavIds.cached: entry(
+        SidebarNavIds.cached,
+        loc.offline_cache_cached_songs_title,
+        AppIcons.offline,
+        const OfflineCachedSongsPage(),
       ),
-      SidebarNavIds.haos: MusicFlowSidebarLibraryEntry(
-        id: SidebarNavIds.haos,
-        label: loc.widgets_haos,
-        icon: AppIcons.router,
-        onTap: () => unawaited(open(const HaosPage())),
+      SidebarNavIds.haos: entry(
+        SidebarNavIds.haos,
+        loc.widgets_haos,
+        AppIcons.router,
+        const HaosPage(),
       ),
     };
 

@@ -23,6 +23,7 @@ class MusicFlowSidebarLibraryEntry {
     required this.icon,
     required this.onTap,
     this.id = '',
+    this.selected = false,
   });
 
   /// 稳定 id（拖拽排序持久化用）；为空时退化为按 [label] 识别。
@@ -30,6 +31,9 @@ class MusicFlowSidebarLibraryEntry {
   final String label;
   final IconData icon;
   final VoidCallback onTap;
+
+  /// 内容区当前正显示该入口对应的页面（侧栏高亮竖线用）。
+  final bool selected;
 }
 
 class ShellCompactDestination extends StatelessWidget {
@@ -357,19 +361,25 @@ class ShellSidebarActionEntry extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onPressed,
+    this.selected = false,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onPressed;
 
+  /// 内容区当前正显示该入口对应的页面（高亮竖线 + 主题色）。
+  final bool selected;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.musicFlowColors;
     final spacing = context.musicFlowSpacing;
+    final foreground = selected ? colors.accent : colors.muted;
 
     return MusicFlowPressable(
       semanticLabel: label,
+      selected: selected,
       onPressed: onPressed,
       enableHaptics: true,
       minimumSize: const Size(double.infinity, 64),
@@ -383,13 +393,21 @@ class ShellSidebarActionEntry extends StatelessWidget {
         ),
         child: Row(
           children: <Widget>[
+            ShellSelectionMarker(
+              markerKey: ValueKey<String>(
+                'musicflow-sidebar-entry-indicator-$label',
+              ),
+              selected: selected,
+              axis: Axis.vertical,
+            ),
+            SizedBox(width: spacing.xs),
             SizedBox.square(
               dimension: context.musicFlowInteraction.minimumTouchTarget,
               child: Center(
                 child: Icon(
                   icon,
                   size: context.musicFlowInteraction.iconSize,
-                  color: colors.muted,
+                  color: foreground,
                 ),
               ),
             ),
@@ -401,7 +419,7 @@ class ShellSidebarActionEntry extends StatelessWidget {
                   context.musicFlowMotion.state,
                 ),
                 style: context.musicFlowTypography.title.copyWith(
-                  color: colors.muted,
+                  color: foreground,
                   fontWeight: FontWeight.w500,
                 ),
                 child: Text(
@@ -488,21 +506,27 @@ class ShellSidebarIconEntry extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onPressed,
+    this.selected = false,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onPressed;
 
+  /// 内容区当前正显示该入口对应的页面（高亮竖线 + 主题色）。
+  final bool selected;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.musicFlowColors;
     final spacing = context.musicFlowSpacing;
+    final foreground = selected ? colors.accent : colors.muted;
 
     return Tooltip(
       message: label,
       child: MusicFlowPressable(
         semanticLabel: label,
+        selected: selected,
         onPressed: onPressed,
         enableHaptics: true,
         minimumSize: const Size(double.infinity, 56),
@@ -516,14 +540,20 @@ class ShellSidebarIconEntry extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
-              const SizedBox(width: 3),
+              ShellSelectionMarker(
+                markerKey: ValueKey<String>(
+                  'musicflow-sidebar-icon-entry-indicator-$label',
+                ),
+                selected: selected,
+                axis: Axis.vertical,
+              ),
               SizedBox(width: spacing.xxs),
               Expanded(
                 child: Center(
                   child: Icon(
                     icon,
                     size: context.musicFlowInteraction.iconSize,
-                    color: colors.muted,
+                    color: foreground,
                   ),
                 ),
               ),

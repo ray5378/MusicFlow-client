@@ -21,6 +21,7 @@ class MusicFlowAppShell extends StatelessWidget {
     this.libraryEntries = const <MusicFlowSidebarLibraryEntry>[],
     this.onLibraryEntriesReordered,
     this.onOpenPage,
+    this.selectedLibraryId = '',
   });
 
   final GlobalKey<ScaffoldState> scaffoldKey;
@@ -42,6 +43,9 @@ class MusicFlowAppShell extends StatelessWidget {
   /// 侧栏/抽屉「打开页面」回调：统一落到内容区分支导航器，
   /// 避免推到根导航器造成全屏覆盖壳（Windows 侧栏场景）。
   final Future<void> Function(Widget page)? onOpenPage;
+
+  /// 内容区当前打开的曲库/HAOS 页面入口 id（侧栏高亮跟随，空串表示无）。
+  final String selectedLibraryId;
 
   @override
   Widget build(BuildContext context) {
@@ -80,6 +84,7 @@ class MusicFlowAppShell extends StatelessWidget {
           libraryEntries: libraryEntries,
           onLibraryEntriesReordered: onLibraryEntriesReordered,
           onOpenPage: onOpenPage,
+          selectedLibraryId: selectedLibraryId,
         ),
       },
       bottomNavigationBar: windowClass == MusicFlowWindowClass.compact
@@ -198,6 +203,7 @@ class _WideShellBody extends StatelessWidget {
     required this.libraryEntries,
     this.onLibraryEntriesReordered,
     this.onOpenPage,
+    this.selectedLibraryId = '',
   });
 
   final MusicFlowWindowClass windowClass;
@@ -212,6 +218,7 @@ class _WideShellBody extends StatelessWidget {
   final List<MusicFlowSidebarLibraryEntry> libraryEntries;
   final ReorderCallback? onLibraryEntriesReordered;
   final Future<void> Function(Widget page)? onOpenPage;
+  final String selectedLibraryId;
 
   @override
   Widget build(BuildContext context) {
@@ -234,6 +241,7 @@ class _WideShellBody extends StatelessWidget {
             libraryEntries: libraryEntries,
             onLibraryEntriesReordered: onLibraryEntriesReordered,
             onOpenPage: onOpenPage,
+            selectedLibraryId: selectedLibraryId,
           ),
         Expanded(
           child: Column(

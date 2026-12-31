@@ -1,0 +1,56 @@
+name: Render Freeze Guard
+
+# 页面切换 / 关闭到托盘 渲染冻结守卫（纯质量观察流水线，与发版完全解耦）：
+#   · 独立 workflow，不在 build-client.yml 的 needs 链上；
+#   · continue-on-error，失败只显示黄色警告，绝不阻塞 Build Client。
+#
+# 背景：摄像头等重渲染组件曾出现两类「页面不可见却持续渲染」的回归：
+#   1. 页面切换后仍渲染——被覆盖页面的停流依赖 addPostFrameCallback，
+#      而托盘隐藏/全静音状态下引擎不调度帧，回调永不执行；
+#   2. 关闭到托盘（原生 SW_HIDE）后 AppLifecycleState 不可靠（停留
+#      inactive/resumed），必须依赖原生 window-visible 通道门控。
+# 本守卫覆盖两条链路：页面切换（opaque 卸载 / 非 opaque TickerMode 静音）
+# 与托盘隐藏（windowOccluded / lifecycle 双通道 → 全局 TickerMode 静音 →
+# 摄像头停流判定 haosCameraVisible）。
+on:
+  push:
+    branches: ['main']
+    tags: ['v*']
+  pull_request:
+    branches: ['main']
+  workflow_dispatch:
+
+jobs:
+  render-freeze-guard:
+    name: Page switch & tray hide render freeze (non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: 'stable'
+          cache: false
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      # CI 1：页面切换渲染冻结（opaque 卸载 / 弹层 TickerMode 静音 /
+      # 摄像头路由覆盖停流判定）。
+      - name: Page switch render guard
+        run: >-
+          flutter test
+          test/widgets/page_switch_render_guard_test.dart
+        continue-on-error: true
+
+      # CI 2：托盘/关闭窗口渲染冻结（windowOccluded + lifecycle 双通道 →
+      # isRenderingActiveProvider → 全局 TickerMode → 摄像头停流判定）。
+      - name: Tray hide render freeze guard
+        run: >-
+          flutter test
+          test/widgets/tray_hide_render_freeze_test.dart
+        continue-on-error: true

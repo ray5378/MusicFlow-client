@@ -15,6 +15,7 @@ class MusicFlowExpandedNavigationSidebar extends StatefulWidget {
     this.libraryEntries = const <MusicFlowSidebarLibraryEntry>[],
     this.onLibraryEntriesReordered,
     this.onOpenPage,
+    this.selectedLibraryId = '',
   });
 
   final List<MusicFlowShellDestination> destinations;
@@ -26,6 +27,10 @@ class MusicFlowExpandedNavigationSidebar extends StatefulWidget {
   /// 曲库入口拖拽排序回调（长按拖动，顺序由调用方持久化）。
   final ReorderCallback? onLibraryEntriesReordered;
   final Future<void> Function(Widget page)? onOpenPage;
+
+  /// 内容区当前打开的曲库/HAOS 页面的入口 id；非空时分支目的地不再
+  /// 显示选中竖线（高亮跟随内容区实际页面，而不是停留在分支根）。
+  final String selectedLibraryId;
 
   @override
   State<MusicFlowExpandedNavigationSidebar> createState() =>
@@ -138,6 +143,7 @@ class _MusicFlowExpandedNavigationSidebarState
 
   /// 折叠态：全部显示为带 Tooltip 的图标窄条（不参与拖拽排序）。
   Widget _buildCollapsedList(MusicFlowSpacing spacing) {
+    final entryActive = widget.selectedLibraryId.isNotEmpty;
     return ListView.builder(
       padding: EdgeInsets.symmetric(
         horizontal: spacing.xxs,
@@ -155,6 +161,7 @@ class _MusicFlowExpandedNavigationSidebarState
               label: entry.label,
               icon: entry.icon,
               onPressed: entry.onTap,
+              selected: entry.selected || _entryMatchesId(entry),
             ),
           );
         }
@@ -163,7 +170,8 @@ class _MusicFlowExpandedNavigationSidebarState
           padding: EdgeInsets.only(bottom: spacing.xxs),
           child: ShellSidebarIconDestination(
             destination: destination,
-            selected: destination.branchIndex == widget.selectedBranchIndex,
+            selected: !entryActive &&
+                destination.branchIndex == widget.selectedBranchIndex,
             onPressed: () =>
                 widget.onDestinationSelected(destination.branchIndex),
           ),
@@ -172,15 +180,24 @@ class _MusicFlowExpandedNavigationSidebarState
     );
   }
 
+  /// 入口是否命中当前打开页面的 id（id 为空时按 label 兜底）。
+  bool _entryMatchesId(MusicFlowSidebarLibraryEntry entry) {
+    if (widget.selectedLibraryId.isEmpty) return false;
+    final key = entry.id.isNotEmpty ? entry.id : entry.label;
+    return key == widget.selectedLibraryId;
+  }
+
   /// 展开态：分支目的地固定在上方，曲库入口可长按拖拽排序。
   Widget _buildExpandedList(MusicFlowSpacing spacing) {
+    final entryActive = widget.selectedLibraryId.isNotEmpty;
     final rows = <Widget>[
       for (final destination in widget.destinations)
         Padding(
           padding: EdgeInsets.only(bottom: spacing.xxs),
           child: ShellSidebarDestination(
             destination: destination,
-            selected: destination.branchIndex == widget.selectedBranchIndex,
+            selected: !entryActive &&
+                destination.branchIndex == widget.selectedBranchIndex,
             onPressed: () =>
                 widget.onDestinationSelected(destination.branchIndex),
           ),
@@ -198,6 +215,7 @@ class _MusicFlowExpandedNavigationSidebarState
               label: entry.label,
               icon: entry.icon,
               onPressed: entry.onTap,
+              selected: entry.selected || _entryMatchesId(entry),
             ),
           ),
       ]);
@@ -223,6 +241,7 @@ class _MusicFlowExpandedNavigationSidebarState
                   label: entry.label,
                   icon: entry.icon,
                   onPressed: entry.onTap,
+                  selected: entry.selected || _entryMatchesId(entry),
                 ),
               ),
             );
