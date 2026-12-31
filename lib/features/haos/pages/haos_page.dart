@@ -65,11 +65,8 @@ class _HaosPageState extends ConsumerState<HaosPage> {
 
   @override
   void dispose() {
-    try {
-      ref.read(haosControllerProvider.notifier).disconnectSocket();
-    } catch (_) {
-      // provider 可能已随页面销毁：忽略。
-    }
+    // 注意：HAOS WS 连接为登录后后台常驻（keep-alive 控制器），离开页面
+    // 不断开，卡片状态在后台持续更新；连接生命周期由活跃库变化驱动。
     super.dispose();
   }
 
@@ -802,38 +799,52 @@ class _HaosPageState extends ConsumerState<HaosPage> {
       ],
     );
 
-    final actions = Wrap(
-      spacing: 8,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    // 轻操作组（保存状态 + 更多菜单）：体积小，窄屏也随视图页签同行放置，
+    // 避免「更多」按钮总是掉到第二行（用户反馈的换行问题）。
+    final lightActions = Row(
+      mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (state.saveState != SaveState.idle)
+        if (state.saveState != SaveState.idle) ...<Widget>[
           _buildSaveChip(s, state, ctl),
-        if (state.editing && activeView != null) ...<Widget>[
-          HaosChipButton(
-            label: s.t('haos.wall.addSection'),
-            icon: 'mdi:plus',
-            dense: true,
-            onPressed: _addSection,
-          ),
-          HaosChipButton(
-            label: s.t('haos.toolbar.viewSettings'),
-            icon: 'mdi:cog-outline',
-            dense: true,
-            onPressed: () => unawaited(
-              showHaosViewSettingsDialog(context, strings: s),
-            ),
-          ),
+          const SizedBox(width: 8),
         ],
-        if (state.editing)
-          MusicFlowButton(
-            label: s.t('haos.toolbar.addCard'),
-            leadingIcon: AppIcons.add,
-            height: 34,
-            onPressed: () => unawaited(_openAddCardDialog()),
-          ),
         _buildMoreMenu(s, state, ctl),
       ],
+    );
+
+    // 编辑操作组（添加分区/视图设置/添加卡片）：按钮多，独立成行换行排布。
+    final editingActions = SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          if (state.editing && activeView != null) ...<Widget>[
+            HaosChipButton(
+              label: s.t('haos.wall.addSection'),
+              icon: 'mdi:plus',
+              dense: true,
+              onPressed: _addSection,
+            ),
+            HaosChipButton(
+              label: s.t('haos.toolbar.viewSettings'),
+              icon: 'mdi:cog-outline',
+              dense: true,
+              onPressed: () => unawaited(
+                showHaosViewSettingsDialog(context, strings: s),
+              ),
+            ),
+          ],
+          if (state.editing)
+            MusicFlowButton(
+              label: s.t('haos.toolbar.addCard'),
+              leadingIcon: AppIcons.add,
+              height: 34,
+              onPressed: () => unawaited(_openAddCardDialog()),
+            ),
+        ],
+      ),
     );
 
     return LayoutBuilder(
@@ -849,16 +860,27 @@ class _HaosPageState extends ConsumerState<HaosPage> {
             children: <Widget>[
               Expanded(child: tabStrip),
               const SizedBox(width: 12),
-              actions,
+              lightActions,
+              if (state.editing) ...<Widget>[const SizedBox(width: 8), editingActions],
             ],
           );
         }
+        // 窄屏：页签行 + 轻操作组同行；仅编辑态按钮组换到第二行。
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            tabStrip,
-            const SizedBox(height: 8),
-            actions,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Expanded(child: tabStrip),
+                const SizedBox(width: 8),
+                lightActions,
+              ],
+            ),
+            if (state.editing) ...<Widget>[
+              const SizedBox(height: 8),
+              editingActions,
+            ],
           ],
         );
       },
