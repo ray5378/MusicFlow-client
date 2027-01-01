@@ -150,8 +150,12 @@ jobs:
         if: always()
         run: |
           test -f camera_test_log.txt || { echo "::error::无测试日志（模拟器/构建阶段即失败）"; exit 1; }
-          grep -q 'All tests passed!' camera_test_log.txt \
-            || { echo "::error::flutter test 未报告 All tests passed"; tail -30 camera_test_log.txt; exit 1; }
+          # 第 7 跑实录：成功输出是「N tests passed.」（无 All tests passed! 字样），
+          # 失败输出形如「0 tests passed, 1 failed.」——判绿=N tests passed 且无 failed。
+          grep -Eq '[0-9]+ tests passed' camera_test_log.txt \
+            && ! grep -q 'tests failed' camera_test_log.txt \
+            || { echo "::error::flutter test 未报告测试通过"; tail -30 camera_test_log.txt; exit 1; }
+          grep -E '^✅|^🎉' camera_test_log.txt | head -6
 
       - name: Upload test log on failure
         if: failure()
