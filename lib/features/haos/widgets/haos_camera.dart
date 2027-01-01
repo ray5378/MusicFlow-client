@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -39,6 +40,22 @@ bool haosCameraVisible({
       rect.right > 0 &&
       rect.left < screen.width;
 }
+
+/// 摄像头重连退避间隔（毫秒）：3/6/12/24/30s，超出档位后维持 30s 慢探活。
+/// [attempt] 从 0 开始；[jitter] 限定 ±0.2，用于多卡错峰。
+int haosCameraRetryDelayMs(int attempt, {double jitter = 0}) {
+  const backoff = <int>[3000, 6000, 12000, 24000, 30000];
+  final idx = attempt < 0
+      ? 0
+      : (attempt >= backoff.length ? backoff.length - 1 : attempt);
+  final clamped = jitter < -0.2 ? -0.2 : (jitter > 0.2 ? 0.2 : jitter);
+  return (backoff[idx] * (1 + clamped)).round();
+}
+
+/// 401 鉴权失效只允许立即刷令牌重试一次（与 Web 端 authRetryUsed 同构）；
+/// 刷新后仍 401 则转入退避，避免 0ms 无限循环打爆后端。
+bool haosCameraAuthRetryImmediate(bool authExpired, bool authRetryUsed) =>
+    authExpired && !authRetryUsed;
 
 /// 摄像头卡片（实时流观看）：镜像 Web 端 CardCamera.vue。
 ///
@@ -97,9 +114,12 @@ class _CardCameraState extends ConsumerState<CardCamera>
   bool _dialogOpen = false;
   bool _syncScheduled = false;
 
-  // 取流失败自愈：HA 会话重连/摄像头短暂掉线时的瞬态失败有限次自动重试，
-  // 成功出画（_markReady）后计数归零。
+  // 取流失败自愈：3/6/12/24/30s 退避 + ±20% 抖动，持续失败保持 30s 慢探活；
+  // 不可见 / 编辑态 / HA 断连时不起定时器，成功出画（_markReady）归零。
   int _autoRetries = 0;
+  bool _reconnecting = false;
+  // 401 立即刷令牌重试仅允许一次；刷新后仍 401 则转入退避，避免 0ms 无限循环。
+  bool _authRetryUsed = false;
   Timer? _retryTimer;
 
   // 全平台：media_kit（libmpv）
@@ -145,6 +165,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
     final visible = _computeVisibility();
     if (visible != _inView) {
       _inView = visible;
+      if (visible) _onBecameVisible();
     }
     _syncPlayback();
     _scheduleVisibilityCheck();
@@ -203,6 +224,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
       switch (state) {
         case AppLifecycleState.resumed:
           _appResumed = true;
+          _onBecameVisible();
           _scheduleVisibilityCheck();
         case AppLifecycleState.inactive:
           break;
@@ -218,6 +240,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
     if (resumed == _appResumed) return;
     _appResumed = resumed;
     if (resumed) {
+      _onBecameVisible();
       _scheduleVisibilityCheck();
     } else {
       _disposeBackend();
@@ -241,9 +264,24 @@ class _CardCameraState extends ConsumerState<CardCamera>
       final visible = _computeVisibility();
       if (visible != _inView) {
         _inView = visible;
+        if (visible) _onBecameVisible();
         _scheduleSync();
       }
     });
+  }
+
+  /// 回到可见态时若处于失败占位，立即清错重连（不再被 _canPlay 的 !_error 阻断）。
+  void _onBecameVisible() {
+    if (!mounted || !_error || !_connected || widget.editing || widget.preview) {
+      return;
+    }
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _autoRetries = 0;
+    _authRetryUsed = false;
+    _reconnecting = false;
+    _error = false;
+    _scheduleSync();
   }
 
   void _scheduleSync() {
@@ -279,12 +317,25 @@ class _CardCameraState extends ConsumerState<CardCamera>
       if (!_hasBackend && !_starting && !_error) {
         unawaited(_start());
       }
-    } else if (_hasBackend) {
-      _disposeBackend();
-      if (mounted) {
-        setState(() {
-          _loading = false;
-        });
+    } else {
+      // 仅因 _error 导致不可播放时保留重连定时器；进入编辑/不可见/断连才取消。
+      if (widget.editing ||
+          widget.preview ||
+          !_inView ||
+          !_pageVisible ||
+          !_appResumed ||
+          !_connected ||
+          _entityId.isEmpty) {
+        _retryTimer?.cancel();
+        _retryTimer = null;
+      }
+      if (_hasBackend) {
+        _disposeBackend();
+        if (mounted) {
+          setState(() {
+            _loading = false;
+          });
+        }
       }
     }
   }
@@ -344,17 +395,17 @@ class _CardCameraState extends ConsumerState<CardCamera>
       });
       Logger.warnWithTag(
         'haos.camera',
-        'camera stream unavailable for $_entityId (token/base), auto retry $_autoRetries/2',
+        'camera stream unavailable for $_entityId (token/base), retry #$_autoRetries',
       );
       _scheduleAutoRetry();
       return;
     }
-    // 超时兜底：超过 15s 仍无首帧/宽高事件则判失败，允许用户重试。
+    // 超时兜底：超过 20s 仍无首帧/宽高事件则判失败，转入退避重连。
     _loadTimer?.cancel();
-    _loadTimer = Timer(const Duration(seconds: 15), () {
+    _loadTimer = Timer(const Duration(seconds: 20), () {
       if (!mounted || gen != _generation) return;
       if (_loading) {
-        _fail('timeout: no first frame in 15s');
+        _fail('timeout: no first frame in 20s');
       }
     });
     await _startMediaKit(stream, gen);
@@ -428,6 +479,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
     _loadTimer = null;
     // 成功出画：自动重试计数归零，取消挂起的重试。
     _autoRetries = 0;
+    _authRetryUsed = false;
+    _reconnecting = false;
     _retryTimer?.cancel();
     _retryTimer = null;
     if (!mounted) return;
@@ -446,27 +499,58 @@ class _CardCameraState extends ConsumerState<CardCamera>
       _loading = false;
       _error = true;
     });
+    final authExpired = reason != null &&
+        RegExp(r'\b401\b|unauthorized|authentication failed',
+                caseSensitive: false)
+            .hasMatch(reason);
     Logger.warnWithTag(
       'haos.camera',
       'camera $_entityId playback failed${reason == null ? '' : ': $reason'}, '
-          'auto retry $_autoRetries/2',
+          'retry #$_autoRetries${authExpired ? ' (auth refresh)' : ''}',
     );
-    _scheduleAutoRetry();
+    _scheduleAutoRetry(immediate: authExpired);
   }
 
-  /// 瞬态失败自愈：HA 会话重连、摄像头短暂掉线、取流代理抖动等场景，
-  /// 失败后 4s 自动重试最多 2 次；成功出画（_markReady）即归零。
-  /// 手动重试不受计数限制。
-  void _scheduleAutoRetry() {
-    if (!mounted || _autoRetries >= 2) return;
-    if (widget.editing || _entityId.isEmpty) return;
-    if (!_connected) return;
-    _autoRetries += 1;
-    _retryTimer?.cancel();
-    _retryTimer = Timer(const Duration(seconds: 4), () {
+  /// 连接失败自愈：3/6/12/24/30s 指数退避 + ±20% 抖动，持续失败保持 30s 慢探活；
+  /// 不可见 / 编辑态 / HA 断连时不起定时器，成功出画（_markReady）归零。
+  /// 401 鉴权失效走 [immediate] 立即刷令牌重试，不占退避预算。
+  void _scheduleAutoRetry({bool immediate = false}) {
+    if (!mounted || widget.editing || widget.preview || _entityId.isEmpty) {
+      return;
+    }
+    if (!_connected || !_inView || !_pageVisible || !_appResumed) return;
+    if (immediate) {
+      if (!haosCameraAuthRetryImmediate(immediate, _authRetryUsed)) {
+        // 刷新令牌后仍 401：转入退避，避免 0ms 无限循环打爆后端。
+        _scheduleAutoRetry();
+        return;
+      }
+      _authRetryUsed = true;
+      Logger.warnWithTag('haos.camera', 'auth expired, refresh token for $_entityId');
+      _autoRetries = 0;
+      _retryTimer?.cancel();
       _retryTimer = null;
-      if (!mounted || widget.editing || _error != true) return;
-      if (!_connected || _entityId.isEmpty) return;
+      setState(() {
+        _error = false;
+        _reconnecting = true;
+      });
+      unawaited(_start(refreshToken: true));
+      return;
+    }
+    final delay = Duration(
+      milliseconds: haosCameraRetryDelayMs(
+        _autoRetries,
+        jitter: (Random().nextDouble() - 0.5) * 0.4,
+      ),
+    );
+    _autoRetries += 1;
+    setState(() => _reconnecting = true);
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay, () {
+      _retryTimer = null;
+      if (!mounted || widget.editing || widget.preview || !_error) return;
+      if (!_connected || !_inView || !_pageVisible || !_appResumed) return;
+      _error = false;
       unawaited(_start(refreshToken: true));
     });
   }
@@ -483,6 +567,11 @@ class _CardCameraState extends ConsumerState<CardCamera>
   }
 
   void _retry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _autoRetries = 0;
+    _authRetryUsed = false;
+    _reconnecting = false;
     _error = false;
     if (mounted) {
       setState(() {
@@ -558,9 +647,13 @@ class _CardCameraState extends ConsumerState<CardCamera>
           // 断连期间不做自动重试，挂起的重试直接取消。
           _retryTimer?.cancel();
           _retryTimer = null;
+          _reconnecting = false;
         } else if (prev != null && _error) {
           // HA 重连成功后自动清错重试（瞬态取流失败随重连自愈）。
           _error = false;
+          _autoRetries = 0;
+          _authRetryUsed = false;
+          _reconnecting = false;
           Logger.infoWithTag(
             'haos.camera',
             'ha reconnected, auto retry camera $_entityId',
@@ -653,7 +746,9 @@ class _CardCameraState extends ConsumerState<CardCamera>
           const SizedBox(height: 8),
           Text(
             connected
-                ? s.t('haos.camera.unsupported')
+                ? (_reconnecting
+                    ? s.t('haos.camera.reconnecting')
+                    : s.t('haos.camera.unsupported'))
                 : s.t('haos.control.notConnected'),
             textAlign: TextAlign.center,
             style: context.musicFlowTypography.metadata.copyWith(
@@ -677,8 +772,9 @@ class _CardCameraState extends ConsumerState<CardCamera>
   Widget _buildDisplayName(HaosState state) {
     final card = widget.card;
     final title = (card.title ?? '').trim();
-    if (title.isNotEmpty)
+    if (title.isNotEmpty) {
       return Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
+    }
     final id = _entityId;
     final entity = id.isEmpty ? null : state.entities[id];
     // 实体名缺失且快照未到 → 占位，不用实体 ID 冒充名称。
