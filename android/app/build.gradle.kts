@@ -108,3 +108,13 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // HAOS 摄像头卡 Android 单 ExoPlayer（HaosCameraEngine.kt，对齐 HA 安卓
+    // 官方客户端同版 media3 1.11.2）。仅用 exoplayer 核心 + HLS + datasource，
+    // 不引 media3-ui（渲染走 Flutter Texture，不用 PlayerView）。
+    val media3Version = "1.11.2"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
+    implementation("androidx.media3:media3-datasource:$media3Version")
+}

@@ -32,8 +32,11 @@ class MainActivity : AudioServiceFragmentActivity() {
         private const val PLATFORM_INFO_CHANNEL = "com.musicflow.app/platform_info"
         private const val NEARBY_PERMISSION_REQ = 31001
 
-        private var multicastLock: WifiManager.MulticastLock? = null
-        private var wakeLock: PowerManager.WakeLock? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    // HAOS 摄像头卡 media3(ExoPlayer) 引擎（对齐 HA 安卓官方客户端，
+    // 引擎实现见 HaosCameraEngine.kt）。
+    private var haosCameraEngine: HaosCameraEngine? = null
         // 直投后台续播保活：CLOSE_WAKE_TIMEOUT 为 0 表示常驻，
         // 视觉维持 FULL 走 mediaPlayback 前台服务，CPU 用 PARTIAL 保持 timer 触发。
         private const val CAST_WAKE_LOCK_TAG = "musicflow:dlna_cast"
@@ -125,6 +128,23 @@ class MainActivity : AudioServiceFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // 链路 F：HAOS 摄像头卡 media3(ExoPlayer) 播放引擎。
+        // 单解码路径对齐 HA 安卓官方客户端（media3 1.11.2，配置逐项复刻
+        // 官方 ExoPlayerExt.initializePlayer / FrontendExoPlayerManager.playHls，
+        // 差异取舍注释见 HaosCameraEngine.kt）。
+        haosCameraEngine = HaosCameraEngine(
+            applicationContext,
+            flutterEngine.renderer,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        // FlutterEngine 卸载时统一释放全部摄像头 Player，防止纹理/解码器泄漏。
+        haosCameraEngine?.disposeAll()
+        haosCameraEngine = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     /// 设备名称：优先系统设置里的「设备名称」（Android 7.1+），读不到回退机型名。

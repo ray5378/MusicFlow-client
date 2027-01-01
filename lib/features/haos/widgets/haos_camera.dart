@@ -12,6 +12,7 @@ import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
 
 import '../logic/haos_strings.dart';
+import '../logic/camera_media3.dart';
 import '../logic/icon_map.dart';
 import '../models/haos_models.dart';
 import '../state/haos_controller.dart';
@@ -63,12 +64,20 @@ bool haosCameraAuthRetryImmediate(bool authExpired, bool authRetryUsed) =>
 /// `Authorization: Bearer <jwt>`（见 [HaosController.buildCameraStream]）。
 ///
 /// 播放后端按平台分流：
-/// * 全平台统一 `media_kit` + `media_kit_video`（libmpv）。
-///
-/// 背景：摄像头流是 HA `camera.stream` 原样转发的 **H.265/HEVC + LL-HLS
-/// （fMP4 分片 + `#EXT-X-PART`）**。Android 的 `video_player`(ExoPlayer) 对
-/// 该组合兼容性差（实测持续黑屏无画面），故 Android 也统一走 libmpv
-/// （`media_kit_libs_android_video`）；桌面端原本就是 libmpv。
+/// * Android：单 media3(ExoPlayer) 解码路径（对齐 HA 安卓官方客户端）——
+///   原生 `HaosCameraEngine.kt` 逐项复刻 HA 官方 `ExoPlayerExt.initializePlayer`
+///   （`setLiveMaxSpeed(8.0f)` + `LoadControl(0, 30000, 0, 0)`，低起播缓冲是
+///   LL-HLS 快速出画的关键）与 `FrontendExoPlayerManager.playHls`（stop →
+///   setMediaItem → playWhenReady → volume → prepare，单 Player 跨次复用）；
+///   Dart 侧封装见 [HaosCameraMedia3Player]。与官方差异：MF 代理要求 Bearer
+///   请求头 → `DefaultHttpDataSource.Factory`（官方为 HttpEngine/Cronet 三级
+///   优选且不带自定义头）；渲染用 Flutter Texture（官方为 Compose 内嵌 PlayerView）。
+/// * 背景：摄像头流是 HA `camera.stream` 原样转发的 **H.265/HEVC + LL-HLS
+///   （fMP4 分片 + `#EXT-X-PART`）**。上一版 `video_player`（media3 1.9.2 但
+///   默认 LoadControl 50s 缓冲 + 默认 live 配置）真机持续黑屏根因未定位，才
+///   曾统一走 libmpv；本版按官方配置直连 media3 1.11.2，media3 原始错误码
+///   透传到卡片日志，真机再失败可直接归因。
+/// * Windows/Linux 桌面：`media_kit`（libmpv）。
 ///
 /// Windows 特例：libmpv 默认 `hwdec=auto`（D3D11VA），部分驱动/显卡组合在
 /// HEVC 直播流上会出现随机黑帧，摄像头卡固定关闭硬件解码走软解
@@ -122,13 +131,17 @@ class _CardCameraState extends ConsumerState<CardCamera>
   bool _authRetryUsed = false;
   Timer? _retryTimer;
 
-  // 全平台：media_kit（libmpv）
+  // 桌面端（Windows/Linux）：media_kit（libmpv）
   Player? _mpv;
   VideoController? _videoController;
   StreamSubscription<String>? _mpvErrorSub;
   StreamSubscription<VideoParams>? _mpvParamsSub;
   StreamSubscription<int?>? _mpvWidthSub;
   Timer? _loadTimer;
+
+  // Android：media3(ExoPlayer) 单解码路径（对齐 HA 安卓官方客户端）。
+  HaosCameraMedia3Player? _media3;
+  int? _media3TextureId;
 
   double _aspect = 16 / 9;
   ScrollPosition? _scrollPosition;
@@ -272,7 +285,11 @@ class _CardCameraState extends ConsumerState<CardCamera>
 
   /// 回到可见态时若处于失败占位，立即清错重连（不再被 _canPlay 的 !_error 阻断）。
   void _onBecameVisible() {
-    if (!mounted || !_error || !_connected || widget.editing || widget.preview) {
+    if (!mounted ||
+        !_error ||
+        !_connected ||
+        widget.editing ||
+        widget.preview) {
       return;
     }
     _retryTimer?.cancel();
@@ -309,7 +326,11 @@ class _CardCameraState extends ConsumerState<CardCamera>
 
   bool get _canZoom => widget.zoomable && !widget.editing && _showVideo;
 
-  bool get _hasBackend => _mpv != null;
+  bool get _hasBackend => _mpv != null || _media3 != null;
+
+  /// Android 走 media3（ExoPlayer，对齐 HA 官方客户端）；桌面保持 libmpv。
+  bool get _useMedia3 =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   void _syncPlayback() {
     if (!mounted) return;
@@ -357,6 +378,16 @@ class _CardCameraState extends ConsumerState<CardCamera>
     if (mpv != null) {
       Logger.infoWithTag('haos.camera', 'backend disposed: $_entityId');
       unawaited(mpv.dispose());
+    }
+    final media3 = _media3;
+    _media3 = null;
+    _media3TextureId = null;
+    if (media3 != null) {
+      media3.onFirstFrame = null;
+      media3.onVideoSize = null;
+      media3.onError = null;
+      Logger.infoWithTag('haos.camera', 'media3 disposed: $_entityId');
+      unawaited(media3.dispose());
     }
     _advancedOnce = false;
   }
@@ -408,10 +439,53 @@ class _CardCameraState extends ConsumerState<CardCamera>
         _fail('timeout: no first frame in 20s');
       }
     });
-    await _startMediaKit(stream, gen);
+    if (_useMedia3) {
+      await _startMedia3(stream, gen);
+    } else {
+      await _startMediaKit(stream, gen);
+    }
     if (mounted && gen == _generation) {
       _starting = false;
     }
+  }
+
+  /// Android：media3(ExoPlayer) 起播（原生 create+play 合一，见 HaosCameraEngine）。
+  Future<void> _startMedia3(HaosCameraStream stream, int gen) async {
+    HaosCameraMedia3Player player;
+    try {
+      player = await HaosCameraMedia3Player.create(
+        url: stream.url,
+        headers: stream.headers,
+        muted: _muted,
+      );
+    } catch (e) {
+      if (mounted && gen == _generation) _fail('media3 create: $e');
+      return;
+    }
+    if (!mounted || gen != _generation) {
+      unawaited(player.dispose());
+      return;
+    }
+    _media3 = player;
+    _media3TextureId = player.textureId;
+    player.onFirstFrame = () {
+      if (!mounted || gen != _generation || _media3 != player) return;
+      _markReady(null);
+    };
+    player.onVideoSize = (int width, int height) {
+      if (!mounted || gen != _generation || _media3 != player) return;
+      if (width > 0 && height > 0) {
+        final a = width / height;
+        if ((a - _aspect).abs() > 0.001) {
+          setState(() => _aspect = a);
+        }
+      }
+    };
+    player.onError = (int code, String message) {
+      if (!mounted || gen != _generation || _media3 != player) return;
+      // media3 原始错误码透传：真机黑屏根因未定位，靠它直接归因。
+      _fail('media3 error#$code: $message');
+    };
   }
 
   Future<void> _startMediaKit(HaosCameraStream stream, int gen) async {
@@ -420,8 +494,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
     try {
       player = Player();
       // Windows：HEVC 直播流上部分驱动/显卡组合的硬解（D3D11VA）会出现随机
-      // 黑帧，摄像头卡固定走软解（码率 ~1Mbps，软解开销可忽略）；Android 的
-      // MediaCodec HEVC 硬解支持面广，保持默认硬解以省电。
+      // 黑帧，摄像头卡固定走软解（码率 ~1Mbps，软解开销可忽略）。本分支仅在
+      // 桌面端触达（Android 已分流到 media3）。
       controller = VideoController(
         player,
         configuration: VideoControllerConfiguration(
@@ -499,10 +573,12 @@ class _CardCameraState extends ConsumerState<CardCamera>
       _loading = false;
       _error = true;
     });
-    final authExpired = reason != null &&
-        RegExp(r'\b401\b|unauthorized|authentication failed',
-                caseSensitive: false)
-            .hasMatch(reason);
+    final authExpired =
+        reason != null &&
+        RegExp(
+          r'\b401\b|unauthorized|authentication failed',
+          caseSensitive: false,
+        ).hasMatch(reason);
     Logger.warnWithTag(
       'haos.camera',
       'camera $_entityId playback failed${reason == null ? '' : ': $reason'}, '
@@ -526,7 +602,10 @@ class _CardCameraState extends ConsumerState<CardCamera>
         return;
       }
       _authRetryUsed = true;
-      Logger.warnWithTag('haos.camera', 'auth expired, refresh token for $_entityId');
+      Logger.warnWithTag(
+        'haos.camera',
+        'auth expired, refresh token for $_entityId',
+      );
       _autoRetries = 0;
       _retryTimer?.cancel();
       _retryTimer = null;
@@ -562,6 +641,12 @@ class _CardCameraState extends ConsumerState<CardCamera>
     if (mpv != null) {
       try {
         await mpv.setVolume(next ? 0.0 : 100.0);
+      } catch (_) {}
+    }
+    final media3 = _media3;
+    if (media3 != null) {
+      try {
+        await media3.setMuted(next);
       } catch (_) {}
     }
   }
@@ -747,8 +832,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
           Text(
             connected
                 ? (_reconnecting
-                    ? s.t('haos.camera.reconnecting')
-                    : s.t('haos.camera.unsupported'))
+                      ? s.t('haos.camera.reconnecting')
+                      : s.t('haos.camera.unsupported'))
                 : s.t('haos.control.notConnected'),
             textAlign: TextAlign.center,
             style: context.musicFlowTypography.metadata.copyWith(
@@ -808,17 +893,32 @@ class _CardCameraState extends ConsumerState<CardCamera>
   Widget _buildStage(HaosStrings s, {bool expanded = false}) {
     final state = ref.read(haosControllerProvider);
     final controller = _videoController;
-    final Widget video = controller == null
-        ? const ColoredBox(color: _scrimStrong)
-        : Video(
-            controller: controller,
-            controls: NoVideoControls,
-            fit: BoxFit.contain,
-            fill: _scrimStrong,
-            wakelock: false,
-            pauseUponEnteringBackgroundMode: false,
-            resumeUponEnteringForegroundMode: false,
-          );
+    final media3TextureId = _media3TextureId;
+    final Widget video;
+    if (_useMedia3) {
+      // Flutter Texture 按纹理实际尺寸铺满，用 AspectRatio 模拟 libmpv 的
+      // contain 适配（黑底等比、不裁切、不拉伸）。
+      video = media3TextureId == null
+          ? const ColoredBox(color: _scrimStrong)
+          : Center(
+              child: AspectRatio(
+                aspectRatio: _aspect > 0 && _aspect.isFinite ? _aspect : 16 / 9,
+                child: Texture(textureId: media3TextureId),
+              ),
+            );
+    } else {
+      video = controller == null
+          ? const ColoredBox(color: _scrimStrong)
+          : Video(
+              controller: controller,
+              controls: NoVideoControls,
+              fit: BoxFit.contain,
+              fill: _scrimStrong,
+              wakelock: false,
+              pauseUponEnteringBackgroundMode: false,
+              resumeUponEnteringForegroundMode: false,
+            );
+    }
 
     return ColoredBox(
       color: _scrimStrong,
