@@ -73,8 +73,10 @@ jobs:
           ffmpeg -hide_banner -encoders 2>/dev/null | grep -E 'libx264|libx265' | head -4
           # H.264（门口编码）：testsrc2 彩条 → fMP4 滚动直播 HLS，1s 分片，
           # 持续编码（无 -t）保证 live 窗口一直推进。stderr 落盘供诊断。
+          # -re 必须有：lavfi 源默认全速编码，滚动窗口毫秒级滚完即删，模拟器
+          # 播放器永远 404（第 6 跑实录 errorCode=2004 BAD_HTTP_STATUS）。
           nohup ffmpeg -hide_banner -loglevel error \
-            -f lavfi -i "testsrc2=size=640x360:rate=15" \
+            -re -f lavfi -i "testsrc2=size=640x360:rate=15" \
             -c:v libx264 -preset veryfast -g 30 -keyint_min 30 -sc_threshold 0 \
             -b:v 800k \
             -f hls -hls_time 1 -hls_segment_type fmp4 -hls_list_size 6 \
@@ -82,7 +84,7 @@ jobs:
             /tmp/cam/h264/live.m3u8 > /tmp/cam/h264.log 2>&1 &
           # HEVC（客厅/主卧编码）：同源 libx265，软解预算小用 ultrafast。
           nohup ffmpeg -hide_banner -loglevel error \
-            -f lavfi -i "testsrc2=size=640x360:rate=15" \
+            -re -f lavfi -i "testsrc2=size=640x360:rate=15" \
             -c:v libx265 -preset ultrafast -g 30 -x265-params "keyint=30:min-keyint=30:scenecut=0" \
             -b:v 600k -tag:v hvc1 \
             -f hls -hls_time 1 -hls_segment_type fmp4 -hls_list_size 6 \
