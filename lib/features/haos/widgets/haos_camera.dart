@@ -483,13 +483,15 @@ class _CardCameraState extends ConsumerState<CardCamera>
     try {
       player = Player();
       // Windows：HEVC 直播流上部分驱动/显卡组合的硬解（D3D11VA）会出现随机
-      // 黑帧，摄像头卡固定走软解（码率 ~1Mbps，软解开销可忽略）；Android 的
-      // MediaCodec HEVC 硬解支持面广，保持默认硬解以省电。
+      // 黑帧，摄像头卡固定走软解（码率 ~1Mbps，软解开销可忽略）。
+      // Android：MediaCodec 硬解与 WebRTC 升级拉起的 libwebrtc 原生栈
+      // （EGL/MediaCodec 初始化）并存时，解码器启动瞬间原生闪退（2027-01-01
+      // 实测：服务端 kill switch 停掉 WebRTC 后复现消失，240 日志旁证），
+      // 与 Windows 同口径固定软解；摄像头码率 ~1Mbps，软解开销可忽略。
       controller = VideoController(
         player,
         configuration: VideoControllerConfiguration(
-          enableHardwareAcceleration:
-              defaultTargetPlatform != TargetPlatform.windows,
+          enableHardwareAcceleration: false,
         ),
       );
     } catch (e) {
