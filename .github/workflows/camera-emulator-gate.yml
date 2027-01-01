@@ -59,15 +59,18 @@ jobs:
       - name: Start simulated camera streams (ffmpeg h264 + hevc)
         run: |
           mkdir -p /tmp/cam/h264 /tmp/cam/hevc
+          echo "--- ffmpeg 环境 ---"
+          which ffmpeg; ffmpeg -version | head -1
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep -E 'libx264|libx265' | head -4
           # H.264（门口编码）：testsrc2 彩条 → fMP4 滚动直播 HLS，1s 分片，
-          # 持续编码（无 -t）保证 live 窗口一直推进。
+          # 持续编码（无 -t）保证 live 窗口一直推进。stderr 落盘供诊断。
           nohup ffmpeg -hide_banner -loglevel error \
             -f lavfi -i "testsrc2=size=640x360:rate=15" \
             -c:v libx264 -preset veryfast -g 30 -keyint_min 30 -sc_threshold 0 \
             -b:v 800k \
             -f hls -hls_time 1 -hls_segment_type fmp4 -hls_list_size 6 \
             -hls_flags delete_segments+independent_segments \
-            /tmp/cam/h264/live.m3u8 &
+            /tmp/cam/h264/live.m3u8 > /tmp/cam/h264.log 2>&1 &
           # HEVC（客厅/主卧编码）：同源 libx265，软解预算小用 ultrafast。
           nohup ffmpeg -hide_banner -loglevel error \
             -f lavfi -i "testsrc2=size=640x360:rate=15" \
@@ -75,7 +78,7 @@ jobs:
             -b:v 600k -tag:v hvc1 \
             -f hls -hls_time 1 -hls_segment_type fmp4 -hls_list_size 6 \
             -hls_flags delete_segments+independent_segments \
-            /tmp/cam/hevc/live.m3u8 &
+            /tmp/cam/hevc/live.m3u8 > /tmp/cam/hevc.log 2>&1 &
           # HTTP 服务模拟器拉流（python3 标准库即可）。
           nohup python3 -m http.server 18090 --directory /tmp/cam \
             >/tmp/http_server.log 2>&1 &
@@ -90,8 +93,11 @@ jobs:
           done
           if [ "$ok" != "1" ]; then
             echo "::error::模拟摄像头流 30s 内未就绪"
-            cat /tmp/http_server.log || true
-            ps aux | grep -a ffmpeg | grep -v grep || true
+            echo "--- h264 ffmpeg 日志 ---"; cat /tmp/cam/h264.log
+            echo "--- hevc ffmpeg 日志 ---"; cat /tmp/cam/hevc.log
+            echo "--- http_server 日志 ---"; tail -5 /tmp/http_server.log
+            echo "--- 目录内容 ---"; ls -la /tmp/cam /tmp/cam/h264 /tmp/cam/hevc
+            echo "--- 存活进程 ---"; ps aux | grep -aE 'ffmpeg|http.server' | grep -v grep || echo 无
             exit 1
           fi
           echo "两条模拟流就绪："
