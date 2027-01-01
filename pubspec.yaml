@@ -115,6 +115,10 @@ dev_dependencies:
   drift_dev: ^2.22.1
   flutter_test:
     sdk: flutter
+  # 摄像头模拟器门禁（.github/workflows/camera-emulator-gate.yml）：在 Android
+  # 模拟器里真跑 media3 引擎播 FFmpeg 模拟摄像头 HLS 流，断言出画。
+  integration_test:
+    sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

@@ -69,6 +69,22 @@ class HaosCameraMedia3Player {
     });
   }
 
+  /// 探测设备是否带指定 mime 的解码器（仅供 CI 集成测试预检，
+  /// 生产 UI 不调用）。失败/不支持一律返回 false。
+  static Future<bool> hasDecoder(String mime) async {
+    try {
+      final r = await _channel.invokeMethod<bool>(
+        'hasDecoder',
+        <String, Object?>{'mime': mime},
+      );
+      return r == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// 创建并起播。失败（含 MissingPluginException）原样抛出，由调用方归一到退避。
   static Future<HaosCameraMedia3Player> create({
     required String url,

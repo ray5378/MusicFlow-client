@@ -1,6 +1,7 @@
 package com.musicflow.app
 
 import android.graphics.SurfaceTexture
+import android.media.MediaCodecList
 import android.view.Surface
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -104,6 +105,24 @@ class HaosCameraEngine(
                     val muted = call.argument<Boolean>("muted") ?: true
                     entry.player.volume = if (muted) 0f else 1f
                     result.success(true)
+                }
+                "hasDecoder" -> {
+                    // 仅供 CI 集成测试（integration_test/camera_media3_e2e_test.dart）
+                    // 预检解码器存在性：区分「模拟器镜像缺解码器」（环境问题）
+                    // 与「播放链路故障」（代码问题）。生产 UI 不调用此方法。
+                    val mime = call.argument<String>("mime")
+                    if (mime.isNullOrBlank()) {
+                        result.error("ARG_MISSING", "mime is required", null)
+                        return
+                    }
+                    val found = try {
+                        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {
+                            !it.isEncoder && it.supportedTypes.contains(mime)
+                        }
+                    } catch (_: Exception) {
+                        false
+                    }
+                    result.success(found)
                 }
                 "dispose" -> {
                     val pid = call.argument<Number>("playerId")?.toInt()

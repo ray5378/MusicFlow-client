@@ -1,0 +1,126 @@
+name: Camera Emulator Gate
+
+# 摄像头模拟器门禁：在 GitHub runner 的 KVM Android 模拟器里，用真 media3
+# 引擎（HaosCameraEngine.kt）真播 FFmpeg 模拟摄像头 HLS 流，断言真实出画
+# （firstFrame + videoSize），把「真机黑屏」类问题前置到 CI 归因。
+#
+# 结构：
+#   1. FFmpeg testsrc2 彩条源 → 持续编码两条 fMP4 滚动直播流（h264 / hevc，
+#      对应门口 / 客厅·主卧两种摄像头编码）+ python http.server 暴露给模拟器
+#      （模拟器经 10.0.2.2 访问宿主机 loopback，manifest 已允许明文 HTTP）。
+#   2. Android emulator (API 30, google_apis x86_64，镜像自带 avc/hevc 软解)。
+#   3. integration_test/camera_media3_e2e_test.dart：
+#      · 预检镜像解码器存在性（缺解码器 = 环境问题，失败信息直接指明）；
+#      · 每条编码 create → 60s 内必须 firstFrame（等价真机黑屏判据）→
+#        videoSize 宽高 > 0 → dispose。
+#
+# 触发：main 每次 push（用户拍板）。独立 workflow，不挂进 build-android.yml
+# 的发版 needs 链，tag 发版速度不受影响。顺带产物价值：本 job 的 gradle
+# debug 构建会真实编译 HaosCameraEngine.kt，补上 230 无 Android SDK 验不了
+# 的 Kotlin 编译检查。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  camera-emulator:
+    name: Emulator plays simulated camera (h264+hevc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: 'stable'
+          cache: false
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      # ---- 模拟摄像头源（后台常驻整个 job） ----
+      - name: Start simulated camera streams (ffmpeg h264 + hevc)
+        run: |
+          mkdir -p /tmp/cam/h264 /tmp/cam/hevc
+          # H.264（门口编码）：testsrc2 彩条 → fMP4 滚动直播 HLS，1s 分片，
+          # 持续编码（无 -t）保证 live 窗口一直推进。
+          nohup ffmpeg -hide_banner -loglevel error \
+            -f lavfi -i "testsrc2=size=640x360:rate=15" \
+            -c:v libx264 -preset veryfast -g 30 -keyint_min 30 -sc_threshold 0 \
+            -b:v 800k \
+            -f hls -hls_time 1 -hls_segment_type fmp4 -hls_list_size 6 \
+            -hls_flags delete_segments+independent_segments \
+            /tmp/cam/h264/live.m3u8 &
+          # HEVC（客厅/主卧编码）：同源 libx265，软解预算小用 ultrafast。
+          nohup ffmpeg -hide_banner -loglevel error \
+            -f lavfi -i "testsrc2=size=640x360:rate=15" \
+            -c:v libx265 -preset ultrafast -g 30 -x265-params "keyint=30:min-keyint=30:scenecut=0" \
+            -b:v 600k -tag:v hvc1 \
+            -f hls -hls_time 1 -hls_segment_type fmp4 -hls_list_size 6 \
+            -hls_flags delete_segments+independent_segments \
+            /tmp/cam/hevc/live.m3u8 &
+          # HTTP 服务模拟器拉流（python3 标准库即可）。
+          nohup python3 -m http.server 18090 --directory /tmp/cam \
+            >/tmp/http_server.log 2>&1 &
+          # 等两条流真正可用（m3u8 200 且含 segment），避免模拟器起来后拉空。
+          ok=0
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18090/h264/live.m3u8 | grep -q 'live' && \
+               curl -sf http://127.0.0.1:18090/hevc/live.m3u8 | grep -q 'live'; then
+              ok=1; break
+            fi
+            sleep 1
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::模拟摄像头流 30s 内未就绪"
+            cat /tmp/http_server.log || true
+            ps aux | grep -a ffmpeg | grep -v grep || true
+            exit 1
+          fi
+          echo "两条模拟流就绪："
+          curl -s http://127.0.0.1:18090/h264/live.m3u8 | head -8
+          curl -s http://127.0.0.1:18090/hevc/live.m3u8 | head -8
+
+      # ---- 模拟器 + 集成测试 ----
+      - name: Run integration test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          # -camera-back none：模拟器自身摄像头与本测试无关，关掉省资源。
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -noaudio
+            -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            set -o pipefail
+            flutter test integration_test/camera_media3_e2e_test.dart 2>&1 | tee camera_test_log.txt
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: camera-emulator-test-log
+          path: |
+            camera_test_log.txt
+            /tmp/http_server.log
+          if-no-files-found: ignore
+          retention-days: 7
