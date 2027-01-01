@@ -727,6 +727,20 @@ class HaosController extends Notifier<HaosState> {
     return buildCameraStream(entityId);
   }
 
+  /// MJPEG 兜底流入口（HLS 起流失败时使用；Authorization 头鉴权，与 HLS
+  /// 同源同令牌）。对齐 HA 官方「其他连接失败时用 MJPEG」口径。
+  Future<HaosCameraStream?> buildCameraMjpeg(String entityId) async {
+    final token = await _resolveToken();
+    if (token == null || token.isEmpty) return null;
+    final base = await _serverBase();
+    if (base.isEmpty) return null;
+    final url = joinServerUrl(base, HaosApi.cameraMjpegPath(entityId));
+    return HaosCameraStream(
+      url: url,
+      headers: <String, String>{'Authorization': 'Bearer $token'},
+    );
+  }
+
   Future<void> connectSocket() async {
     if (_disposed) return;
     _clearWsTimer();

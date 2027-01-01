@@ -6,6 +6,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   connectivity_plus
   file_saver
   flutter_secure_storage_windows
+  flutter_webrtc
   media_kit_libs_windows_video
   media_kit_video
   permission_handler_windows
