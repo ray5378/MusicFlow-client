@@ -113,6 +113,17 @@ jobs:
           curl -s http://127.0.0.1:18090/h264/live.m3u8 | head -8
           curl -s http://127.0.0.1:18090/hevc/live.m3u8 | head -8
 
+      # ---- KVM 权限修复（emulator 首跑实锤：/dev/kvm 属 root:kvm 组，
+      # runner 用户无权访问 → 硬件加速被自动禁用 → 软件模拟 boot 超时。
+      # udev 规则放开后 KVM 生效，boot 由 10+ 分钟缩到 1-2 分钟） ----
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm
+
       # ---- 模拟器 + 集成测试 ----
       - name: Run integration test on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
