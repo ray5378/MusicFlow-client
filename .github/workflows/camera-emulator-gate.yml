@@ -58,9 +58,18 @@ jobs:
       # ---- 模拟摄像头源（后台常驻整个 job） ----
       - name: Start simulated camera streams (ffmpeg h264 + hevc)
         run: |
+          # 首跑实锤：该 runner 镜像不带 ffmpeg（which 非零在 bash -e 下直接
+          # 杀掉 step，表现为 404 循环）。缺则安装（ubuntu 源的 ffmpeg 带
+          # libx264/libx265 编码器）。
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            echo "runner 无 ffmpeg，apt 安装中..."
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
           mkdir -p /tmp/cam/h264 /tmp/cam/hevc
           echo "--- ffmpeg 环境 ---"
-          which ffmpeg; ffmpeg -version | head -1
+          which ffmpeg || true
+          ffmpeg -version | head -1
           ffmpeg -hide_banner -encoders 2>/dev/null | grep -E 'libx264|libx265' | head -4
           # H.264（门口编码）：testsrc2 彩条 → fMP4 滚动直播 HLS，1s 分片，
           # 持续编码（无 -t）保证 live 窗口一直推进。stderr 落盘供诊断。
