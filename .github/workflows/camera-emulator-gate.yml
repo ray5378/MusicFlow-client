@@ -139,6 +139,13 @@ jobs:
           script: |
             set -o pipefail
             flutter test integration_test/camera_media3_e2e_test.dart 2>&1 | tee camera_test_log.txt
+            # 第三跑实录：integration_test 的失败退出码偶尔不传播（本次 gradle
+            # 失败后 run 仍标 success），按日志判绿兜底，杜绝假绿。
+            if ! grep -q 'All tests passed!' camera_test_log.txt; then
+              echo "::error::flutter test 未报告 All tests passed（integration_test 退出码不可靠，按日志判失败）"
+              tail -30 camera_test_log.txt
+              exit 1
+            fi
 
       - name: Upload test log on failure
         if: failure()

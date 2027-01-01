@@ -109,6 +109,22 @@ flutter {
     source = "../.."
 }
 
+// integration_test 插件声明 androidx.test* 动态版本（runner:1.2+ / rules:1.2+ /
+// espresso-core:3.2+，见 flutter SDK integration_test/android/build.gradle.kts）。
+// gradle 解析动态版本必须遍历全部仓库的 maven-metadata.xml 合并取最高——包括
+// CI 上已知对 androidx 路径报错的 CN 镜像 storage.flutter-io.cn（2026-12-10 实录
+// 522 家族），任一仓库失败即硬失败且不跨仓回退；固定版本解析在首个命中仓库
+// 成功即止、不受影响（Build Client 此前从未踩过正因为此前无动态版本依赖）。
+// force 钉死具体版本消灭动态解析，版本均存在于 Google Maven（google() 优先命中）。
+configurations.all {
+    resolutionStrategy {
+        force("androidx.test:runner:1.6.2")
+        force("androidx.test:monitor:1.7.2")
+        force("androidx.test:rules:1.6.0")
+        force("androidx.test.espresso:espresso-core:3.6.1")
+    }
+}
+
 dependencies {
     // HAOS 摄像头卡 Android 单 ExoPlayer（HaosCameraEngine.kt，对齐 HA 安卓
     // 官方客户端同版 media3 1.11.2）。仅用 exoplayer 核心 + HLS + datasource，
