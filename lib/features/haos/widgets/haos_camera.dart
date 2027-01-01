@@ -5,17 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/core/utils/logger.dart';
 
-import '../logic/camera_webrtc.dart';
 import '../logic/haos_strings.dart';
 import '../logic/icon_map.dart';
-import '../logic/mjpeg_decoder.dart';
 import '../models/haos_models.dart';
 import '../state/haos_controller.dart';
 import 'haos_icon.dart';
@@ -77,15 +74,6 @@ bool haosCameraAuthRetryImmediate(bool authExpired, bool authRetryUsed) =>
 /// HEVC 直播流上会出现随机黑帧，摄像头卡固定关闭硬件解码走软解
 /// （码率 ~1Mbps，软解开销可忽略），消除随机黑屏。
 ///
-/// 二期双轨（对齐 Web 端 CardCamera.vue 与 HA 前端 selectCameraStreams）：
-/// * **HLS 先显**：libmpv 起播作为基线载体（HEVC 也能播）；
-/// * **WebRTC 后台升级**：能力声明含 web_rtc 时并行协商（信令经 MF 中继、
-///   媒体直连 HA，参考 HA 安卓 companion app 同一套 camera/webrtc/* 信令），
-///   出帧即切换显示并停掉 HLS；失败静默仅试一次（同 Web 端 webrtcFailed）；
-/// * **MJPEG 兜底**：HLS 起流失败（含 HA 侧 422/无流）即试一次 MJPEG 代理流
-///   （对齐 HA 官方「其他连接失败时用 MJPEG」口径），成功出画则挂起退避，
-///   失败回到退避状态机。
-///
 /// 行为对齐 Web：
 /// * 编辑态 / 未连接 / 取流失败 / 重试：显示占位与操作；
 /// * 进入视口且页面可见且已连接才起播，离开视口/退后台/离开页面即释放；
@@ -133,19 +121,6 @@ class _CardCameraState extends ConsumerState<CardCamera>
   // 401 立即刷令牌重试仅允许一次；刷新后仍 401 则转入退避，避免 0ms 无限循环。
   bool _authRetryUsed = false;
   Timer? _retryTimer;
-
-  // ---- 二期：WebRTC 后台升级（每张卡生命周期内只静默尝试一次）----
-  bool _webrtcAttempted = false;
-  CameraWebRtcUpgrade? _webrtc;
-  RTCVideoRenderer? _rtcRenderer;
-  bool _webrtcActive = false;
-
-  // ---- 二期：MJPEG 兜底 ----
-  bool _mjpegMode = false;
-  MjpegClient? _mjpegClient;
-  StreamSubscription<Uint8List>? _mjpegSub;
-  Timer? _mjpegTimer;
-  Uint8List? _mjpegFrame;
 
   // 全平台：media_kit（libmpv）
   Player? _mpv;
@@ -227,10 +202,6 @@ class _CardCameraState extends ConsumerState<CardCamera>
         oldWidget.card.id != widget.card.id ||
         oldFirst != newFirst) {
       if (widget.editing) _disposeBackend();
-      if (oldFirst != newFirst) {
-        // 换实体：WebRTC 升级机会随之重置（升级静默仅试一次按实体计）。
-        _webrtcAttempted = false;
-      }
       _error = false;
       _scheduleSync();
     }
@@ -301,11 +272,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
 
   /// 回到可见态时若处于失败占位，立即清错重连（不再被 _canPlay 的 !_error 阻断）。
   void _onBecameVisible() {
-    if (!mounted ||
-        !_error ||
-        !_connected ||
-        widget.editing ||
-        widget.preview) {
+    if (!mounted || !_error || !_connected || widget.editing || widget.preview) {
       return;
     }
     _retryTimer?.cancel();
@@ -342,7 +309,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
 
   bool get _canZoom => widget.zoomable && !widget.editing && _showVideo;
 
-  bool get _hasBackend => _mpv != null || _webrtcActive || _mjpegMode;
+  bool get _hasBackend => _mpv != null;
 
   void _syncPlayback() {
     if (!mounted) return;
@@ -378,14 +345,6 @@ class _CardCameraState extends ConsumerState<CardCamera>
     _starting = false;
     _loadTimer?.cancel();
     _loadTimer = null;
-    _disposeMpv();
-    _disposeWebrtc();
-    _disposeMjpeg();
-    _advancedOnce = false;
-  }
-
-  /// 仅停 libmpv（WebRTC 升级成功切换显示时保留其他载体状态）。
-  void _disposeMpv() {
     _mpvErrorSub?.cancel();
     _mpvErrorSub = null;
     _mpvParamsSub?.cancel();
@@ -399,27 +358,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
       Logger.infoWithTag('haos.camera', 'backend disposed: $_entityId');
       unawaited(mpv.dispose());
     }
-  }
-
-  void _disposeWebrtc() {
-    final upgrade = _webrtc;
-    _webrtc = null;
-    _webrtcActive = false;
-    _rtcRenderer = null;
-    if (upgrade != null) {
-      unawaited(upgrade.dispose());
-    }
-  }
-
-  void _disposeMjpeg() {
-    _mjpegTimer?.cancel();
-    _mjpegTimer = null;
-    _mjpegSub?.cancel();
-    _mjpegSub = null;
-    _mjpegClient?.close();
-    _mjpegClient = null;
-    _mjpegFrame = null;
-    _mjpegMode = false;
+    _advancedOnce = false;
   }
 
   Future<void> _start({bool refreshToken = false}) async {
@@ -473,8 +412,6 @@ class _CardCameraState extends ConsumerState<CardCamera>
     if (mounted && gen == _generation) {
       _starting = false;
     }
-    // WebRTC 后台升级与 HLS 并行（能力查询在升级器内做，失败静默仅试一次）。
-    unawaited(_maybeUpgradeWebRtc(gen));
   }
 
   Future<void> _startMediaKit(HaosCameraStream stream, int gen) async {
@@ -526,183 +463,6 @@ class _CardCameraState extends ConsumerState<CardCamera>
     } catch (_) {}
   }
 
-  /// WebRTC 后台升级（二期，对齐 Web 端 startWebrtcUpgrade）：
-  /// 能力声明含 web_rtc 才协商；出帧即切换显示并停掉 HLS；
-  /// 失败静默留在 HLS（每张卡生命周期内只试一次，换实体重置）。
-  Future<void> _maybeUpgradeWebRtc(int gen) async {
-    if (_webrtcAttempted || _mjpegMode || !mounted) return;
-    _webrtcAttempted = true;
-    final api = ref.read(haosApiProvider);
-    final upgrade = CameraWebRtcUpgrade(
-      fetchStreamTypes: () async {
-        try {
-          return await api.fetchCameraCapabilities(_entityId);
-        } catch (_) {
-          // 能力查询失败按仅 HLS 处理（对齐 Web 端 catch 兜底）。
-          return const <String>[];
-        }
-      },
-      fetchClientConfig: () async =>
-          api.fetchCameraWebRtcClientConfig(_entityId),
-      postOffer: (sdp) async {
-        try {
-          return await api.postCameraWebRtcOffer(_entityId, sdp);
-        } catch (_) {
-          return null;
-        }
-      },
-      postCandidate: (sessionId, candidate) =>
-          api.postCameraWebRtcCandidate(_entityId, sessionId, candidate),
-    );
-    _webrtc = upgrade;
-    upgrade.onLost = () {
-      if (!mounted || !_webrtcActive || _webrtc != upgrade) return;
-      Logger.warnWithTag(
-        'haos.camera',
-        'webrtc connection lost, restart chain for $_entityId',
-      );
-      _webrtc = null;
-      _webrtcActive = false;
-      _rtcRenderer = null;
-      unawaited(upgrade.dispose());
-      if (!mounted) return;
-      setState(() => _loading = true);
-      unawaited(_start());
-    };
-    final res = await upgrade.start();
-    if (!mounted || gen != _generation || _webrtc != upgrade) {
-      unawaited(upgrade.dispose());
-      return;
-    }
-    if (res.outcome != CameraWebRtcOutcome.upgraded || res.renderer == null) {
-      // 失败/无能力：静默留在 HLS（同 Web 端 webrtcFailed 语义）。
-      _webrtc = null;
-      return;
-    }
-    Logger.infoWithTag(
-      'haos.camera',
-      'webrtc upgraded for $_entityId (aspect=${res.aspect})',
-    );
-    _rtcRenderer = res.renderer;
-    _webrtcActive = true;
-    // WebRTC 已接管显示：停掉可能因 HLS 失败提前挂上的 MJPEG 兜底流。
-    _disposeMjpeg();
-    _disposeMpv();
-    _loadTimer?.cancel();
-    _loadTimer = null;
-    if (res.aspect > 0) {
-      _aspect = res.aspect;
-    }
-    _markReady(res.aspect > 0 ? res.aspect : null);
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  /// MJPEG 兜底（二期，对齐 HA 官方「其他连接失败时用 MJPEG」口径）：
-  /// HLS 起流失败（含 HA 侧 422/无流）即试一次 MJPEG 代理流；成功出画挂起
-  /// 退避，失败回到退避状态机。
-  Future<void> _fallbackToMjpeg() async {
-    if (!mounted || _mjpegMode || !_canPlay) {
-      if (mounted) _scheduleAutoRetry();
-      return;
-    }
-    final gen = _generation;
-    setState(() {
-      _error = false;
-      _loading = true;
-    });
-    HaosCameraStream? stream;
-    try {
-      final ctl = ref.read(haosControllerProvider.notifier);
-      stream = await ctl.buildCameraMjpeg(_entityId);
-    } catch (_) {
-      stream = null;
-    }
-    if (!mounted || gen != _generation || !_canPlay) {
-      if (mounted && gen == _generation) {
-        setState(() => _loading = false);
-        _scheduleAutoRetry();
-      }
-      return;
-    }
-    if (stream == null || stream.url.isEmpty) {
-      if (mounted) {
-        setState(() => _loading = false);
-        _scheduleAutoRetry();
-      }
-      return;
-    }
-    final client = MjpegClient();
-    _mjpegClient = client;
-    if (mounted) {
-      setState(() => _mjpegMode = true);
-    }
-    // 首帧超时兜底：10s 无帧判失败（HA 断连/实体不支持快照流时快速回到退避）。
-    _mjpegTimer?.cancel();
-    _mjpegTimer = Timer(const Duration(seconds: 10), () {
-      if (!mounted || gen != _generation || !_mjpegMode) return;
-      if (_mjpegFrame == null) {
-        Logger.warnWithTag(
-          'haos.camera',
-          'mjpeg fallback no frame in 10s for $_entityId',
-        );
-        _disposeMjpeg();
-        setState(() {
-          _mjpegMode = false;
-          _error = true;
-          _loading = false;
-        });
-        _scheduleAutoRetry();
-      }
-    });
-    _mjpegSub = client
-        .connect(stream.url, stream.headers)
-        .listen(
-          (Uint8List frame) {
-            if (!mounted || gen != _generation || !_mjpegMode) return;
-            _mjpegTimer?.cancel();
-            _mjpegTimer = null;
-            final a = mjpegAspect(frame);
-            setState(() {
-              _mjpegFrame = frame;
-              if (a != null && (a - _aspect).abs() > 0.001) {
-                _aspect = a;
-              }
-            });
-            _markReady(a);
-          },
-          onError: (Object e) {
-            if (!mounted || gen != _generation || !_mjpegMode) return;
-            Logger.warnWithTag(
-              'haos.camera',
-              'mjpeg fallback failed for $_entityId: $e',
-            );
-            _disposeMjpeg();
-            setState(() {
-              _mjpegMode = false;
-              _error = true;
-              _loading = false;
-            });
-            _scheduleAutoRetry();
-          },
-          onDone: () {
-            if (!mounted || gen != _generation || !_mjpegMode) return;
-            Logger.warnWithTag(
-              'haos.camera',
-              'mjpeg fallback stream ended for $_entityId',
-            );
-            _disposeMjpeg();
-            setState(() {
-              _mjpegMode = false;
-              _error = true;
-              _loading = false;
-            });
-            _scheduleAutoRetry();
-          },
-        );
-  }
-
   double? _aspectFromParams(VideoParams p) {
     final aspect = p.aspect;
     if (aspect != null && aspect > 0) return aspect;
@@ -739,23 +499,16 @@ class _CardCameraState extends ConsumerState<CardCamera>
       _loading = false;
       _error = true;
     });
-    final authExpired =
-        reason != null &&
-        RegExp(
-          r'\b401\b|unauthorized|authentication failed',
-          caseSensitive: false,
-        ).hasMatch(reason);
+    final authExpired = reason != null &&
+        RegExp(r'\b401\b|unauthorized|authentication failed',
+                caseSensitive: false)
+            .hasMatch(reason);
     Logger.warnWithTag(
       'haos.camera',
       'camera $_entityId playback failed${reason == null ? '' : ': $reason'}, '
           'retry #$_autoRetries${authExpired ? ' (auth refresh)' : ''}',
     );
-    if (authExpired) {
-      _scheduleAutoRetry(immediate: true);
-      return;
-    }
-    // MJPEG 兜底（非鉴权类失败）：先试一次 MJPEG 代理流再进退避。
-    unawaited(_fallbackToMjpeg());
+    _scheduleAutoRetry(immediate: authExpired);
   }
 
   /// 连接失败自愈：3/6/12/24/30s 指数退避 + ±20% 抖动，持续失败保持 30s 慢探活；
@@ -773,10 +526,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
         return;
       }
       _authRetryUsed = true;
-      Logger.warnWithTag(
-        'haos.camera',
-        'auth expired, refresh token for $_entityId',
-      );
+      Logger.warnWithTag('haos.camera', 'auth expired, refresh token for $_entityId');
       _autoRetries = 0;
       _retryTimer?.cancel();
       _retryTimer = null;
@@ -813,14 +563,6 @@ class _CardCameraState extends ConsumerState<CardCamera>
       try {
         await mpv.setVolume(next ? 0.0 : 100.0);
       } catch (_) {}
-    }
-    final renderer = _rtcRenderer;
-    if (renderer != null) {
-      try {
-        renderer.muted = next;
-      } catch (_) {
-        // 无音轨/远端流时 muted 不可写（摄像头无对讲音轨是常态）。
-      }
     }
   }
 
@@ -1005,8 +747,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
           Text(
             connected
                 ? (_reconnecting
-                      ? s.t('haos.camera.reconnecting')
-                      : s.t('haos.camera.unsupported'))
+                    ? s.t('haos.camera.reconnecting')
+                    : s.t('haos.camera.unsupported'))
                 : s.t('haos.control.notConnected'),
             textAlign: TextAlign.center,
             style: context.musicFlowTypography.metadata.copyWith(
@@ -1066,35 +808,17 @@ class _CardCameraState extends ConsumerState<CardCamera>
   Widget _buildStage(HaosStrings s, {bool expanded = false}) {
     final state = ref.read(haosControllerProvider);
     final controller = _videoController;
-    final rtcRenderer = _rtcRenderer;
-    final mjpegFrame = _mjpegFrame;
-    // 三种流载体：对齐 HA 前端 selectCameraStreams 双轨策略
-    // （WebRTC 出帧后优先、MJPEG 兜底、HLS/libmpv 基线）。
-    final Widget video;
-    if (_webrtcActive && rtcRenderer != null) {
-      video = RTCVideoView(
-        rtcRenderer,
-        objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
-      );
-    } else if (_mjpegMode && mjpegFrame != null) {
-      video = Image.memory(
-        mjpegFrame,
-        fit: BoxFit.contain,
-        gaplessPlayback: true,
-      );
-    } else if (controller != null) {
-      video = Video(
-        controller: controller,
-        controls: NoVideoControls,
-        fit: BoxFit.contain,
-        fill: _scrimStrong,
-        wakelock: false,
-        pauseUponEnteringBackgroundMode: false,
-        resumeUponEnteringForegroundMode: false,
-      );
-    } else {
-      video = const ColoredBox(color: _scrimStrong);
-    }
+    final Widget video = controller == null
+        ? const ColoredBox(color: _scrimStrong)
+        : Video(
+            controller: controller,
+            controls: NoVideoControls,
+            fit: BoxFit.contain,
+            fill: _scrimStrong,
+            wakelock: false,
+            pauseUponEnteringBackgroundMode: false,
+            resumeUponEnteringForegroundMode: false,
+          );
 
     return ColoredBox(
       color: _scrimStrong,
@@ -1120,15 +844,13 @@ class _CardCameraState extends ConsumerState<CardCamera>
                   children: <Widget>[
                     Expanded(child: _buildDisplayName(state)),
                     const SizedBox(width: 8),
-                    // MJPEG 无音轨，静音按钮隐藏。
-                    if (!_mjpegMode)
-                      _CameraBarButton(
-                        icon: _muted ? 'mdi:volume-off' : 'mdi:volume-high',
-                        label: _muted
-                            ? s.t('haos.camera.unmute')
-                            : s.t('haos.camera.mute'),
-                        onPressed: _toggleMute,
-                      ),
+                    _CameraBarButton(
+                      icon: _muted ? 'mdi:volume-off' : 'mdi:volume-high',
+                      label: _muted
+                          ? s.t('haos.camera.unmute')
+                          : s.t('haos.camera.mute'),
+                      onPressed: _toggleMute,
+                    ),
                     if (!expanded) ...<Widget>[
                       const SizedBox(width: 4),
                       _CameraBarButton(
