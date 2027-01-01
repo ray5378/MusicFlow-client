@@ -365,6 +365,7 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
   PlayerState? _stateMirror;
 
   int _runGeneration = 0;
+  int _initCompletedGeneration = -1;
   final List<StreamSubscription<dynamic>> _playerSubscriptions =
       <StreamSubscription<dynamic>>[];
 
@@ -420,6 +421,10 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
   @visibleForTesting
   bool get debugIsRestoringPlaybackSession =>
       sessionPersister.isRestoringPlaybackSession;
+
+  /// _init 尾部播放模式与会话恢复全部落地后才置真。
+  @visibleForTesting
+  bool get debugIsInitialized => _initCompletedGeneration == _runGeneration;
 
   /// 恢复是否进行中(生产消费方:启动自动选中等待恢复落定后再切控制目标,
   /// 见 cast_peer_provider._autoSelectFirstPlaying)。
@@ -996,6 +1001,9 @@ abstract class PlayerNotifier extends Notifier<PlayerState>
     }
     if (restoreSession) {
       await sessionPersister.restorePlaybackSession();
+    }
+    if (_isRunCurrent(generation)) {
+      _initCompletedGeneration = generation;
     }
   }
 

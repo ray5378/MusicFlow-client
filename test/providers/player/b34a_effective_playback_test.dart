@@ -471,11 +471,13 @@ void main() {
   }
 
   Future<void> waitQuiet(PlayerNotifier notifier) async {
-    for (var i = 0; i < 40; i++) {
+    bool settled(PlayerNotifier n) =>
+        n.debugIsInitialized && !n.debugIsRestoringPlaybackSession;
+    for (var i = 0; i < 80; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 25));
-      if (i > 4 && !notifier.debugIsRestoringPlaybackSession) {
+      if (i > 4 && settled(notifier)) {
         await Future<void>.delayed(const Duration(milliseconds: 25));
-        if (!notifier.debugIsRestoringPlaybackSession) return;
+        if (settled(notifier)) return;
       }
     }
   }
@@ -557,6 +559,14 @@ void main() {
     addTearDown(() {
       // 兜底：若用例提前失败，也要销毁容器。
       // 正常路径由 finish() 显式销毁（flush 5s 落盘定时器后）。
+    });
+    // 在真实异步区启动并等 _init 完成：FakeAsync 区触发的 _init 不会被
+    // tester.runAsync 里的真实时间等待推进，落地时会覆写用例随后写入的 state。
+    await tester.runAsync(() async {
+      final player = container.read(playerProvider.notifier);
+      for (var i = 0; i < 120 && !player.debugIsInitialized; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
     });
     return (container, captured!);
   }

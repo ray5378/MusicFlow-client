@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:musicflow_client/providers/api/api_provider.dart';
 import 'package:musicflow_client/providers/cast/cast_peer_provider.dart';
@@ -17,6 +18,9 @@ import '../../helpers/mocks.dart';
 /// 这里覆盖 requestSwitchList 的完整链路:拉 /rest/api/v1/peers →
 /// 缓存 → 组行 → 推给原生。任何一环让远端设备丢失都会被拦下。
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+
   late MockSubsonicApiClient client;
   late TestPlayerNotifier playerNotifier;
   late ProviderContainer container;

@@ -9,7 +9,7 @@
 //   * 全量模式「加入队列」用排序后结果；加入队列为空 → 提示；
 //   * 批量移除确认面板「取消」不落库；
 //   * 移除失败：SubsonicException code=50 无权限 / 其他 code 服务端拒绝；
-//   * 播放全部拉全量失败 → 提示（NetworkErrorNotifier 20s 节流，只断言副作用）；
+//   * 播放全部首屏分页拉取失败 → 提示（NetworkErrorNotifier 20s 节流，只断言副作用）；
 //   * 编辑歌单：表单未变更直接返回 / 修改成功落库 / 失败提示；
 //   * 删除歌单失败提示。
 //
@@ -28,6 +28,7 @@ import 'package:musicflow_client/core/theme/app_theme.dart';
 import 'package:musicflow_client/data/models/playlist.dart';
 import 'package:musicflow_client/data/models/server_address.dart';
 import 'package:musicflow_client/data/models/song.dart';
+import 'package:musicflow_client/data/repositories/playlist_paging.dart';
 import 'package:musicflow_client/data/repositories/playlist_repository.dart';
 import 'package:musicflow_client/data/sources/subsonic_api_client.dart';
 import 'package:musicflow_client/features/library/pages/playlist_detail_page.dart';
@@ -485,9 +486,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('歌单详情:播放全部拉全量失败 → 提示,不起播', (tester) async {
-    when(() => repo.getAllPlaylistSongs('pl-1'))
-        .thenThrow(StateError('all songs down'));
+  testWidgets('歌单详情:播放全部首屏分页拉取失败 → 提示,不起播', (tester) async {
+    when(() => repo.getPlaylistTracksPage(
+          'pl-1',
+          1,
+          kPlaylistTracksPageSize,
+        )).thenThrow(StateError('first page down'));
     final (recPlayer, _) = await pumpPage(tester);
     await _settle(tester);
 
