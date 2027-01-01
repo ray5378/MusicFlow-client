@@ -136,16 +136,20 @@ jobs:
             -no-window -gpu swiftshader_indirect -noaudio
             -no-boot-anim -camera-back none
           disable-animations: true
+          # script 只放单行命令（第 4 跑实录：多行 if 块经 emulator-runner 的
+          # sh -c 内联会绞成 Syntax error）；判绿断言拆到下方独立 step。
           script: |
             set -o pipefail
             flutter test integration_test/camera_media3_e2e_test.dart 2>&1 | tee camera_test_log.txt
-            # 第三跑实录：integration_test 的失败退出码偶尔不传播（本次 gradle
-            # 失败后 run 仍标 success），按日志判绿兜底，杜绝假绿。
-            if ! grep -q 'All tests passed!' camera_test_log.txt; then
-              echo "::error::flutter test 未报告 All tests passed（integration_test 退出码不可靠，按日志判失败）"
-              tail -30 camera_test_log.txt
-              exit 1
-            fi
+
+      # integration_test 的失败退出码偶尔不传播（第 3 跑实录：gradle 失败 run
+      # 仍标 success），按日志判绿兜底，杜绝假绿。
+      - name: Assert tests passed (log-based)
+        if: always()
+        run: |
+          test -f camera_test_log.txt || { echo "::error::无测试日志（模拟器/构建阶段即失败）"; exit 1; }
+          grep -q 'All tests passed!' camera_test_log.txt \
+            || { echo "::error::flutter test 未报告 All tests passed"; tail -30 camera_test_log.txt; exit 1; }
 
       - name: Upload test log on failure
         if: failure()
