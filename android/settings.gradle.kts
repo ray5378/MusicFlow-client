@@ -41,12 +41,18 @@ dependencyResolutionManagement {
             google()
             mavenCentral()
             maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
+            // jitpack：flutter_webrtc 1.8.0 的 com.github.davidliu:audioswitch
+            // 依赖只存在于 jitpack.io；PREFER_SETTINGS 下插件 build.gradle 里的
+            // maven 声明被忽略，缺失时 CI 解析失败（表象是最后一跳镜像 522）。
+            maven { url = uri("https://www.jitpack.io") }
         }
         maven { url = uri("https://maven.aliyun.com/repository/google") }
         maven { url = uri("https://maven.aliyun.com/repository/central") }
         maven { url = uri("https://maven.aliyun.com/repository/public") }
         // Flutter 引擎 AAR(io.flutter:x86_64_debug 等) 镜像；PREFER_SETTINGS 下须显式声明
         maven { url = uri("https://storage.flutter-io.cn/download.flutter.io") }
+        // jitpack：flutter_webrtc 1.8.0 的 audioswitch 依赖（见上方 CI 分支注释）。
+        maven { url = uri("https://www.jitpack.io") }
         if (System.getenv("CI") == null) {
             google()
             mavenCentral()
