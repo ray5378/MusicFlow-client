@@ -448,28 +448,68 @@ class _HaosPageState extends ConsumerState<HaosPage> {
   /// 编辑开关统一收进此菜单（原页头三件套收编，页头不再常驻占用一行）。
   Widget _buildMoreMenu(HaosStrings s, HaosState state, HaosController ctl) {
     final colors = context.musicFlowColors;
+    // 原 PopupMenuButton 的 child 是不透明 Container，会遮住内部 InkWell 的 hover
+    // 叠色；改为 MusicFlowPressable 自绘前景 hover（与其余按钮统一）。
+    return Builder(
+      builder: (btnContext) => Tooltip(
+        message: s.t('haos.header.more'),
+        child: MusicFlowPressable(
+          onPressed: () => unawaited(
+            _openMoreMenu(btnContext, s, state, ctl),
+          ),
+          borderRadius: BorderRadius.circular(999),
+          minimumSize: const Size(34, 34),
+          semanticLabel: s.t('haos.header.more'),
+          child: Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.raised,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: colors.divider),
+            ),
+            child: HaosIcon(
+              'mdi:dots-horizontal',
+              size: 18,
+              color: colors.muted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMoreMenu(
+    BuildContext buttonContext,
+    HaosStrings s,
+    HaosState state,
+    HaosController ctl,
+  ) async {
+    final colors = context.musicFlowColors;
+    final box = buttonContext.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(buttonContext).context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    final pos = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final right = overlay.size.width - pos.dx - box.size.width;
     final st = state.status;
     final editing = state.editing;
-    return PopupMenuButton<String>(
-      tooltip: s.t('haos.header.more'),
-      position: PopupMenuPosition.under,
+    final selected = await showMenu<String>(
+      context: buttonContext,
+      position: RelativeRect.fromLTRB(
+        pos.dx,
+        pos.dy + box.size.height + 4,
+        right < 0 ? 0 : right,
+        0,
+      ),
       elevation: 8,
       color: colors.raised,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(color: colors.divider),
       ),
-      onSelected: (value) {
-        switch (value) {
-          case 'reconnect':
-            unawaited(ctl.reconnect());
-          case 'settings':
-            unawaited(_openConnDialog());
-          case 'edit':
-            unawaited(_toggleEditing());
-        }
-      },
-      itemBuilder: (context) => <PopupMenuEntry<String>>[
+      items: <PopupMenuEntry<String>>[
         PopupMenuItem<String>(
           enabled: false,
           child: Row(
@@ -517,29 +557,29 @@ class _HaosPageState extends ConsumerState<HaosPage> {
             s.t('haos.connection.settings'),
           ),
         ),
-        PopupMenuItem<String>(
-          value: 'edit',
-          // 后台刷新（load）进行中禁用编辑：避免基于过期版本编辑后保存冲突。
-          enabled: !_finishing && !state.loading,
-          child: _menuRow(
-            s,
-            editing ? 'mdi:check' : 'mdi:pencil',
-            s.t(editing ? 'haos.header.done' : 'haos.header.edit'),
+        // 编辑态的「完成」已提到工具栏与添加卡片同排显式展示，菜单里不再重复。
+        if (!editing)
+          PopupMenuItem<String>(
+            value: 'edit',
+            // 后台刷新（load）进行中禁用编辑：避免基于过期版本编辑后保存冲突。
+            enabled: !_finishing && !state.loading,
+            child: _menuRow(
+              s,
+              'mdi:pencil',
+              s.t('haos.header.edit'),
+            ),
           ),
-        ),
       ],
-      child: Container(
-        width: 34,
-        height: 34,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: colors.raised,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: colors.divider),
-        ),
-        child: HaosIcon('mdi:dots-horizontal', size: 18, color: colors.muted),
-      ),
     );
+    if (selected == null || !mounted) return;
+    switch (selected) {
+      case 'reconnect':
+        unawaited(ctl.reconnect());
+      case 'settings':
+        unawaited(_openConnDialog());
+      case 'edit':
+        unawaited(_toggleEditing());
+    }
   }
 
   Widget _menuRow(HaosStrings s, String icon, String label) {
@@ -836,80 +876,62 @@ class _HaosPageState extends ConsumerState<HaosPage> {
       ],
     );
 
-    // 编辑操作组（添加分区/视图设置/添加卡片）：按钮多，独立成行换行排布。
-    final editingActions = SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: <Widget>[
-          if (state.editing && activeView != null) ...<Widget>[
-            HaosChipButton(
-              label: s.t('haos.wall.addSection'),
-              icon: 'mdi:plus',
-              dense: true,
-              onPressed: _addSection,
-            ),
-            HaosChipButton(
-              label: s.t('haos.toolbar.viewSettings'),
-              icon: 'mdi:cog-outline',
-              dense: true,
-              onPressed: () =>
-                  unawaited(showHaosViewSettingsDialog(context, strings: s)),
-            ),
-          ],
-          if (state.editing)
-            MusicFlowButton(
-              label: s.t('haos.toolbar.addCard'),
-              leadingIcon: AppIcons.add,
-              height: 34,
-              onPressed: () => unawaited(_openAddCardDialog()),
-            ),
-        ],
-      ),
-    );
+    // 编辑操作与页签同排一行（用户反馈：我的家/新建视图/添加分区/视图设置/
+    // 添加卡片 应做成一行；且「完成」应直接放在添加卡片旁，不再藏进更多菜单）。
+    final editChips = <Widget>[
+      if (state.editing && activeView != null) ...<Widget>[
+        HaosChipButton(
+          label: s.t('haos.wall.addSection'),
+          icon: 'mdi:plus',
+          dense: true,
+          onPressed: _addSection,
+        ),
+        HaosChipButton(
+          label: s.t('haos.toolbar.viewSettings'),
+          icon: 'mdi:cog-outline',
+          dense: true,
+          onPressed: () =>
+              unawaited(showHaosViewSettingsDialog(context, strings: s)),
+        ),
+      ],
+      if (state.editing) ...<Widget>[
+        MusicFlowButton(
+          label: s.t('haos.toolbar.addCard'),
+          leadingIcon: AppIcons.add,
+          height: 34,
+          onPressed: () => unawaited(_openAddCardDialog()),
+        ),
+        MusicFlowButton(
+          label: s.t('haos.header.done'),
+          leadingIcon: AppIcons.check,
+          height: 34,
+          onPressed: _finishing ? null : () => unawaited(_toggleEditing()),
+        ),
+      ],
+    ];
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 760;
-        final tabStrip = SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: tabs,
-        );
-        if (wide) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Expanded(child: tabStrip),
-              const SizedBox(width: 12),
-              lightActions,
-              if (state.editing) ...<Widget>[
-                const SizedBox(width: 8),
-                editingActions,
-              ],
-            ],
-          );
-        }
-        // 窄屏：页签行 + 轻操作组同行；仅编辑态按钮组换到第二行。
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+    // 整条工具栏单行排布：占不下时横向滚动，绝不再折成两行。
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Expanded(child: tabStrip),
-                const SizedBox(width: 8),
-                lightActions,
+                tabs,
+                for (final chip in editChips) ...<Widget>[
+                  const SizedBox(width: 8),
+                  chip,
+                ],
               ],
             ),
-            if (state.editing) ...<Widget>[
-              const SizedBox(height: 8),
-              editingActions,
-            ],
-          ],
-        );
-      },
+          ),
+        ),
+        const SizedBox(width: 12),
+        lightActions,
+      ],
     ).withDivider(context, colors.divider);
   }
 

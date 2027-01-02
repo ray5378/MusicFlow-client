@@ -40,13 +40,15 @@ Future<void> _pump(
 /// 底槽 + 内层 AnimatedAlign 的滑块),按类型会匹配到 3 个,所以按尺寸把它挑出来。
 Finder _toggleFinder() {
   // AnimatedContainer 没暴露 width/height getter,只能靠「非 AnimatedAlign」
-  // 排除掉内层滑块;外层底槽是父节点,pre-order 里排第一。
+  // 排除掉内层滑块;外层统一浮起容器（MusicFlowHoverFloat）的 AnimatedContainer
+  // 不铺底色（color 为 null）,按「有底色」把它排除，取开关底槽。
   return find
       .byWidgetPredicate(
         (Widget w) =>
             w is AnimatedContainer &&
             w is! AnimatedAlign &&
-            w.decoration is BoxDecoration,
+            w.decoration is BoxDecoration &&
+            (w.decoration! as BoxDecoration).color != null,
       )
       .first;
 }

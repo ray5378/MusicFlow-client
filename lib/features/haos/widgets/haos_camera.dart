@@ -1216,6 +1216,8 @@ class _CameraBarButton extends StatelessWidget {
       borderRadius: radius,
       minimumSize: const Size(26, 26),
       semanticLabel: label,
+      // 深色媒体底栏上的按钮：用白色前景叠色，主题 accent 在暗底上不明显。
+      hoverOverlayColor: Colors.white,
       child: Tooltip(
         message: label,
         child: Container(

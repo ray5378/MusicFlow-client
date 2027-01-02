@@ -264,7 +264,11 @@ void main() {
           .widgetList<Container>(
             find.descendant(of: cell, matching: find.byType(Container)),
           )
-          .firstWhere((c) => c.decoration is BoxDecoration);
+          // 外层统一浮起容器不铺底色（color 为 null），取真正有底色的卡片内容层。
+          .firstWhere(
+            (c) => c.decoration is BoxDecoration &&
+                (c.decoration! as BoxDecoration).color != null,
+          );
       return container.decoration! as BoxDecoration;
     }
 

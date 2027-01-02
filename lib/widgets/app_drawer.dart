@@ -299,7 +299,7 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
                 ),
           onPressed: entry.onPressed,
         );
-        // HAOS 入口（Widget 图标条目）悬停浮起：对齐歌曲行规格（不扫光）。
+        // 抽屉导航条目统一悬停浮起（与侧边栏同一套行形态规格，HAOS 不再特殊化）。
         return Padding(
           padding: EdgeInsets.fromLTRB(
             context.musicFlowSpacing.xs,
@@ -307,12 +307,10 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
             context.musicFlowSpacing.xs,
             context.musicFlowSpacing.xs,
           ),
-          child: entry.iconWidget == null
-              ? row
-              : HaosEntryHoverFloat(
-                  borderRadius: context.musicFlowRadii.control,
-                  child: row,
-                ),
+          child: HaosEntryHoverFloat(
+            borderRadius: context.musicFlowRadii.control,
+            child: row,
+          ),
         );
       },
     );

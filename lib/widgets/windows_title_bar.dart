@@ -1,9 +1,31 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
+import 'package:musicflow_client/widgets/window_drag_exclusion.dart';
+
+/// 拖拽层命中闸门：指针落在已登记的交互控件上时放弃命中，把事件让给
+/// 下方页面控件（否则顶栏返回键、侧边栏菜单键会被拖拽条吃掉）。
+class _WindowDragHitBarrier extends SingleChildRenderObjectWidget {
+  const _WindowDragHitBarrier({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWindowDragHitBarrier();
+}
+
+class _RenderWindowDragHitBarrier extends RenderProxyBox {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (WindowDragExclusionRegistry.contains(localToGlobal(position))) {
+      return false;
+    }
+    return super.hitTest(result, position: position);
+  }
+}
 
 /// Windows runner 窗口控制通道(对应 windows/runner/flutter_window.cpp)。
 const MethodChannel kWindowsWindowChannel = MethodChannel(
@@ -255,13 +277,15 @@ class WindowsWindowChrome extends StatelessWidget {
           // 弹窗顶部若正好有可点区域，其命中会先被本层吃掉，
           // 因此这里只保留拖拽/双击，不额外处理点击。
           Positioned.fill(
-            child: MouseRegion(
-              cursor: SystemMouseCursors.move,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onPanStart: (_) => _invoke('start_move'),
-                onDoubleTap: () => _invoke('maximize_toggle'),
-                child: const SizedBox.expand(),
+            child: _WindowDragHitBarrier(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.move,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanStart: (_) => _invoke('start_move'),
+                  onDoubleTap: () => _invoke('maximize_toggle'),
+                  child: const SizedBox.expand(),
+                ),
               ),
             ),
           ),

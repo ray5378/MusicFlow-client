@@ -115,6 +115,16 @@ class MusicFlowButton extends StatelessWidget {
     final horizontalPadding = variant == MusicFlowButtonVariant.ghost
         ? context.musicFlowSpacing.sm
         : 20.0;
+    // 实底按钮（primary/destructive）的悬停叠色必须用按钮自身前景色（白/黑）
+    // 才能提亮可见；沿用主题 accent 8% 叠在同色底上几乎不可见。
+    final hoverOverlayColor = !enabled
+        ? null
+        : switch (variant) {
+            MusicFlowButtonVariant.primary => colors.onAccent,
+            MusicFlowButtonVariant.destructive => _foregroundOn(colors.error),
+            MusicFlowButtonVariant.secondary || MusicFlowButtonVariant.ghost =>
+              null,
+          };
 
     return MusicFlowPressable(
       semanticLabel: semanticLabel ?? label,
@@ -127,6 +137,7 @@ class MusicFlowButton extends StatelessWidget {
       ),
       borderRadius: context.musicFlowRadii.control,
       enableHaptics: enableHaptics,
+      hoverOverlayColor: hoverOverlayColor,
       child: Ink(
         decoration: BoxDecoration(
           color: background,

@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:musicflow_client/core/design/music_flow_context.dart';
 import 'package:musicflow_client/core/design/components/music_flow_anchor.dart';
+import 'package:musicflow_client/widgets/window_drag_exclusion.dart';
 
 /// Controls how [MusicFlowPressable] exposes the semantics of its
 /// [MusicFlowPressable.child].
@@ -113,6 +115,14 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
   /// 是否仍处于物理按下状态(决定松开后是从峰值回弹而非停在半途)。
   bool _pressed = false;
 
+  /// 鼠标是否悬停在目标上。
+  ///
+  /// 悬停高亮由前景装饰层（`foregroundDecoration`）绘制：此前依赖 InkWell
+  /// 的 overlay，而 overlay 画在 Material 上、位于 child 之下，凡 child 自带
+  /// 不透明底色（HAOS 胶囊按钮、页签、主按钮等）都会把高亮完全盖住，表现为
+  /// 「鼠标移上去没有高亮」。改画到前景层后，不透明/透明子组件都能看到。
+  bool _hovered = false;
+
   /// 是否启用前景色按压高亮（[pressedOverlayColor] 传全透明色时关闭）。
   bool get _pressFeedbackEnabled => widget.pressedOverlayColor?.a != 0;
 
@@ -134,6 +144,16 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
   }
 
   @override
+  void didUpdateWidget(MusicFlowPressable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 由可交互变为禁用/关闭 hover 叠色时，清掉残留悬停态。
+    if (_hovered &&
+        (!_interactive || widget.hoverOverlayColor?.a == 0)) {
+      _hovered = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final radius = widget.borderRadius ?? context.musicFlowRadii.control;
     final motion = context.musicFlowMotion;
@@ -145,6 +165,7 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
     final exposesControlRole = !hasExplicitChildren || _interactive;
     final visuallyEnabled = _interactive || hasExplicitChildren;
     final hoverOverlay = widget.hoverOverlayColor ?? colors.accent;
+    final hoverEnabled = _interactive && hoverOverlay.a != 0;
     final pressedOverlay = widget.pressedOverlayColor ?? colors.accent;
 
     Widget target = ConstrainedBox(
@@ -199,52 +220,52 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
               final focusColor = showFocusHighlight
                   ? colors.accent
                   : Colors.transparent;
+              final hoverColor = hoverEnabled && _hovered
+                  ? hoverOverlay.withValues(alpha: 0.08)
+                  : null;
 
-              return AnimatedOpacity(
-                duration: motion.resolve(context, motion.feedback),
-                curve: motion.easeOut,
-                opacity: visuallyEnabled ? 1 : 0.5,
-                child: AnimatedContainer(
+              return MouseRegion(
+                onEnter: (_) => _setHovered(true, hoverEnabled),
+                onExit: (_) => _setHovered(false, hoverEnabled),
+                child: AnimatedOpacity(
                   duration: motion.resolve(context, motion.feedback),
                   curve: motion.easeOut,
-                  foregroundDecoration: BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: focusColor,
-                      width: interaction.focusRingWidth,
-                    ),
-                  ),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      onTap: widget.onPressed == null
-                          ? null
-                          : () => _invoke(widget.onPressed!),
-                      onLongPress: widget.onLongPress == null
-                          ? null
-                          : () => _invoke(widget.onLongPress!),
-                      canRequestFocus: false,
-                      excludeFromSemantics: true,
+                  opacity: visuallyEnabled ? 1 : 0.5,
+                  child: AnimatedContainer(
+                    duration: motion.resolve(context, motion.feedback),
+                    curve: motion.easeOut,
+                    foregroundDecoration: BoxDecoration(
                       borderRadius: radius,
-                      splashFactory: NoSplash.splashFactory,
-                      mouseCursor: _interactive
-                          ? SystemMouseCursors.click
-                          : SystemMouseCursors.basic,
-                      overlayColor: WidgetStateProperty.resolveWith<Color?>((
-                        states,
-                      ) {
-                        if (!_interactive) return Colors.transparent;
-                        // 按下高亮由下方前景色按压反馈统一绘制,
-                        // InkWell 仅保留 hover 高亮,避免叠加浑浊。
-                        if (states.contains(WidgetState.hovered)) {
-                          // 透明视为「关闭 hover 叠色」（如歌曲行由外层统一铺整行底色），
-                          // 不能直接 withValues(alpha: .08)，否则会变成 8% 黑罩。
-                          if (hoverOverlay.a == 0) return Colors.transparent;
-                          return hoverOverlay.withValues(alpha: 0.08);
-                        }
-                        return Colors.transparent;
-                      }),
-                      child: target,
+                      color: hoverColor,
+                      border: Border.all(
+                        color: focusColor,
+                        width: interaction.focusRingWidth,
+                      ),
+                    ),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: widget.onPressed == null
+                            ? null
+                            : () => _invoke(widget.onPressed!),
+                        onLongPress: widget.onLongPress == null
+                            ? null
+                            : () => _invoke(widget.onLongPress!),
+                        canRequestFocus: false,
+                        excludeFromSemantics: true,
+                        borderRadius: radius,
+                        splashFactory: NoSplash.splashFactory,
+                        mouseCursor: _interactive
+                            ? SystemMouseCursors.click
+                            : SystemMouseCursors.basic,
+                        // hover / press 反馈都改由前景装饰层统一绘制：
+                        // InkWell overlay 在 child 之下会被不透明底色盖住，
+                        // 这里保持透明避免透明 child 上叠两层。
+                        overlayColor: const WidgetStatePropertyAll<Color>(
+                          Colors.transparent,
+                        ),
+                        child: target,
+                      ),
                     ),
                   ),
                 ),
@@ -281,13 +302,26 @@ class _MusicFlowPressableState extends State<MusicFlowPressable>
             },
           )
         : pressable;
-    return Listener(
+    final Widget pressableRoot = Listener(
       onPointerDown: _handlePointerDown,
       onPointerUp: (_) => _handlePointerRelease(),
       onPointerCancel: (_) => _handlePointerRelease(),
       behavior: HitTestBehavior.deferToChild,
       child: feedback,
     );
+    // Windows 无标题栏：顶部 40px 是盖在内容之上的窗口拖拽条，按钮若落在
+    // 该条内会被它挡住（返回键/侧边栏菜单键点不动、悬停无反应）。登记为
+    // 放行区域，拖拽条命中测试时自动让位给按钮。
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+      return WindowDragExclude(child: pressableRoot);
+    }
+    return pressableRoot;
+  }
+
+  void _setHovered(bool value, bool hoverEnabled) {
+    if (!hoverEnabled) return;
+    if (_hovered == value) return;
+    setState(() => _hovered = value);
   }
 
   void _handlePointerDown(PointerDownEvent event) {

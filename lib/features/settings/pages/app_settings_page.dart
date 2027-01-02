@@ -32,7 +32,6 @@ import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 import 'package:musicflow_client/widgets/windows_title_bar.dart';
 import 'package:musicflow_client/features/settings/widgets/music_flow_settings_components.dart';
 import 'package:musicflow_client/features/haos/widgets/haos_brand_icon.dart';
-import 'package:musicflow_client/features/haos/widgets/haos_entry_hover_float.dart';
 import 'package:musicflow_client/features/settings/pages/audio_quality_page.dart';
 import 'package:musicflow_client/features/settings/pages/offline_cache_page.dart';
 import 'package:musicflow_client/features/settings/pages/cover_providers_page.dart';
@@ -594,21 +593,18 @@ class _AppSettingsPageState extends ConsumerState<AppSettingsPage> {
                           rowRef.watch(haosEntryEnabledProvider).valueOrNull ??
                           false;
                       final rowLoc = AppLocalizations.of(rowContext);
-                      // HAOS 入口开关行悬停浮起：对齐歌曲行规格（不扫光）。
-                      return HaosEntryHoverFloat(
-                        borderRadius: rowContext.musicFlowRadii.control,
-                        child: MusicFlowToggleSettingRow(
-                          icon: AppIcons.router,
-                          iconWidget: const HaosBrandIcon(size: 22),
-                          title: rowLoc.settings_haos_entry,
-                          description: rowLoc.settings_haos_entry_desc,
-                          value: enabled,
-                          onChanged: (value) async {
-                            await rowRef
-                                .read(haosEntryEnabledProvider.notifier)
-                                .setEnabled(value);
-                          },
-                        ),
+                      // 悬停浮起由 MusicFlowSettingRow 统一提供，设置页所有行一致。
+                      return MusicFlowToggleSettingRow(
+                        icon: AppIcons.router,
+                        iconWidget: const HaosBrandIcon(size: 22),
+                        title: rowLoc.settings_haos_entry,
+                        description: rowLoc.settings_haos_entry_desc,
+                        value: enabled,
+                        onChanged: (value) async {
+                          await rowRef
+                              .read(haosEntryEnabledProvider.notifier)
+                              .setEnabled(value);
+                        },
                       );
                     },
                   ),

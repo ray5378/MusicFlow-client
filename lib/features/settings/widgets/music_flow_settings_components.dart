@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:musicflow_client/core/design/music_flow_design.dart';
+import 'package:musicflow_client/features/haos/widgets/haos_entry_hover_float.dart';
 import 'package:musicflow_client/l10n/generated/app_localizations.dart';
 
 class MusicFlowSettingsSection extends StatelessWidget {
@@ -73,72 +74,77 @@ class MusicFlowSettingRow extends StatelessWidget {
 
     return Padding(
       padding: EdgeInsets.only(bottom: context.musicFlowSpacing.xs),
-      child: MusicFlowPressable(
-        semanticLabel: label,
+      // 设置页所有行统一悬停浮起（与侧边栏/抽屉同一套行形态规格）。
+      child: HaosEntryHoverFloat(
+        borderRadius: context.musicFlowRadii.control,
         selected: selected,
-        onPressed: onPressed,
-        minimumSize: const Size(double.infinity, 72),
-        child: AnimatedContainer(
-          duration: context.musicFlowMotion.resolve(
-            context,
-            context.musicFlowMotion.state,
-          ),
-          curve: context.musicFlowMotion.easeOut,
-          padding: EdgeInsets.symmetric(
-            horizontal: context.musicFlowSpacing.sm,
-            vertical: context.musicFlowSpacing.xs,
-          ),
-          decoration: BoxDecoration(
-            color: selected
-                ? accent.withValues(alpha: 0.1)
-                : Colors.transparent,
-            borderRadius: context.musicFlowRadii.control,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              SizedBox.square(
-                dimension: context.musicFlowInteraction.minimumTouchTarget,
-                // Widget 图标（HAOS 品牌logo）与 Icon 同色：经 IconTheme 下发。
-                child: IconTheme(
-                  data: IconThemeData(color: accent, size: 22),
-                  child: Center(
-                    child:
-                        iconWidget ??
-                        Icon(icon, size: 22, color: accent),
+        child: MusicFlowPressable(
+          semanticLabel: label,
+          selected: selected,
+          onPressed: onPressed,
+          minimumSize: const Size(double.infinity, 72),
+          child: AnimatedContainer(
+            duration: context.musicFlowMotion.resolve(
+              context,
+              context.musicFlowMotion.state,
+            ),
+            curve: context.musicFlowMotion.easeOut,
+            padding: EdgeInsets.symmetric(
+              horizontal: context.musicFlowSpacing.sm,
+              vertical: context.musicFlowSpacing.xs,
+            ),
+            decoration: BoxDecoration(
+              color: selected
+                  ? accent.withValues(alpha: 0.1)
+                  : Colors.transparent,
+              borderRadius: context.musicFlowRadii.control,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                SizedBox.square(
+                  dimension: context.musicFlowInteraction.minimumTouchTarget,
+                  // Widget 图标（HAOS 品牌logo）与 Icon 同色：经 IconTheme 下发。
+                  child: IconTheme(
+                    data: IconThemeData(color: accent, size: 22),
+                    child: Center(
+                      child:
+                          iconWidget ??
+                          Icon(icon, size: 22, color: accent),
+                    ),
                   ),
                 ),
-              ),
-              SizedBox(width: context.musicFlowSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      style: context.musicFlowTypography.title.copyWith(
-                        color: destructive ? colors.error : colors.ink,
-                      ),
-                    ),
-                    if (description != null || value != null) ...<Widget>[
-                      SizedBox(height: context.musicFlowSpacing.xxs),
+                SizedBox(width: context.musicFlowSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
                       Text(
-                        <String>[
-                          if (value != null) value!,
-                          if (description != null) description!,
-                        ].join(' · '),
-                        style: context.musicFlowTypography.body.copyWith(
-                          color: colors.muted,
+                        title,
+                        style: context.musicFlowTypography.title.copyWith(
+                          color: destructive ? colors.error : colors.ink,
                         ),
                       ),
+                      if (description != null || value != null) ...<Widget>[
+                        SizedBox(height: context.musicFlowSpacing.xxs),
+                        Text(
+                          <String>[
+                            if (value != null) value!,
+                            if (description != null) description!,
+                          ].join(' · '),
+                          style: context.musicFlowTypography.body.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              SizedBox(width: context.musicFlowSpacing.sm),
-              trailing ??
-                  Icon(AppIcons.chevronRight, size: 20, color: colors.muted),
-            ],
+                SizedBox(width: context.musicFlowSpacing.sm),
+                trailing ??
+                    Icon(AppIcons.chevronRight, size: 20, color: colors.muted),
+              ],
+            ),
           ),
         ),
       ),

@@ -15,6 +15,7 @@ import '../models/haos_models.dart';
 import '../state/haos_controller.dart';
 import 'entity_control.dart';
 import 'haos_camera.dart';
+import 'haos_entry_hover_float.dart';
 import 'haos_icon.dart';
 import 'haos_ui.dart';
 
@@ -232,6 +233,14 @@ class _IconWallCellState extends ConsumerState<IconWallCell> {
     }
     if (widget.preview) {
       child = AbsorbPointer(child: child);
+    }
+    // 添加好的按钮卡片（tile/button）悬停浮起：与侧边栏/歌单卡片共用同一套
+    // 浮起规格（上浮 5px + 圆角外侧立体阴影）。编辑态不浮起，避免拖拽定位时抖动。
+    if (!widget.editing) {
+      child = HaosEntryHoverFloat(
+        borderRadius: context.musicFlowRadii.surface,
+        child: child,
+      );
     }
     return child;
   }

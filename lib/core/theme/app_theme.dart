@@ -54,7 +54,11 @@ abstract final class AppTheme {
       disabledColor: colors.onDisabled,
       dividerColor: Colors.transparent,
       focusColor: colors.accent,
-      hoverColor: Colors.transparent,
+      // 全局 hover 统一用主题强调色 8%：Material 内置控件（弹出菜单项、下拉项
+      // 等）的 InkWell 默认取 ThemeData.hoverColor；此前设成透明，导致 HAOS
+      // 菜单/下拉项悬停完全没有高亮。自定义组件走 MusicFlowPressable，各自
+      // 显式控制 overlayColor，不受影响。
+      hoverColor: colors.accent.withValues(alpha: 0.08),
       highlightColor: Colors.transparent,
       splashColor: Colors.transparent,
       splashFactory: NoSplash.splashFactory,

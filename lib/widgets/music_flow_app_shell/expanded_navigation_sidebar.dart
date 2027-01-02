@@ -123,9 +123,12 @@ class _MusicFlowExpandedNavigationSidebarState
                   endInset: collapsed ? spacing.sm : spacing.md,
                 ),
                 Padding(
+                  // 与上方分割线留出间距：设置按钮悬停会上浮 5px + 外侧阴影，
+                  // 紧贴分割线时浮起块会盖住横线（视频：设置按钮上方分割线被浮窗遮挡）。
                   padding: EdgeInsets.only(
                     left: collapsed ? spacing.xxs : spacing.sm,
                     right: collapsed ? spacing.xxs : spacing.sm,
+                    top: spacing.md,
                     bottom: spacing.md,
                   ),
                   child: ShellSidebarAppActions(

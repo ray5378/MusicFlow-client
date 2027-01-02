@@ -201,52 +201,60 @@ class ShellSidebarDestination extends StatelessWidget {
     final spacing = context.musicFlowSpacing;
     final foreground = selected ? colors.accent : colors.muted;
 
-    return MusicFlowPressable(
-      semanticLabel: destination.label,
+    final radius = context.musicFlowRadii.detail;
+    // 同一列的所有侧边栏条目统一悬停浮起（行形态），HAOS 不再单独特殊化。
+    return HaosEntryHoverFloat(
+      borderRadius: radius,
       selected: selected,
-      onPressed: onPressed,
-      enableHaptics: true,
-      minimumSize: const Size(double.infinity, 64),
-      borderRadius: context.musicFlowRadii.detail,
-      child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(
-          spacing.xxs,
-          spacing.xs,
-          spacing.xs,
-          spacing.xs,
-        ),
-        child: Row(
-          children: <Widget>[
-            ShellSelectionMarker(
-              markerKey: ValueKey<String>(
-                'musicflow-expanded-selection-indicator-'
-                '${destination.branchIndex}',
+      child: MusicFlowPressable(
+        semanticLabel: destination.label,
+        selected: selected,
+        onPressed: onPressed,
+        enableHaptics: true,
+        minimumSize: const Size(double.infinity, 64),
+        borderRadius: radius,
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            spacing.xxs,
+            spacing.xs,
+            spacing.xs,
+            spacing.xs,
+          ),
+          child: Row(
+            children: <Widget>[
+              ShellSelectionMarker(
+                markerKey: ValueKey<String>(
+                  'musicflow-expanded-selection-indicator-'
+                  '${destination.branchIndex}',
+                ),
+                selected: selected,
+                axis: Axis.vertical,
               ),
-              selected: selected,
-              axis: Axis.vertical,
-            ),
-            SizedBox(width: spacing.xs),
-            SizedBox.square(
-              dimension: context.musicFlowInteraction.minimumTouchTarget,
-              child: Center(
-                child: ShellAnimatedDestinationIcon(
-                  icon: selected ? destination.selectedIcon : destination.icon,
-                  color: foreground,
-                  size: context.musicFlowInteraction.iconSize,
+              SizedBox(width: spacing.xs),
+              SizedBox.square(
+                dimension: context.musicFlowInteraction.minimumTouchTarget,
+                child: Center(
+                  child: ShellAnimatedDestinationIcon(
+                    icon: selected
+                        ? destination.selectedIcon
+                        : destination.icon,
+                    color: foreground,
+                    size: context.musicFlowInteraction.iconSize,
+                  ),
                 ),
               ),
-            ),
-            SizedBox(width: spacing.xxs),
-            Expanded(
-              child: ShellAnimatedDestinationLabel(
-                label: destination.label,
-                color: foreground,
-                selected: selected,
-                style: context.musicFlowTypography.title,
-                maxLines: 2,
+              SizedBox(width: spacing.xxs),
+              Expanded(
+                child: ShellAnimatedDestinationLabel(
+                  label: destination.label,
+                  color: foreground,
+                  selected: selected,
+                  style: context.musicFlowTypography.title,
+                  maxLines: 2,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -452,9 +460,7 @@ class ShellSidebarActionEntry extends StatelessWidget {
       ),
     );
 
-    // HAOS 入口（Widget 图标条目）悬停浮起：对齐歌曲行（浮起 + 阴影 + 底色，
-    // 不扫光）；其余曲库快捷入口维持既有 InkWell 悬停叠色。
-    if (iconWidget == null) return row;
+    // 与列内所有其它条目统一悬停浮起（HAOS 不再单独特殊化）。
     return HaosEntryHoverFloat(
       borderRadius: radius,
       selected: selected,
@@ -483,43 +489,47 @@ class ShellSidebarIconDestination extends StatelessWidget {
 
     return Tooltip(
       message: destination.label,
-      child: MusicFlowPressable(
-        semanticLabel: destination.label,
-        selected: selected,
-        onPressed: onPressed,
-        enableHaptics: true,
-        minimumSize: const Size(double.infinity, 56),
+      child: HaosEntryHoverFloat(
         borderRadius: context.musicFlowRadii.detail,
-        child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            spacing.xxs,
-            spacing.xs,
-            spacing.xxs,
-            spacing.xs,
-          ),
-          child: Row(
-            children: <Widget>[
-              ShellSelectionMarker(
-                markerKey: ValueKey<String>(
-                  'musicflow-expanded-collapsed-selection-indicator-'
-                  '${destination.branchIndex}',
+        selected: selected,
+        child: MusicFlowPressable(
+          semanticLabel: destination.label,
+          selected: selected,
+          onPressed: onPressed,
+          enableHaptics: true,
+          minimumSize: const Size(double.infinity, 56),
+          borderRadius: context.musicFlowRadii.detail,
+          child: Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              spacing.xxs,
+              spacing.xs,
+              spacing.xxs,
+              spacing.xs,
+            ),
+            child: Row(
+              children: <Widget>[
+                ShellSelectionMarker(
+                  markerKey: ValueKey<String>(
+                    'musicflow-expanded-collapsed-selection-indicator-'
+                    '${destination.branchIndex}',
+                  ),
+                  selected: selected,
+                  axis: Axis.vertical,
                 ),
-                selected: selected,
-                axis: Axis.vertical,
-              ),
-              SizedBox(width: spacing.xxs),
-              Expanded(
-                child: Center(
-                  child: ShellAnimatedDestinationIcon(
-                    icon: selected
-                        ? destination.selectedIcon
-                        : destination.icon,
-                    color: foreground,
-                    size: context.musicFlowInteraction.iconSize,
+                SizedBox(width: spacing.xxs),
+                Expanded(
+                  child: Center(
+                    child: ShellAnimatedDestinationIcon(
+                      icon: selected
+                          ? destination.selectedIcon
+                          : destination.icon,
+                      color: foreground,
+                      size: context.musicFlowInteraction.iconSize,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -599,8 +609,7 @@ class ShellSidebarIconEntry extends StatelessWidget {
       ),
     );
 
-    // HAOS 入口（Widget 图标条目）悬停浮起：对齐歌曲行规格（不扫光）。
-    if (iconWidget == null) return Tooltip(message: label, child: row);
+    // 折叠态全部条目统一悬停浮起（HAOS 不再单独特殊化）。
     return Tooltip(
       message: label,
       child: HaosEntryHoverFloat(
