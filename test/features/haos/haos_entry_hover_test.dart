@@ -150,6 +150,13 @@ void main() {
       final after = tester.widget<AnimatedContainer>(container);
       expect(after.transform!.getTranslation().y, -kMusicFlowHoverLift);
       expect((after.decoration as BoxDecoration).color, isNull);
+      // 选中态行透明：阴影不能留在行内 decoration（会从透明行底下透出来压成黑斑），
+      // 改由外层「只画圆角外侧」的阴影层承接（对齐歌曲行正在播放的处理）。
+      expect((after.decoration as BoxDecoration).boxShadow, isNull);
+      expect(
+        find.byKey(const Key('music-flow-hover-shadow-outside')),
+        findsOneWidget,
+      );
       await gesture.removePointer();
     });
   });

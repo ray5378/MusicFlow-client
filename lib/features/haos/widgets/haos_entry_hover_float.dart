@@ -35,6 +35,10 @@ class HaosEntryHoverFloat extends StatelessWidget {
     return MusicFlowHoverFloat(
       borderRadius: borderRadius,
       hoverColor: selected ? null : musicFlowSongRowHoverFill(context),
+      // 选中态行本身透明（无底色盖住阴影），默认大黑阴影会从行底下透出来把整行
+      // 压成一块黑斑（HAOS 侧边栏条目悬停发黑）。对齐歌曲行「正在播放」的处理：
+      // 阴影只画圆角外侧，行内保持干净。
+      shadowOutsideOnly: selected,
       sheen: sheen,
       builder: (context, hovered) => child,
     );
