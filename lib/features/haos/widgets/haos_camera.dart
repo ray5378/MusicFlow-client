@@ -1046,32 +1046,20 @@ class _CardCameraState extends ConsumerState<CardCamera>
                 ),
               ),
             ),
-          // 起流失败但快照仍在：轻量重连提示，不遮挡画面。
-          if (_error && _snapshotUrl != null)
-            Positioned(
-              top: 8,
-              left: 8,
-              child: GestureDetector(
-                onTap: _retry,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _scrimSoft,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    s.t('haos.camera.reconnecting'),
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
+          // 左上角连接状态角标：未出画（等待连接/断线重连中）显示「连接中」+转圈动画，
+          // 实时流首帧出画后变为绿色实心圆点+「实时」。卡片/全屏灯箱/编辑预览三处
+          // 共用本 stage 即同时覆盖；错误态点击角标可立即重试。
+          Positioned(
+            top: 8,
+            left: 8,
+            child: GestureDetector(
+              onTap: _error ? _retry : null,
+              child: HaosCameraLiveBadge(
+                live: _videoReady && !_error,
+                strings: s,
               ),
             ),
+          ),
           // 底栏：名称 + 静音 / 全屏（不随父级点击放大）。
           Positioned(
             left: 0,
@@ -1139,6 +1127,70 @@ class _CardCameraState extends ConsumerState<CardCamera>
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 摄像头画面左上角的连接状态角标：
+/// - 未出画（等待连接 / 断线重连）：转圈动画 + 「连接中」，让用户知道画面不是实时；
+/// - 实时流首帧出画：绿色实心圆点 + 「实时」。
+class HaosCameraLiveBadge extends StatelessWidget {
+  const HaosCameraLiveBadge({
+    super.key,
+    required this.live,
+    required this.strings,
+  });
+
+  final bool live;
+  final HaosStrings strings;
+
+  /// 实时状态指示点颜色（绿）。
+  static const Color liveDotColor = Color(0xFF34C759);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (live)
+            Container(
+              key: const Key('haos-camera-live-dot'),
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(
+                color: liveDotColor,
+                shape: BoxShape.circle,
+              ),
+            )
+          else
+            const SizedBox(
+              key: Key('haos-camera-connecting-spinner'),
+              width: 10,
+              height: 10,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.5,
+                color: Colors.white,
+              ),
+            ),
+          const SizedBox(width: 6),
+          Text(
+            live
+                ? strings.t('haos.camera.live')
+                : strings.t('haos.camera.connecting'),
+            style: const TextStyle(
+              fontSize: 11,
+              color: Colors.white,
+              height: 1.1,
+            ),
+          ),
         ],
       ),
     );
