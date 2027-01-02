@@ -727,6 +727,25 @@ class HaosController extends Notifier<HaosState> {
     return buildCameraStream(entityId);
   }
 
+  /// 摄像头单帧快照入口（对齐 HA 前端 hui-image.ts 10s 定时快照）：
+  /// 与 HLS 共用同源代理与 Bearer 鉴权，[bust] 绕开 Flutter 图片缓存。
+  Future<HaosCameraStream?> buildCameraSnapshot(
+    String entityId, {
+    int bust = 0,
+    bool refreshToken = false,
+  }) async {
+    if (refreshToken) _jwt = null;
+    final token = await _resolveToken();
+    if (token == null || token.isEmpty) return null;
+    final base = await _serverBase();
+    if (base.isEmpty) return null;
+    final url = joinServerUrl(base, HaosApi.cameraSnapshotPath(entityId, bust: bust));
+    return HaosCameraStream(
+      url: url,
+      headers: <String, String>{'Authorization': 'Bearer $token'},
+    );
+  }
+
   Future<void> connectSocket() async {
     if (_disposed) return;
     _clearWsTimer();

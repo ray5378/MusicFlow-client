@@ -134,6 +134,13 @@ class HaosApi {
   static String cameraStreamPath(String entityId) =>
       '$base/camera/${Uri.encodeComponent(entityId)}/hls/master.m3u8';
 
+  /// 摄像头单帧快照代理路径（对齐 HA 前端 hui-image.ts UPDATE_INTERVAL=10000）。
+  /// [bust] 用于 10s 轮询时绕过 Flutter 图片缓存强制刷新。
+  static String cameraSnapshotPath(String entityId, {int bust = 0}) {
+    final path = '$base/camera/${Uri.encodeComponent(entityId)}/snapshot';
+    return bust > 0 ? '$path?t=$bust' : path;
+  }
+
   HaosApiException _wrap(Object e) {
     if (e is HaosApiException) return e;
     if (e is DioException) {

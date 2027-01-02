@@ -58,6 +58,22 @@ int haosCameraRetryDelayMs(int attempt, {double jitter = 0}) {
 bool haosCameraAuthRetryImmediate(bool authExpired, bool authRetryUsed) =>
     authExpired && !authRetryUsed;
 
+/// 快照轮询判定（纯函数，供单测直接断言）：
+/// 对齐 HA 前端 `hui-image.ts` 的 `UPDATE_INTERVAL = 10000`，冷流未就绪或起流失败
+/// （[videoReady] 为 false）且卡片可见、HA 已连接、非编辑/预览时每 10s 刷新一次快照；
+/// 实时流首帧到达（videoReady=true）即停。
+bool haosCameraSnapshotPollNeeded({
+  required bool videoReady,
+  required bool visible,
+  required bool connected,
+  required bool editing,
+  required bool preview,
+}) =>
+    !videoReady && visible && connected && !editing && !preview;
+
+/// 快照轮询周期（毫秒）：对齐 HA 前端 hui-image.ts UPDATE_INTERVAL = 10000。
+const int haosCameraSnapshotIntervalMs = 10000;
+
 /// 摄像头卡片（实时流观看）：镜像 Web 端 CardCamera.vue。
 ///
 /// 取流：HLS 代理 `/rest/api/v1/haos/camera/<id>/hls/master.m3u8`，请求需带
@@ -111,6 +127,13 @@ class _CardCameraState extends ConsumerState<CardCamera>
     with WidgetsBindingObserver {
   static const Color _scrimStrong = Color(0xE6000000);
   static const Color _scrimSoft = Color(0x59000000);
+
+  // 快照占位（对齐 HA 前端 hui-image.ts 10s 定时快照）：冷流未就绪/起流失败时顶上
+  Timer? _snapshotTimer;
+  String? _snapshotUrl;
+  Map<String, String>? _snapshotHeaders;
+  int _snapshotBust = 0;
+  bool _videoReady = false;
 
   bool _error = false;
   bool _loading = false;
@@ -215,6 +238,11 @@ class _CardCameraState extends ConsumerState<CardCamera>
         oldWidget.card.id != widget.card.id ||
         oldFirst != newFirst) {
       if (widget.editing) _disposeBackend();
+      if (widget.editing ||
+          oldWidget.card.id != widget.card.id ||
+          oldFirst != newFirst) {
+        _clearSnapshot();
+      }
       _error = false;
       _scheduleSync();
     }
@@ -246,6 +274,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
         case AppLifecycleState.detached:
           _appResumed = false;
           _disposeBackend();
+          _clearSnapshot();
       }
       return;
     }
@@ -257,6 +286,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
       _scheduleVisibilityCheck();
     } else {
       _disposeBackend();
+      _clearSnapshot();
     }
   }
 
@@ -267,6 +297,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
     _retryTimer?.cancel();
     _retryTimer = null;
     _disposeBackend();
+    _clearSnapshot();
     super.dispose();
   }
 
@@ -312,7 +343,9 @@ class _CardCameraState extends ConsumerState<CardCamera>
 
   bool get _connected => ref.read(haosControllerProvider).status.connected;
 
-  bool get _showVideo => !widget.editing && _connected && !_error;
+  // 有快照时即使实时流起流失败也继续显示 stage（失败也顶着）
+  bool get _showVideo =>
+      !widget.editing && _connected && (!_error || _snapshotUrl != null);
 
   bool get _canPlay =>
       _entityId.isNotEmpty &&
@@ -349,6 +382,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
           _entityId.isEmpty) {
         _retryTimer?.cancel();
         _retryTimer = null;
+        _clearSnapshot();
       }
       if (_hasBackend) {
         _disposeBackend();
@@ -392,8 +426,69 @@ class _CardCameraState extends ConsumerState<CardCamera>
     _advancedOnce = false;
   }
 
+  void _stopSnapshotPoll() {
+    _snapshotTimer?.cancel();
+    _snapshotTimer = null;
+  }
+
+  void _clearSnapshot() {
+    _stopSnapshotPoll();
+    _snapshotUrl = null;
+    _snapshotHeaders = null;
+    _snapshotBust = 0;
+    _videoReady = false;
+  }
+
+  bool _canPollSnapshot() =>
+      _entityId.isNotEmpty &&
+      haosCameraSnapshotPollNeeded(
+        videoReady: _videoReady,
+        visible: _inView && _pageVisible && _appResumed,
+        connected: _connected,
+        editing: widget.editing,
+        preview: widget.preview,
+      );
+
+  Future<void> _refreshSnapshot({bool refreshToken = false}) async {
+    if (!mounted || !_canPollSnapshot()) {
+      _stopSnapshotPoll();
+      return;
+    }
+    final gen = _generation;
+    final entityId = _entityId;
+    try {
+      final snap = await ref
+          .read(haosControllerProvider.notifier)
+          .buildCameraSnapshot(
+            entityId,
+            bust: ++_snapshotBust,
+            refreshToken: refreshToken,
+          );
+      if (!mounted || gen != _generation || !_canPollSnapshot()) return;
+      if (snap == null || snap.url.isEmpty) return;
+      setState(() {
+        _snapshotUrl = snap.url;
+        _snapshotHeaders = snap.headers;
+      });
+    } catch (_) {
+      // 快照失败不打断主播放链路，下一轮 10s 再试
+    }
+  }
+
+  void _startSnapshotPoll({bool refreshToken = false}) {
+    _stopSnapshotPoll();
+    if (!_canPollSnapshot()) return;
+    unawaited(_refreshSnapshot(refreshToken: refreshToken));
+    _snapshotTimer = Timer.periodic(
+      const Duration(milliseconds: haosCameraSnapshotIntervalMs),
+      (_) => unawaited(_refreshSnapshot()),
+    );
+  }
+
   Future<void> _start({bool refreshToken = false}) async {
     _disposeBackend();
+    _videoReady = false;
+    _startSnapshotPoll(refreshToken: refreshToken);
     if (!_canPlay || !mounted) return;
     final gen = _generation;
     _starting = true;
@@ -549,6 +644,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
   void _markReady(double? aspect) {
     if (_advancedOnce) return;
     _advancedOnce = true;
+    _videoReady = true;
+    _stopSnapshotPoll();
     _loadTimer?.cancel();
     _loadTimer = null;
     // 成功出画：自动重试计数归零，取消挂起的重试。
@@ -584,6 +681,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
       'camera $_entityId playback failed${reason == null ? '' : ': $reason'}, '
           'retry #$_autoRetries${authExpired ? ' (auth refresh)' : ''}',
     );
+    // 起流失败也继续每 10s 刷新快照顶着画面（与 Web 端一致）
+    _startSnapshotPoll();
     _scheduleAutoRetry(immediate: authExpired);
   }
 
@@ -658,6 +757,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
     _authRetryUsed = false;
     _reconnecting = false;
     _error = false;
+    _videoReady = false;
+    _startSnapshotPoll();
     if (mounted) {
       setState(() {
         _loading = true;
@@ -729,6 +830,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
           prev?.disabled != next.disabled) {
         if (!next.status.connected) {
           _disposeBackend();
+          _clearSnapshot();
           // 断连期间不做自动重试，挂起的重试直接取消。
           _retryTimer?.cancel();
           _retryTimer = null;
@@ -778,7 +880,8 @@ class _CardCameraState extends ConsumerState<CardCamera>
     }
 
     final connected = state.status.connected;
-    final showVideo = !widget.editing && connected && !_error;
+    final showVideo =
+        !widget.editing && connected && (!_error || _snapshotUrl != null);
     final canZoom = widget.zoomable && !widget.editing && showVideo;
 
     Widget child;
@@ -926,6 +1029,49 @@ class _CardCameraState extends ConsumerState<CardCamera>
         fit: StackFit.expand,
         children: <Widget>[
           Positioned.fill(child: video),
+          // 快照占位：对齐 HA hui-image.ts 10s 定时快照；实时流首帧到达后淡出。
+          if (_snapshotUrl != null)
+            Positioned.fill(
+              child: AnimatedOpacity(
+                opacity: _videoReady ? 0.0 : 1.0,
+                duration: const Duration(milliseconds: 350),
+                child: IgnorePointer(
+                  child: Image.network(
+                    _snapshotUrl!,
+                    headers: _snapshotHeaders,
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, e, s) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          // 起流失败但快照仍在：轻量重连提示，不遮挡画面。
+          if (_error && _snapshotUrl != null)
+            Positioned(
+              top: 8,
+              left: 8,
+              child: GestureDetector(
+                onTap: _retry,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _scrimSoft,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    s.t('haos.camera.reconnecting'),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           // 底栏：名称 + 静音 / 全屏（不随父级点击放大）。
           Positioned(
             left: 0,
@@ -964,7 +1110,7 @@ class _CardCameraState extends ConsumerState<CardCamera>
               ),
             ),
           ),
-          if (_loading)
+          if (_loading && _snapshotUrl == null)
             Positioned.fill(
               child: IgnorePointer(
                 child: ColoredBox(
